@@ -4,17 +4,22 @@ export const TAIL_HISTORY_MARGIN = MAX_TAIL_BATCH + 2;
 
 /** Private, output-owned recurrence checkpoints for append/replace updates. */
 export class TailState<T> {
-  private checkpoints = new Map<number, T>();
+  private readonly idx = [NaN, NaN];
+  private readonly val: (T | undefined)[] = [undefined, undefined];
+  private min = 0;
   constructor(private copy: (state: T) => T) {}
   save(index: number, length: number, state: T): void {
-    if (index >= length - 2) this.checkpoints.set(index, this.copy(state));
+    if (index < length - 2) return;
+    const slot = index & 1;
+    this.idx[slot] = index;
+    this.val[slot] = this.copy(state);
   }
   get(index: number): T | undefined {
-    const state = this.checkpoints.get(index);
-    return state === undefined ? undefined : this.copy(state);
+    const slot = index & 1;
+    return index >= this.min && this.idx[slot] === index ? this.copy(this.val[slot] as T) : undefined;
   }
   prune(length: number): void {
-    for (const index of this.checkpoints.keys()) if (index < length - 2) this.checkpoints.delete(index);
+    this.min = length - 2;
   }
 }
 

@@ -30,8 +30,14 @@ export const volIndicator: IndicatorDef = {
     return output;
   },
   compute(candles: readonly Candle[], _params: Record<string, number>, colors: readonly string[]) {
-    const values = candles.map((c) => c.volume ?? 0);
-    const up = candles.map((c) => c.close >= c.open);
+    const len = candles.length;
+    const values = new Array<number>(len);
+    const up = new Array<boolean>(len);
+    for (let i = 0; i < len; i++) {
+      const c = candles[i];
+      values[i] = c.volume ?? 0;
+      up[i] = c.close >= c.open;
+    }
     return {
       pane: 'sub',
       lines: [],

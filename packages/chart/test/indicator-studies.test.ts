@@ -393,6 +393,8 @@ describe('Donchian', () => {
     assert.deepEqual(windowExtremes(BARS, 3, 3), { high: 12, low: 7 });
     assert.equal(windowMid(BARS, 1, 3), null);
     assert.equal(windowMid(BARS, 4, 2), 11);
+    const withNaN = BARS.map((b, j) => (j === 4 ? { ...b, high: NaN } : b));
+    assert.equal(windowMid(withNaN, 4, 2), null);
   });
   it('tail updates equal full computation across warmup, NaN and fallbacks', () => {
     const c = walk(80, 6);

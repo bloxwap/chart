@@ -58,8 +58,13 @@ export function setButtonLabel(btn: UIElement, label: string): void {
   (btn.querySelector('.cts-btn-label') as UIElement).textContent = label;
 }
 
+const buttonIcons = new WeakMap<UIElement, string>();
+
 /** Swaps a button's icon, keeping its disclosure chevron. */
 export function setButtonIcon(btn: UIElement, iconName: string, size = 22): void {
+  const key = `${iconName}:${size}`;
+  if (buttonIcons.get(btn) === key) return;
+  buttonIcons.set(btn, key);
   const caret = btn.querySelector('.cts-caret') as UIElement | null;
   btn.innerHTML = icon(iconName, size);
   if (caret !== null) btn.append(caret);
@@ -162,26 +167,28 @@ export class Flyouts {
     this.cancelTimers();
     if (this.current === menu) return;
     this.close();
+    const r = anchor.getBoundingClientRect();
+    const viewport = this.win.innerHeight;
     menu.classList.add('cts-open');
     opener.classList.add('cts-open');
     this.expand(opener, true);
     this.current = menu;
     this.shownBy = opener;
-    const r = anchor.getBoundingClientRect();
-    const viewport = this.win.innerHeight;
+    const menuH = menu.offsetHeight;
+    const menuW = menu.offsetWidth;
     if (this.placements.get(menu) === 'below') {
       // Drop under the anchor, flipping above it when the viewport has no room below.
       const below = r.bottom + 4;
-      const top = below + menu.offsetHeight + 8 > viewport ? Math.max(8, r.top - menu.offsetHeight - 4) : below;
+      const top = below + menuH + 8 > viewport ? Math.max(8, r.top - menuH - 4) : below;
       const left = this.win.innerWidth === undefined ? r.left
-        : Math.max(8, Math.min(r.left, this.win.innerWidth - menu.offsetWidth - 8));
+        : Math.max(8, Math.min(r.left, this.win.innerWidth - menuW - 8));
       menu.style.left = `${left}px`;
       menu.style.top = `${top}px`;
       return;
     }
-    const top = Math.max(8, Math.min(r.top, viewport - menu.offsetHeight - 8));
+    const top = Math.max(8, Math.min(r.top, viewport - menuH - 8));
     const left = this.win.innerWidth === undefined ? r.right + 8
-      : Math.max(8, Math.min(r.right + 8, this.win.innerWidth - menu.offsetWidth - 8));
+      : Math.max(8, Math.min(r.right + 8, this.win.innerWidth - menuW - 8));
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
   }

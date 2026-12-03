@@ -225,32 +225,62 @@ function drawSide(
   o: ResolvedInlineBookOptions,
   g: SideGeometry,
 ): void {
+  const rows = side.rows;
+  const n = rows.length;
+  if (n === 0) return;
+  const y0s = new Float64Array(n);
+  const y1s = new Float64Array(n);
+  const visible: number[] = [];
+  const ps = target.priceScale;
+  const height = target.height;
+  for (let i = 0; i < n; i++) {
+    const row = rows[i]!;
+    const y0 = ps.priceToY(row.high);
+    const y1 = ps.priceToY(row.low);
+    if (y0 >= height || y1 <= 0) continue;
+    y0s[i] = y0;
+    y1s[i] = y1;
+    visible.push(i);
+  }
+  if (visible.length === 0) return;
   const alpha = ctx.globalAlpha;
-  ctx.textAlign = g.labelAlign;
-  ctx.textBaseline = 'middle';
   const bar = (w: number): number => (g.dir < 0 ? g.anchor - w : g.anchor);
-  side.rows.forEach((row, i) => {
-    const { y0, y1 } = rowY(target, row);
-    if (y0 >= target.height || y1 <= 0) return;
-    const h = Math.max(1, y1 - y0 - 0.5);
-    ctx.fillStyle = color;
-    if (o.cumulative) {
-      const cw = (row.cumulative / maxCumulative) * g.span;
-      ctx.globalAlpha = alpha * o.cumulativeOpacity;
+  ctx.fillStyle = color;
+  if (o.cumulative) {
+    ctx.globalAlpha = alpha * o.cumulativeOpacity;
+    for (let v = 0; v < visible.length; v++) {
+      const i = visible[v]!;
+      const y0 = y0s[i]!, h = Math.max(1, y1s[i]! - y0 - 0.5);
+      const cw = (rows[i]!.cumulative / maxCumulative) * g.span;
       ctx.fillRect(bar(cw), y0, cw, h);
     }
-    const w = (row.size / maxSize) * g.span;
-    ctx.globalAlpha = alpha * o.opacity;
+  }
+  ctx.globalAlpha = alpha * o.opacity;
+  for (let v = 0; v < visible.length; v++) {
+    const i = visible[v]!;
+    const y0 = y0s[i]!, h = Math.max(1, y1s[i]! - y0 - 0.5);
+    const w = (rows[i]!.size / maxSize) * g.span;
     ctx.fillRect(bar(w), y0, w, h);
-    // Each row labels itself only when tall enough, so dense fine levels beside coarse ones never overlap.
-    if (o.showLabels && y1 - y0 >= LABEL_MIN_ROW_PX) {
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = labelColor;
-      // Medium weight keeps thin glyphs vivid over the tint; the best level is bold.
-      ctx.font = i === 0 ? `bold ${font}` : `500 ${font}`;
-      ctx.fillText(formatBookSize(row.size), g.labelX, (y0 + y1) / 2);
+  }
+  if (o.showLabels) {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = labelColor;
+    ctx.textAlign = g.labelAlign;
+    ctx.textBaseline = 'middle';
+    let regularFontSet = false;
+    for (let v = 0; v < visible.length; v++) {
+      const i = visible[v]!;
+      const y0 = y0s[i]!, y1 = y1s[i]!;
+      if (y1 - y0 < LABEL_MIN_ROW_PX) continue;
+      if (i === 0) {
+        ctx.font = `bold ${font}`;
+      } else if (!regularFontSet) {
+        ctx.font = `500 ${font}`;
+        regularFontSet = true;
+      }
+      ctx.fillText(formatBookSize(rows[i]!.size), g.labelX, (y0 + y1) / 2);
     }
-  });
+  }
   ctx.globalAlpha = alpha;
 }
 
@@ -323,10 +353,16 @@ export function createInlineBookPrimitive(book: () => DepthBook | null, options:
 function inlineBookPrimitive(book: () => DepthBook | null, resolved: ResolvedInlineBookOptions, theme: () => ChartConfig): InlineBook {
   let hover: number | null = null;
   let rows: InlineBookRows | null = null;
+  let lastBook: DepthBook | null = null;
+  let lastMaxLevels = -1;
 
   function draw(ctx: Canvas2DLike, target: PrimitiveDrawTarget): void {
     const current = book();
-    rows = current === null ? null : computeInlineBookRows(current, resolved.maxLevels);
+    if (current !== lastBook || resolved.maxLevels !== lastMaxLevels) {
+      lastBook = current;
+      lastMaxLevels = resolved.maxLevels;
+      rows = current === null ? null : computeInlineBookRows(current, resolved.maxLevels);
+    }
     if (rows === null) return;
     const maxSize = Math.max(rows.bids.maxSize, rows.asks.maxSize);
     if (maxSize <= 0) return;

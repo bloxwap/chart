@@ -71,17 +71,26 @@ const SIMD_PROBE_BYTES = new Uint8Array([
   0x0b, // end
 ]);
 
+let cachedSimd: boolean | null = null;
+let cachedModule: Promise<WebAssembly.Module> | null = null;
+
 /** True when the current engine compiles a SIMD module. Probe bytes are injectable for tests. */
 export function detectSimd(probeBytes: Uint8Array = SIMD_PROBE_BYTES): boolean {
+  if (probeBytes === SIMD_PROBE_BYTES && cachedSimd !== null) return cachedSimd;
+  let supported: boolean;
   try {
     new WebAssembly.Module(probeBytes);
-    return true;
+    supported = true;
   } catch {
-    return false;
+    supported = false;
   }
+  if (probeBytes === SIMD_PROBE_BYTES) cachedSimd = supported;
+  return supported;
 }
 
 const B64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const B64_LUT = new Int8Array(128).fill(-1);
+for (let i = 0; i < B64_ALPHABET.length; i++) B64_LUT[B64_ALPHABET.charCodeAt(i)] = i;
 
 /**
  * Dependency-free base64 decoder (no `atob`/`Buffer`, so it works in
@@ -100,10 +109,10 @@ export function decodeBase64(input: string): Uint8Array {
   let bits = 0;
   let nbits = 0;
   let o = 0;
-  for (const ch of noPad) {
-    const v = B64_ALPHABET.indexOf(ch);
-    if (v < 0) throw new Error(`invalid base64 character: ${JSON.stringify(ch)}`);
-    bits = (bits << 6) | v;
+  for (let i = 0; i < noPad.length; i++) {
+    const v = B64_LUT[noPad.charCodeAt(i)];
+    if (!(v! >= 0)) throw new Error(`invalid base64 character: ${JSON.stringify(noPad[i])}`);
+    bits = (bits << 6) | v!;
     nbits += 6;
     if (nbits >= 8) {
       nbits -= 8;
@@ -116,17 +125,20 @@ export function decodeBase64(input: string): Uint8Array {
 }
 
 function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
+  let view = new Float32Array(raw.memory.buffer);
+
   const ensureCapacity = (bytes: number): void => {
     const current = raw.memory.buffer.byteLength;
     if (current < bytes) {
       const neededPages = Math.ceil(bytes / WASM_PAGE_SIZE);
       raw.memory.grow(neededPages - Math.floor(current / WASM_PAGE_SIZE));
+      view = new Float32Array(raw.memory.buffer);
     }
   };
 
   const writeInput = (src: Float32Array): void => {
     ensureCapacity(src.byteLength);
-    new Float32Array(raw.memory.buffer, 0, src.length).set(src);
+    view.set(src, 0);
   };
 
   const rolling = (kernel: RawKernelExports['rolling_max_f32'], src: Float32Array, period: number): Float32Array => {
@@ -134,9 +146,9 @@ function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
     if (!(window >= 1 && window <= src.length)) return new Float32Array(src.length).fill(NaN);
     const bytes = src.byteLength;
     ensureCapacity(bytes * 3);
-    writeInput(src);
+    view.set(src, 0);
     kernel(0, bytes, bytes * 2, src.length, window);
-    return new Float32Array(raw.memory.buffer, bytes, src.length).slice();
+    return view.slice(src.length, src.length * 2);
   };
 
   return {
@@ -151,18 +163,18 @@ function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
       if (!(p >= 1)) return new Float32Array(src.length).fill(NaN);
       const dstOffset = src.byteLength;
       ensureCapacity(dstOffset + src.byteLength);
-      writeInput(src);
+      view.set(src, 0);
       raw.sma_f32(0, dstOffset, src.length, p);
-      return new Float32Array(raw.memory.buffer, dstOffset, src.length).slice();
+      return view.slice(src.length, src.length * 2);
     },
     ema(src: Float32Array, period: number): Float32Array {
       const p = Math.floor(period);
       if (!(p >= 1)) return new Float32Array(src.length).fill(NaN);
       const dstOffset = src.byteLength;
       ensureCapacity(dstOffset + src.byteLength);
-      writeInput(src);
+      view.set(src, 0);
       raw.ema_f32(0, dstOffset, src.length, p);
-      return new Float32Array(raw.memory.buffer, dstOffset, src.length).slice();
+      return view.slice(src.length, src.length * 2);
     },
     rollingMax: (src, period) => rolling(raw.rolling_max_f32, src, period),
     rollingMin: (src, period) => rolling(raw.rolling_min_f32, src, period),
@@ -178,9 +190,10 @@ function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
 export async function initWasm(options: WasmInitOptions = {}): Promise<WasmKernels | null> {
   if (options.forceNoSimd === true) return null;
   if (!detectSimd(options.probeBytes ?? SIMD_PROBE_BYTES)) return null;
-  const bytes = options.moduleBytes ?? decodeBase64(KERNELS_BASE64);
   try {
-    const module = await WebAssembly.compile(bytes);
+    const module = options.moduleBytes !== undefined
+      ? await WebAssembly.compile(options.moduleBytes)
+      : await (cachedModule ??= WebAssembly.compile(decodeBase64(KERNELS_BASE64)));
     const instance = await WebAssembly.instantiate(module, {});
     return wrapExports(instance.exports as unknown as RawKernelExports, true);
   } catch {

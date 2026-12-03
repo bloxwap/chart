@@ -7,12 +7,16 @@ import { pushCountdownSegment, type StatusSegment } from './countdown.js';
 import { lastDisplayedBar, priceBadgeHeight, priceBadgeTop } from './price-badge.js';
 import { indicatorRightEdge, lineColorAt, lineValueAt } from './indicator-draw.js';
 
+const REF_DASH = [4, 4];
+
 /** Reference lines and axis badges share the main pane's active transform. */
 export function drawPriceReferences(ctx: Canvas2DLike, view: RenderView): void {
   const pane = view.panes[0];
   if (!pane || view.candles.length === 0) return;
   const { config, range, plotWidth } = view, candles = view.displayCandles ?? view.candles;
   const { priceAxis: axis } = config;
+  if (!axis.lines.lastPrice && !axis.labels.lastPrice && !axis.lines.previousClose &&
+      !axis.lines.highLow && !axis.labels.highLow && !axis.labels.indicator) return;
   const axisWidth = view.canvasWidth - plotWidth;
   const { bar: last, color } = lastDisplayedBar(view);
   const entries: { value: number; color: string; line: boolean; label: boolean; prefix?: string }[] = [
@@ -50,7 +54,7 @@ export function drawPriceReferences(ctx: Canvas2DLike, view: RenderView): void {
     if (entry.line) {
       ctx.strokeStyle = entry.color;
       ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
+      ctx.setLineDash(REF_DASH);
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(plotWidth, y);

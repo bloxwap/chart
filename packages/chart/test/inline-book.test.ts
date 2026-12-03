@@ -76,6 +76,10 @@ describe('computeInlineBookRows', () => {
     assert.deepEqual(rows.bids.rows.map((r) => r.price), [99]);
     // A single-level side still gets a band (the fallback step from the other side).
     assert.ok(rows.bids.rows[0]!.high > rows.bids.rows[0]!.low);
+    const singleBoth = computeInlineBookRows({ bids: [[99, 1]], asks: [[100, 2], [102, 3]], time: 0 }, 16);
+    assert.equal(singleBoth.bids.rows[0]!.high - singleBoth.bids.rows[0]!.low, 2);
+    const lone = computeInlineBookRows({ bids: [[99, 1]], asks: [[100, 2]], time: 0 }, 16);
+    assert.equal(lone.bids.rows[0]!.high - lone.bids.rows[0]!.low, 1);
   });
 });
 

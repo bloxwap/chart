@@ -47,11 +47,13 @@ export function crisp(v: number, width: number, pixelRatio: number): number {
   return snapped / pixelRatio;
 }
 
+const EMPTY_DASH: number[] = [];
+
 function applyStroke(ctx: Canvas2DLike, d: ResolvedDrawing, s: PrimitiveStyle): void {
   ctx.strokeStyle = s.color ?? d.color;
   ctx.lineWidth = s.width ?? d.lineWidth;
   const dash = s.dash ?? d.dash;
-  ctx.setLineDash(dash !== undefined ? [...dash] : []);
+  ctx.setLineDash(dash !== undefined ? dash as number[] : EMPTY_DASH);
 }
 
 /** Fills (if requested) then strokes (unless suppressed) the current path. */
@@ -113,7 +115,7 @@ function drawText(
     ctx.fillStyle = p.bg === true ? d.color : p.bg;
     ctx.fill();
     if (p.border !== undefined) {
-      ctx.setLineDash([]);
+      ctx.setLineDash(EMPTY_DASH);
       ctx.strokeStyle = p.border;
       ctx.lineWidth = 1;
       ctx.stroke();
@@ -188,18 +190,18 @@ export function drawDrawings(ctx: Canvas2DLike, drawings: readonly ResolvedDrawi
   for (const d of drawings) {
     for (const p of d.primitives) drawPrimitive(ctx, d, p, paintCfg);
     if (d.handles !== undefined) {
-      ctx.setLineDash([]);
+      ctx.setLineDash(EMPTY_DASH);
+      ctx.fillStyle = paintCfg.background;
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = 1.5;
       for (const h of d.handles) {
         ctx.beginPath();
         ctx.ellipse(h.x, h.y, 4.5, 4.5, 0, 0, Math.PI * 2);
-        ctx.fillStyle = paintCfg.background;
         ctx.fill();
-        ctx.strokeStyle = d.color;
-        ctx.lineWidth = 1.5;
         ctx.stroke();
       }
     }
   }
-  ctx.setLineDash([]);
+  ctx.setLineDash(EMPTY_DASH);
   ctx.globalAlpha = 1;
 }

@@ -42,6 +42,7 @@ import {
 import { indicatorMinMax, indicatorRightEdge } from '../render/indicator-draw.js';
 import { createDrawingRegistry, DrawingRegistry } from '../drawings/registry.js';
 import type { DrawingDef, DrawingView, DrawPrimitive } from '../drawings/types.js';
+import { resolveView } from '../drawings/geom.js';
 import { hitTest } from '../drawings/hit.js';
 import type { WasmKernels } from '../wasm/loader.js';
 import { initWasm } from '../wasm/loader.js';
@@ -220,6 +221,7 @@ interface CachedIndicator {
   update: IndicatorDef['update'];
   dirtyFrom: number;
   params: Record<string, number>;
+  paramCount: number;
   colors: string[];
   output: IndicatorOutput;
 }
@@ -234,12 +236,22 @@ interface CustomPaneState {
   primitives: PanePrimitive[];
 }
 
+function paramCount(params: Record<string, number>): number {
+  let count = 0;
+  for (const _ in params) count++;
+  return count;
+}
+
 function matchesIndicator(cached: CachedIndicator, cfg: IndicatorConfig, def: IndicatorDef, colors: readonly string[]): boolean {
-  const keys = Object.keys(cfg.params);
-  return cached.def === def && cached.compute === def.compute && cached.update === def.update &&
-    keys.length === Object.keys(cached.params).length &&
-    keys.every((key) => Object.hasOwn(cached.params, key) && Object.is(cached.params[key], cfg.params[key])) &&
-    cached.colors.length === colors.length && cached.colors.every((color, i) => color === colors[i]);
+  if (cached.def !== def || cached.compute !== def.compute || cached.update !== def.update ||
+      cached.colors.length !== colors.length) return false;
+  for (let i = 0; i < colors.length; i++) if (cached.colors[i] !== colors[i]) return false;
+  let count = 0;
+  for (const key in cfg.params) {
+    if (!Object.hasOwn(cached.params, key) || !Object.is(cached.params[key], cfg.params[key])) return false;
+    count++;
+  }
+  return count === cached.paramCount;
 }
 
 /** Programmatic scale control and pixel↔data conversion. */
@@ -423,8 +435,8 @@ export class Chart {
     }
     this.assertConfigIds();
     this.normalizeConfiguredIndicators();
-    this.render();
     if (options.autoResize === true) this.startAutoResize();
+    if (this.lastView === null) this.render();
   }
 
   /** Fills the canvas's parent and follows its size; see {@link CreateChartOptions.autoResize}. */
@@ -435,8 +447,9 @@ export class Chart {
     if (view?.ResizeObserver === undefined || parent === null || canvas.style === undefined) {
       throw new Error('chart-ts: autoResize needs a container canvas attached to a parent element in a document with ResizeObserver');
     }
+    const needRelative = view.getComputedStyle(parent as never).position === 'static';
     Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' });
-    if (view.getComputedStyle(parent as never).position === 'static') parent.style.position = 'relative';
+    if (needRelative) parent.style.position = 'relative';
     const fit = (): void => this.resize(parent.clientWidth, parent.clientHeight, view.devicePixelRatio || 1);
     this.resizeObserver = new view.ResizeObserver(fit);
     this.resizeObserver.observe(parent);
@@ -1410,11 +1423,19 @@ export class Chart {
       ctx.restore();
     }
     axisWidth = Math.min(axisWidth, Math.max(0, cssWidth));
-    const leftDocks = [...this.customPanes.values()].filter((pane) => pane.placement === 'left');
-    const rightDocks = [...this.customPanes.values()].filter((pane) => pane.placement === 'right');
-    const dockWidth = (pane: CustomPaneState): number => Math.max(0, pane.width);
-    const leftDockWidth = leftDocks.reduce((sum, pane) => sum + dockWidth(pane), 0);
-    const rightDockWidth = rightDocks.reduce((sum, pane) => sum + dockWidth(pane), 0);
+    const leftDocks: CustomPaneState[] = [];
+    const rightDocks: CustomPaneState[] = [];
+    let leftDockWidth = 0;
+    let rightDockWidth = 0;
+    for (const pane of this.customPanes.values()) {
+      if (pane.placement === 'left') {
+        leftDocks.push(pane);
+        leftDockWidth += Math.max(0, pane.width);
+      } else if (pane.placement === 'right') {
+        rightDocks.push(pane);
+        rightDockWidth += Math.max(0, pane.width);
+      }
+    }
     const plotWidth = Math.max(0, cssWidth - axisWidth - leftDockWidth - rightDockWidth);
     const plotHeight = Math.max(0, cssHeight - (cfg.timeAxis.visible ? cfg.timeAxis.height : 0));
     this.plotLeft = leftDockWidth + (cfg.priceAxis.visible && cfg.priceAxis.position === 'left' ? axisWidth : 0);
@@ -1442,7 +1463,8 @@ export class Chart {
       let cached = this.indicatorCache.get(indCfg.id);
       if (cached === undefined || !matchesIndicator(cached, indCfg, def, colors)) {
         cached = {
-          def, compute: def.compute, update: def.update, dirtyFrom: Infinity, params: { ...indCfg.params }, colors,
+          def, compute: def.compute, update: def.update, dirtyFrom: Infinity,
+          params: { ...indCfg.params }, paramCount: paramCount(indCfg.params), colors,
           output: def.compute(candles, indCfg.params, colors, this.kernels),
         };
       } else if (cached.dirtyFrom !== Infinity) {
@@ -1569,8 +1591,8 @@ export class Chart {
     this.mainHeight = mainPane !== undefined ? mainPane.layout.height : 0;
     const resolvedDrawings: ResolvedDrawing[] = [];
     this.lastGeometry = [];
-    if (mainPane !== undefined) {
-      const view: DrawingView = {
+    if (mainPane !== undefined && ((!this.hidden && cfg.drawings.length > 0) || this.draft !== null)) {
+      const view: DrawingView = resolveView({
         indexToX: (index) => this.timeScale.indexToX(index, len),
         priceToY: (price) => mainPane.priceScale.priceToY(price),
         xToIndex: (x) => this.timeScale.xToFloatIndex(x, len),
@@ -1584,7 +1606,7 @@ export class Chart {
         formatTime: cfg.formatters.time,
         upColor: cfg.series.upColor,
         downColor: cfg.series.downColor,
-      };
+      });
       const resolve = (
         d: Pick<DrawingConfig, 'name' | 'points' | 'color' | 'lineWidth' | 'lineStyle' | 'text' | 'image'>,
         withHandles: boolean,
@@ -1636,7 +1658,7 @@ export class Chart {
     const dockedPanes: DockedPaneRenderInfo[] = [];
     let leftX = 0;
     for (const pane of leftDocks) {
-      const width = dockWidth(pane);
+      const width = Math.max(0, pane.width);
       dockedPanes.push({
         id: pane.id, placement: 'left', x: leftX, y: 0, width, height: plotHeight,
         priceScale: this.customPaneScale(pane, plotHeight, range, candles, pane.sharePriceScale ? this.mainPriceScale : null),
@@ -1646,7 +1668,7 @@ export class Chart {
     }
     let rightX = cssWidth;
     for (const pane of rightDocks) {
-      const width = dockWidth(pane);
+      const width = Math.max(0, pane.width);
       rightX -= width;
       dockedPanes.push({
         id: pane.id, placement: 'right', x: rightX, y: 0, width, height: plotHeight,

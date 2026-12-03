@@ -158,13 +158,14 @@ function ChartComponent(props: ChartProps, ref: ForwardedRef<ChartInstance | nul
       container: canvasRef.current!,
       autoResize: true,
       ...mountOptions(appliedTheme.current, preset, now),
-      config: { ...config, data: [...data] },
+      config: { ...config, data: data as Candle[] },
     });
     chartRef.current = chart;
     // `autoResize` has already required the canvas's window.
     const stopCountdown = countdownTicker ? followCountdown(chart, canvasRef.current!.ownerDocument!.defaultView!) : null;
     onReady?.(chart);
     return () => {
+      mounted.current = false;
       stopCountdown?.();
       chart.destroy();
       chartRef.current = null;

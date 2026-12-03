@@ -103,6 +103,11 @@ describe('serializeColor', () => {
 describe('isValidColor / withAlpha', () => {
   it('validates', () => {
     assert.equal(isValidColor('#fff'), true);
+    // Exercise bounded parseColor / withAlpha cache eviction cleanly.
+    for (let i = 0; i < 260; i++) {
+      const hex = `#${i.toString(16).padStart(6, '0')}`;
+      assert.equal(withAlpha(hex, 0.5), `rgba(0, ${i >> 8}, ${i & 255}, 0.5)`);
+    }
     assert.equal(isValidColor('color(display-p3 1 0 0)'), true);
     assert.equal(isValidColor('nope'), false);
   });

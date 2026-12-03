@@ -655,13 +655,17 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
             const value = live().lineWidths[widthIndex] ?? 0;
             return value > 0 && Number.isFinite(value) ? value : 1;
           };
+          let lastWidth = -1;
           syncers.push(() => {
             const value = width();
-            select.replaceChildren(...[...new Set([...WIDTHS, value])].sort((a, b) => a - b).map((w) => {
-              const option = el(doc, 'option', '', `${w}px`);
-              option.setAttribute('value', String(w));
-              return option;
-            }));
+            if (value !== lastWidth) {
+              lastWidth = value;
+              select.replaceChildren(...[...new Set([...WIDTHS, value])].sort((a, b) => a - b).map((w) => {
+                const option = el(doc, 'option', '', `${w}px`);
+                option.setAttribute('value', String(w));
+                return option;
+              }));
+            }
             select.value = String(value);
             select.disabled = hidden();
           });

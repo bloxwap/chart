@@ -19,11 +19,13 @@ export function attachScrollableRail(doc: UIDocument, content: UIElement): () =>
   const stop = (): void => { win.clearTimeout(delay); win.clearInterval(repeat); };
   const available = (direction: number): boolean => direction < 0 ? content.scrollTop > 1 : content.scrollTop + content.clientHeight < content.scrollHeight - 1;
   const update = (): void => {
-    for (const [index, direction] of [-1, 1].entries()) {
-      const canScroll = available(direction);
-      host.classList.toggle(direction < 0 ? 'cts-can-scroll-up' : 'cts-can-scroll-down', canScroll);
-      buttons[index].style.display = canScroll ? '' : 'none';
-    }
+    // Batch all layout reads before mutating classes/styles to avoid forced reflows.
+    const canUp = available(-1);
+    const canDown = available(1);
+    host.classList.toggle('cts-can-scroll-up', canUp);
+    buttons[0]!.style.display = canUp ? '' : 'none';
+    host.classList.toggle('cts-can-scroll-down', canDown);
+    buttons[1]!.style.display = canDown ? '' : 'none';
   };
   for (const [index, direction] of [-1, 1].entries()) {
     const button = buttons[index];

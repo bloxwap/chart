@@ -177,8 +177,6 @@ function rangeProfilePrimitive(resolved: ResolvedRangeProfileOptions, theme: () 
     const t = Math.min(1, (now - tween.start) / resolved.duration);
     return resolved.easing === 'linear' ? t : 1 - (1 - t) ** 3;
   };
-  /** The previous frame's shape at `price`: a re-bucketed row starts where the profile was. */
-  const shapeAt = (price: number): Shape => drawn.find((row) => price >= row.lo && price < row.hi)?.shape ?? EMPTY;
 
   function draw(ctx: Canvas2DLike, target: PrimitiveDrawTarget): void {
     const o = resolved;
@@ -218,8 +216,11 @@ function rangeProfilePrimitive(resolved: ResolvedRangeProfileOptions, theme: () 
     let moving = false;
     const size = `${o.fontSize}px ${colors.font}`;
     const font = `500 ${size}`; // medium weight keeps thin glyphs vivid over the tint
+    const downBarColor = color(o.downColor, colors);
+    const upBarColor = color(o.upColor, colors);
     const downLabel = color(o.labelColor === SIDE_COLOR ? o.downColor : o.labelColor, colors);
     const upLabel = color(o.labelColor === SIDE_COLOR ? o.upColor : o.labelColor, colors);
+    let drawnCursor = 0;
     ctx.save();
     ctx.font = font;
     ctx.textBaseline = 'middle';
@@ -231,9 +232,18 @@ function rangeProfilePrimitive(resolved: ResolvedRangeProfileOptions, theme: () 
       if (animate) {
         const key = Number(rowLo.toPrecision(12));
         const prev = tweens.get(key);
-        const tween = prev === undefined ? { from: shapeAt(rowLo + step / 2), to: goal, start: now }
-          : sameShape(prev.to, goal) ? prev
-            : { from: lerp(prev.from, prev.to, progress(prev, now)), to: goal, start: now };
+        let tween: Tween;
+        if (prev === undefined) {
+          const mid = rowLo + step / 2;
+          while (drawnCursor < drawn.length && drawn[drawnCursor]!.hi <= mid) drawnCursor++;
+          const prevRow = drawn[drawnCursor];
+          const fromShape = prevRow !== undefined && mid >= prevRow.lo ? prevRow.shape : EMPTY;
+          tween = { from: fromShape, to: goal, start: now };
+        } else if (sameShape(prev.to, goal)) {
+          tween = prev;
+        } else {
+          tween = { from: lerp(prev.from, prev.to, progress(prev, now)), to: goal, start: now };
+        }
         const t = progress(tween, now);
         shape = lerp(tween.from, tween.to, t);
         if (t < 1) moving = true;
@@ -247,9 +257,9 @@ function rangeProfilePrimitive(resolved: ResolvedRangeProfileOptions, theme: () 
       const h = Math.max(1, y1 - y0 - o.rowGap);
       if (visible) {
         ctx.globalAlpha = alpha * o.opacity * (o.minOpacity + (1 - o.minOpacity) * shape.shade);
-        ctx.fillStyle = color(o.downColor, colors);
+        ctx.fillStyle = downBarColor;
         ctx.fillRect(cx - shape.down, y0, shape.down, h);
-        ctx.fillStyle = color(o.upColor, colors);
+        ctx.fillStyle = upBarColor;
         ctx.fillRect(cx, y0, shape.up, h);
       }
       if (total <= 0) continue; // shrinking out: bars only, no labels

@@ -3,6 +3,8 @@ import type { ChartCanvas, Canvas2DLike } from '../../dom.js';
 
 const GLYPHS = '0123456789.KM×-';
 const CELL = 24;
+const GLYPH_LUT = new Int8Array(256).fill(-1);
+for (let i = 0; i < GLYPHS.length; i++) GLYPH_LUT[GLYPHS.charCodeAt(i)] = i;
 
 export class GlyphAtlas {
   readonly canvas: ChartCanvas;
@@ -44,13 +46,21 @@ export class GlyphAtlas {
   /** Emits centered, middle-aligned glyph quads; unsupported text emits none. */
   draw(text: string, x: number, y: number,
     emit: (x: number, y: number, width: number, height: number, u: number, du: number) => void): boolean {
-    const indices = Array.from(text, glyph => GLYPHS.indexOf(glyph));
-    if (indices.includes(-1)) return false;
+    const len = text.length;
+    let total = 0;
+    for (let i = 0; i < len; i++) {
+      const idx = GLYPH_LUT[text.charCodeAt(i)];
+      if (!(idx! >= 0)) return false;
+      total += this.widths[idx!]!;
+    }
     const cell = this.canvas.height / this.ratio;
-    let left = x - indices.reduce((sum, index) => sum + this.widths[index]!, 0) / 2;
-    for (const index of indices) {
-      emit(left - 2, y - cell / 2, cell, cell, index / GLYPHS.length, 1 / GLYPHS.length);
-      left += this.widths[index]!;
+    const du = 1 / GLYPHS.length;
+    let left = x - total / 2;
+    const top = y - cell / 2;
+    for (let i = 0; i < len; i++) {
+      const idx = GLYPH_LUT[text.charCodeAt(i)]!;
+      emit(left - 2, top, cell, cell, idx * du, du);
+      left += this.widths[idx]!;
     }
     return true;
   }

@@ -51,24 +51,11 @@ export interface DepthSnapshot {
 /** Loads the book snapshot; called once at creation and again for every gap resync. */
 export type FetchDepthSnapshot = () => Promise<DepthSnapshot>;
 
-/** First index of `price` in the sorted side, or -1. */
-function levelIndex(side: readonly DepthLevel[], price: number, descending: boolean): number {
-  let lo = 0, hi = side.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const p = side[mid]![0];
-    if (p === price) return mid;
-    if (descending ? p > price : p < price) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return -1;
-}
-
-/** Index where `price` belongs in the sorted side. */
-function insertionIndex(side: readonly DepthLevel[], price: number, descending: boolean): number {
+/** First index with price at or past `price` in the sorted side. */
+function lowerBoundLevel(side: readonly DepthLevel[], price: number, descending: boolean): number {
   let lo = 0, hi = side.length;
   while (lo < hi) {
-    const mid = (lo + hi) >> 1;
+    const mid = (lo + hi) >>> 1;
     if (descending ? side[mid]![0] > price : side[mid]![0] < price) lo = mid + 1;
     else hi = mid;
   }
@@ -81,24 +68,34 @@ function insertionIndex(side: readonly DepthLevel[], price: number, descending: 
  * or a negative size, are ignored.
  */
 export function applyDepthLevels(side: DepthLevel[], levels: readonly DepthLevel[], descending: boolean): void {
-  for (const level of levels) {
-    const [price, size] = level;
+  for (let i = 0; i < levels.length; i++) {
+    const level = levels[i]!;
+    const price = level[0], size = level[1];
     if (!Number.isFinite(price) || !Number.isFinite(size) || size < 0) continue;
-    const at = levelIndex(side, price, descending);
+    const at = lowerBoundLevel(side, price, descending);
+    const exists = at < side.length && side[at]![0] === price;
     if (size === 0) {
-      if (at >= 0) side.splice(at, 1);
-    } else if (at >= 0) {
+      if (exists) side.splice(at, 1);
+    } else if (exists) {
       side[at] = level;
     } else {
-      side.splice(insertionIndex(side, price, descending), 0, level);
+      side.splice(at, 0, level);
     }
   }
 }
 
 /** A sorted book side from raw levels: invalid and zero sizes dropped, duplicate prices resolved last-wins. */
 export function normalizeDepthSide(levels: readonly DepthLevel[], descending: boolean): DepthLevel[] {
-  const side: DepthLevel[] = [];
-  applyDepthLevels(side, levels, descending);
+  const byPrice = new Map<number, DepthLevel>();
+  for (let i = 0; i < levels.length; i++) {
+    const level = levels[i]!;
+    const price = level[0], size = level[1];
+    if (!Number.isFinite(price) || !Number.isFinite(size) || size < 0) continue;
+    if (size === 0) byPrice.delete(price);
+    else byPrice.set(price, level);
+  }
+  const side = [...byPrice.values()];
+  side.sort(descending ? (a, b) => b[0] - a[0] : (a, b) => a[0] - b[0]);
   return side;
 }
 
@@ -193,6 +190,7 @@ export function createDepthBookManager(options: DepthBookManagerOptions): DepthB
   let lastUpdateId: number | null = null;
   let book: DepthBook | null = null;
   let buffered: DepthDelta[] = [];
+  let bufferedHead = 0;
   let fetching = false;
   let failures = 0;
   let retryAtMs = -Infinity;
@@ -216,7 +214,13 @@ export function createDepthBookManager(options: DepthBookManagerOptions): DepthB
 
   function buffer(delta: DepthDelta): void {
     buffered.push(delta);
-    if (buffered.length > maxBuffered) buffered.shift();
+    if (buffered.length - bufferedHead > maxBuffered) {
+      bufferedHead++;
+      if (bufferedHead >= maxBuffered) {
+        buffered = buffered.slice(bufferedHead);
+        bufferedHead = 0;
+      }
+    }
   }
 
   /** Drops the sequence and resyncs from a fresh snapshot, keeping `delta` and the ones behind it for the drain. */
@@ -244,9 +248,11 @@ export function createDepthBookManager(options: DepthBookManagerOptions): DepthB
    */
   function drain(): void {
     const queued = buffered;
+    const start = bufferedHead;
     buffered = [];
+    bufferedHead = 0;
     let failure: { readonly error: unknown } | undefined;
-    for (let i = 0; i < queued.length; i++) {
+    for (let i = start; i < queued.length; i++) {
       if (disposed) break; // onBook may dispose re-entrantly
       let applied: boolean;
       try {
@@ -257,7 +263,8 @@ export function createDepthBookManager(options: DepthBookManagerOptions): DepthB
         continue;
       }
       if (!applied) {
-        buffered = queued.slice(i).concat(buffered);
+        buffered = queued.slice(i).concat(buffered.slice(bufferedHead));
+        bufferedHead = 0;
         resyncAfterBackoff();
         break;
       }
@@ -328,6 +335,7 @@ export function createDepthBookManager(options: DepthBookManagerOptions): DepthB
     dispose() {
       disposed = true;
       buffered = [];
+      bufferedHead = 0;
     },
   };
 }

@@ -223,6 +223,11 @@ describe('datafeed trades channel', () => {
     t.datafeed.subscribeTrades('BTC', (trade) => trades.push(trade));
     t.datafeed.pushTrade(trade(T0, 100, 1));
     assert.deepEqual(trades, []);
+    assert.equal(t.datafeed.symbol, null);
+    assert.equal(t.datafeed.intervalMs, null);
+    assert.equal(t.datafeed.loading, false);
+    assert.equal(t.datafeed.exhausted, false);
+    assert.equal(t.datafeed.error, null);
     assert.equal(t.datafeed.footprintBar(T0), null);
     assert.deepEqual(t.datafeed.footprintBars(0, Number.MAX_SAFE_INTEGER), []);
     t.destroy();
@@ -302,6 +307,7 @@ describe('trade prints primitive', () => {
 
   it('bounds the ring by maxTrades, evicting the oldest', () => {
     const prints = createTradePrintsPrimitive({ maxTrades: 2 });
+    prints.push(trade(T0, 98, 1));
     prints.push(trade(T0, 99, 1));
     prints.push(trade(T0, 100, 1));
     prints.push(trade(T0, 101, 1));
@@ -310,6 +316,11 @@ describe('trade prints primitive', () => {
     prints.draw(ctx, target());
     const prices = ctx.callsNamed('ellipse').map((c) => target().priceScale.yToPrice(c[2] as number));
     assert.deepEqual(prices, [100, 101]);
+    // Trades past range.to are skipped without drawing.
+    const ctxClipped = new MockContext2D();
+    prints.push(trade(T0 + 2 * MIN, 100, 1));
+    prints.draw(ctxClipped, { ...target(), range: { from: 0, to: 1 } });
+    assert.equal(ctxClipped.callsNamed('ellipse').length, 1);
   });
 
   it('clear() drops every retained trade', () => {

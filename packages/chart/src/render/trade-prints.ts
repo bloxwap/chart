@@ -94,38 +94,55 @@ export function createTradePrintsPrimitive(options: TradePrintsOptions = {}): Tr
     throw new Error(`chart-ts: expected 0 <= minRadius <= maxRadius, got ${minRadius} and ${maxRadius}`);
   }
   let trades: Trade[] = [];
+  let head = 0;
 
   function draw(ctx: Canvas2DLike, target: PrimitiveDrawTarget): void {
     const { candles, range, timeScale, priceScale } = target;
-    if (trades.length === 0 || candles.length === 0 || range.to <= range.from) return;
+    if (trades.length === head || candles.length === 0 || range.to <= range.from) return;
+    const minTimeMs = candles[range.from]!.time * 1000;
+    const maxTimeMs = range.to < candles.length ? candles[range.to]!.time * 1000 : Infinity;
     ctx.save();
-    for (const trade of trades) {
+    let batchColor: string | null = null;
+    for (let i = head; i < trades.length; i++) {
+      const trade = trades[i]!;
+      if (trade.time < minTimeMs || trade.time >= maxTimeMs) continue;
       const bar = barAtOrBefore(candles, trade.time / 1000);
-      if (bar < range.from || bar >= range.to) continue;
       const x = timeScale.indexToX(bar, candles.length);
       const y = priceScale.priceToY(trade.price);
       const radius = Math.min(maxRadius, Math.max(minRadius, Math.sqrt(trade.size)));
-      ctx.beginPath();
-      ctx.fillStyle = trade.side === 'buy' ? buyColor : sellColor;
+      const color = trade.side === 'buy' ? buyColor : sellColor;
+      if (color !== batchColor) {
+        if (batchColor !== null) ctx.fill();
+        ctx.beginPath();
+        ctx.fillStyle = batchColor = color;
+      }
+      ctx.moveTo(x + radius, y);
       ctx.ellipse(x, y, radius, radius, 0, 0, Math.PI * 2);
-      ctx.fill();
     }
+    if (batchColor !== null) ctx.fill();
     ctx.restore();
   }
 
   return {
     get size() {
-      return trades.length;
+      return trades.length - head;
     },
     push(trade) {
       const { time, price, size, side } = trade;
       if (!Number.isFinite(time) || !Number.isFinite(price) || !Number.isFinite(size) || size <= 0) return;
       if (side !== 'buy' && side !== 'sell') return;
       trades.push(trade);
-      if (trades.length > maxTrades) trades.shift();
+      if (trades.length - head > maxTrades) {
+        head++;
+        if (head >= maxTrades) {
+          trades = trades.slice(head);
+          head = 0;
+        }
+      }
     },
     clear() {
       trades = [];
+      head = 0;
     },
     draw,
   };

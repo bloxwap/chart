@@ -16,6 +16,7 @@ import { drawHistogramBars } from '../series/histogram.js';
 /** Default dash pattern of {@link IndicatorLevel} lines. */
 export const LEVEL_DASH: readonly number[] = [4, 4];
 
+const EMPTY_DASH: number[] = [];
 const NO_LINES: readonly IndicatorLine[] = [];
 
 /**
@@ -86,7 +87,7 @@ function strokeLine(
   const step = line.style === 'step';
   ctx.strokeStyle = line.color;
   ctx.lineWidth = line.lineWidth ?? 1;
-  if (line.dash !== undefined) ctx.setLineDash([...line.dash]);
+  if (line.dash !== undefined) ctx.setLineDash(line.dash as number[]);
   ctx.beginPath();
   let pen = false;
   let started = false;
@@ -124,7 +125,7 @@ function strokeLine(
     lastY = y;
   }
   ctx.stroke();
-  if (line.dash !== undefined) ctx.setLineDash([]);
+  if (line.dash !== undefined) ctx.setLineDash(EMPTY_DASH);
 }
 
 /** Fills one circle per value, batching consecutive same-colored dots into one path. */
@@ -238,7 +239,7 @@ function drawLevel(ctx: Canvas2DLike, level: IndicatorLevel, width: number, pric
   const y = priceScale.priceToY(level.value);
   ctx.strokeStyle = level.color;
   ctx.lineWidth = 1;
-  ctx.setLineDash([...(level.dash ?? LEVEL_DASH)]);
+  ctx.setLineDash((level.dash ?? LEVEL_DASH) as number[]);
   ctx.beginPath();
   ctx.moveTo(0, y);
   ctx.lineTo(width, y);
@@ -270,7 +271,7 @@ export function drawIndicator(
   }
   if (output.levels !== undefined) {
     for (const level of output.levels) drawLevel(ctx, level, timeScale.width, priceScale);
-    ctx.setLineDash([]);
+    ctx.setLineDash(EMPTY_DASH);
   }
   if (output.bars !== undefined) {
     drawHistogramBars(

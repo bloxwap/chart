@@ -109,7 +109,8 @@ export function volumeProfileRows(
     const r0 = profileRowAt(b.lo, b.step, rows, c.low);
     const r1 = profileRowAt(b.lo, b.step, rows, c.high);
     const share = (c.volume ?? 0) / (r1 - r0 + 1);
-    for (let r = r0; r <= r1; r++) (c.close >= c.open ? up : down)[r]! += share;
+    const side = c.close >= c.open ? up : down;
+    for (let r = r0; r <= r1; r++) side[r]! += share;
   }
   return { lo: b.lo, hi: b.hi, up, down };
 }
@@ -126,13 +127,16 @@ export function tpoProfileRows(
 ): { lo: number; hi: number; counts: number[] } | null {
   const b = bounds(candles, from, to, rows);
   if (!b) return null;
+  // Difference array + prefix sum: O(bars + rows) exact integer TPO counts.
   const counts = new Array<number>(rows).fill(0);
   for (let i = b.start; i <= b.end; i++) {
     const c = candles[i]!;
     const r0 = profileRowAt(b.lo, b.step, rows, c.low);
     const r1 = profileRowAt(b.lo, b.step, rows, c.high);
-    for (let r = r0; r <= r1; r++) counts[r]! += 1;
+    counts[r0]! += 1;
+    if (r1 + 1 < rows) counts[r1 + 1]! -= 1;
   }
+  for (let r = 1; r < rows; r++) counts[r]! += counts[r - 1]!;
   return { lo: b.lo, hi: b.hi, counts };
 }
 
@@ -142,8 +146,12 @@ export function tpoProfileRows(
  */
 export function valueArea(totals: readonly number[], percent = DEFAULT_VALUE_AREA_PERCENT): ValueArea {
   let poc = 0;
-  for (let i = 1; i < totals.length; i++) if (totals[i]! > totals[poc]!) poc = i;
-  const sum = totals.reduce((s, x) => s + x, 0);
+  let sum = totals[0] ?? 0;
+  for (let i = 1; i < totals.length; i++) {
+    const v = totals[i]!;
+    sum += v;
+    if (v > totals[poc]!) poc = i;
+  }
   let low = poc;
   let high = poc;
   let acc = totals[poc] ?? 0;

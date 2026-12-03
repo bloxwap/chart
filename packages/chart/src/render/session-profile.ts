@@ -179,7 +179,7 @@ function drawVolumeColumn(
   barW: number,
   o: ResolvedSessionProfileOptions,
 ): void {
-  const max = Math.max(...profile.totals) || 1;
+  const max = profile.totals[profile.poc] || 1;
   const alpha = ctx.globalAlpha;
   for (let r = 0; r < profile.rows; r++) {
     if (profile.totals[r]! <= 0) continue;
@@ -211,7 +211,7 @@ function drawTpoColumn(
   barW: number,
   o: ResolvedSessionProfileOptions,
 ): void {
-  const max = Math.max(...profile.totals) || 1;
+  const max = profile.totals[profile.poc] || 1;
   const advance = barW / max;
   const letters = advance >= 5;
   const alpha = ctx.globalAlpha;
@@ -221,20 +221,37 @@ function drawTpoColumn(
     ctx.textBaseline = 'top';
   }
   ctx.fillStyle = o.tpoColor;
-  const slots = new Array<number>(profile.rows).fill(0);
+  const nRows = profile.rows;
+  const rowY0 = new Float64Array(nRows);
+  const rowH = new Float64Array(nRows);
+  const rowAlphas = new Float64Array(nRows);
+  const rowVisible = new Uint8Array(nRows);
+  for (let r = 0; r < nRows; r++) {
+    const { y0, y1 } = rowY(target, profile, r);
+    if (y0 < target.height && y1 > 0) {
+      rowVisible[r] = 1;
+      rowY0[r] = y0;
+      rowH[r] = Math.max(1, y1 - y0 - 0.5);
+      const inVa = o.showValueArea && r >= profile.valueAreaLow && r <= profile.valueAreaHigh;
+      rowAlphas[r] = alpha * (inVa ? o.valueAreaOpacity : o.opacity);
+    }
+  }
+  const rectW = Math.max(1, advance - 0.5);
+  const slots = new Int32Array(nRows);
+  let lastAlpha = -1;
   for (let i = from; i <= to; i++) {
     const c = target.candles[i]!;
     const letter = TPO_LETTERS[(i - from) % TPO_LETTERS.length]!;
-    const r0 = profileRowAt(profile.lo, profile.step, profile.rows, c.low);
-    const r1 = profileRowAt(profile.lo, profile.step, profile.rows, c.high);
+    const r0 = profileRowAt(profile.lo, profile.step, nRows, c.low);
+    const r1 = profileRowAt(profile.lo, profile.step, nRows, c.high);
     for (let r = r0; r <= r1; r++) {
       const slot = slots[r]!++;
-      const { y0, y1 } = rowY(target, profile, r);
-      if (y0 >= target.height || y1 <= 0) continue;
-      rowAlpha(ctx, alpha, profile, r, o);
+      if (rowVisible[r] === 0) continue;
+      const a = rowAlphas[r]!;
+      if (a !== lastAlpha) ctx.globalAlpha = lastAlpha = a;
       const x = x0 + slot * advance;
-      if (letters) ctx.fillText(letter, x, y0);
-      else ctx.fillRect(x, y0, Math.max(1, advance - 0.5), Math.max(1, y1 - y0 - 0.5));
+      if (letters) ctx.fillText(letter, x, rowY0[r]!);
+      else ctx.fillRect(x, rowY0[r]!, rectW, rowH[r]!);
     }
   }
   ctx.globalAlpha = alpha;
@@ -265,6 +282,9 @@ function drawSessionProfile(ctx: Canvas2DLike, target: PrimitiveDrawTarget, o: R
   ctx.globalAlpha = alpha;
 }
 
+const EMPTY_DASH: number[] = [];
+const LEVEL_DASH: number[] = [4, 4];
+
 function levelLine(
   ctx: Canvas2DLike,
   target: PrimitiveDrawTarget,
@@ -282,7 +302,7 @@ function levelLine(
   ctx.moveTo(0, y);
   ctx.lineTo(target.width, y);
   ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.setLineDash(EMPTY_DASH);
   if (label) {
     ctx.font = '10px sans-serif';
     ctx.textAlign = 'right';
@@ -300,11 +320,11 @@ function drawSessionLevels(ctx: Canvas2DLike, target: PrimitiveDrawTarget, o: Re
   for (const s of sessions) {
     const profile = buildProfile(target.candles, s.from, s.to, o)!;
     if (o.showPoc) {
-      levelLine(ctx, target, profile.pocPrice, o.pocColor, [], o.showLabels ? `POC ${defaultPriceFormatter(profile.pocPrice)}` : null);
+      levelLine(ctx, target, profile.pocPrice, o.pocColor, EMPTY_DASH, o.showLabels ? `POC ${defaultPriceFormatter(profile.pocPrice)}` : null);
     }
     if (o.showValueArea) {
-      levelLine(ctx, target, profile.valueAreaHighPrice, o.valueAreaColor, [4, 4], o.showLabels ? `VAH ${defaultPriceFormatter(profile.valueAreaHighPrice)}` : null);
-      levelLine(ctx, target, profile.valueAreaLowPrice, o.valueAreaColor, [4, 4], o.showLabels ? `VAL ${defaultPriceFormatter(profile.valueAreaLowPrice)}` : null);
+      levelLine(ctx, target, profile.valueAreaHighPrice, o.valueAreaColor, LEVEL_DASH, o.showLabels ? `VAH ${defaultPriceFormatter(profile.valueAreaHighPrice)}` : null);
+      levelLine(ctx, target, profile.valueAreaLowPrice, o.valueAreaColor, LEVEL_DASH, o.showLabels ? `VAL ${defaultPriceFormatter(profile.valueAreaLowPrice)}` : null);
     }
   }
 }

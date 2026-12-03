@@ -76,17 +76,18 @@ interface MutableBar {
   sellSize: number;
   buyCount: number;
   sellCount: number;
+  snapshot: FootprintBar | null;
 }
 
 function toFootprintBar(bar: MutableBar): FootprintBar {
-  return {
+  return (bar.snapshot ??= {
     time: bar.time,
     levels: [...bar.levels.values()].sort((a, b) => a.price - b.price),
     buySize: bar.buySize,
     sellSize: bar.sellSize,
     buyCount: bar.buyCount,
     sellCount: bar.sellCount,
-  };
+  });
 }
 
 /**
@@ -114,7 +115,7 @@ export function createTradeAggregation(options: TradeAggregationOptions): TradeA
     const bucket = bucketStartMs(time, intervalMs);
     let bar = bars.get(bucket);
     if (bar === undefined) {
-      bar = { time: bucket, levels: new Map(), buySize: 0, sellSize: 0, buyCount: 0, sellCount: 0 };
+      bar = { time: bucket, levels: new Map(), buySize: 0, sellSize: 0, buyCount: 0, sellCount: 0, snapshot: null };
       bars.set(bucket, bar);
       if (bars.size > maxBars) {
         let oldest = bucket;
@@ -124,6 +125,7 @@ export function createTradeAggregation(options: TradeAggregationOptions): TradeA
         if (oldest === bucket) return;
       }
     }
+    bar.snapshot = null;
     let level = bar.levels.get(price);
     if (level === undefined) {
       level = { price, buySize: 0, sellSize: 0, buyCount: 0, sellCount: 0 };

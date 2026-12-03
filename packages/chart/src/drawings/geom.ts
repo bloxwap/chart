@@ -48,13 +48,16 @@ function fallbackTime(time: number): string {
   return new Date(time * 1000).toISOString().slice(0, 16).replace('T', ' ');
 }
 
+const resolvedViews = new WeakSet<DrawingView>();
+
 /** Fills in the optional extras of a view with affine/neutral defaults. */
 export function resolveView(view: DrawingView): FullView {
-  return {
-    indexToX: (i) => view.indexToX(i),
-    priceToY: (p) => view.priceToY(p),
-    xToIndex: view.xToIndex !== undefined ? (x) => view.xToIndex!(x) : affineInverse((i) => view.indexToX(i)),
-    yToPrice: view.yToPrice !== undefined ? (y) => view.yToPrice!(y) : affineInverse((p) => view.priceToY(p)),
+  if (resolvedViews.has(view)) return view as FullView;
+  const full: FullView = {
+    indexToX: view.indexToX,
+    priceToY: view.priceToY,
+    xToIndex: view.xToIndex ?? affineInverse((i) => view.indexToX(i)),
+    yToPrice: view.yToPrice ?? affineInverse((p) => view.priceToY(p)),
     width: view.width,
     height: view.height,
     candles: view.candles ?? [],
@@ -64,6 +67,8 @@ export function resolveView(view: DrawingView): FullView {
     upColor: view.upColor ?? '#26a69a',
     downColor: view.downColor ?? '#ef5350',
   };
+  resolvedViews.add(full);
+  return full;
 }
 
 /** Converts data points to pixel points. */

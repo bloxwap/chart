@@ -26,14 +26,17 @@ export function drawHistogramBars(
   downColor: string,
 ): void {
   const barWidth = Math.max(1, Math.floor(timeScale.barSpacing * 0.6));
+  const half = barWidth / 2;
   const zeroY = priceScale.priceToY(Math.max(priceScale.minPrice, Math.min(priceScale.maxPrice, 0)));
+  let fill: string | undefined;
   for (let i = range.from; i < range.to; i++) {
     const v = values[i];
     if (v === null || Number.isNaN(v)) continue;
-    ctx.fillStyle = up[i] ? upColor : downColor;
+    const color = up[i] ? upColor : downColor;
+    if (fill !== color) ctx.fillStyle = fill = color;
     const x = timeScale.indexToX(i, values.length);
     const y = priceScale.priceToY(v);
-    ctx.fillRect(x - barWidth / 2, Math.min(y, zeroY), barWidth, Math.max(1, Math.abs(zeroY - y)));
+    ctx.fillRect(x - half, Math.min(y, zeroY), barWidth, Math.max(1, Math.abs(zeroY - y)));
   }
 }
 
@@ -47,15 +50,18 @@ export const drawHistogram: SeriesDrawFn = (
   config: SeriesConfig,
 ) => {
   const barWidth = Math.max(1, Math.floor(timeScale.barSpacing * 0.6));
+  const half = barWidth / 2;
   const zeroY = priceScale.priceToY(Math.max(priceScale.minPrice, Math.min(priceScale.maxPrice, 0)));
   const downColor = config.downColor === '' ? config.histogramColor : config.downColor;
+  let fill: string | undefined;
   for (let i = range.from; i < range.to; i++) {
     const c = candles[i];
     const volume = c.volume ?? 0;
     if (Number.isNaN(volume)) continue;
-    ctx.fillStyle = c.close >= (config.colorByPreviousClose && i > 0 ? candles[i - 1].close : c.open) ? config.upColor : downColor;
+    const color = c.close >= (config.colorByPreviousClose && i > 0 ? candles[i - 1].close : c.open) ? config.upColor : downColor;
+    if (fill !== color) ctx.fillStyle = fill = color;
     const x = timeScale.indexToX(i, candles.length);
     const y = priceScale.priceToY(volume);
-    ctx.fillRect(x - barWidth / 2, Math.min(y, zeroY), barWidth, Math.max(1, Math.abs(zeroY - y)));
+    ctx.fillRect(x - half, Math.min(y, zeroY), barWidth, Math.max(1, Math.abs(zeroY - y)));
   }
 };
