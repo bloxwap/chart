@@ -52,15 +52,19 @@ export interface InlineBookRows {
 }
 
 /** Smallest positive gap between adjacent levels of both sides; the fallback step for ragged books. */
-function minGap(book: DepthBook): number | null {
+function minGap(book: DepthBook): number {
   let gap = Infinity;
-  for (const side of [book.bids, book.asks]) {
-    for (let i = 1; i < side.length; i++) {
-      const d = Math.abs(side[i]![0] - side[i - 1]![0]);
-      if (d > 0 && d < gap) gap = d;
-    }
+  const bids = book.bids;
+  for (let i = 1; i < bids.length; i++) {
+    const d = Math.abs(bids[i]![0] - bids[i - 1]![0]);
+    if (d > 0 && d < gap) gap = d;
   }
-  return gap === Infinity ? null : gap;
+  const asks = book.asks;
+  for (let i = 1; i < asks.length; i++) {
+    const d = Math.abs(asks[i]![0] - asks[i - 1]![0]);
+    if (d > 0 && d < gap) gap = d;
+  }
+  return gap === Infinity ? 1 : gap;
 }
 
 /**
@@ -70,8 +74,12 @@ function minGap(book: DepthBook): number | null {
  * side has a single level). Levels with a non-finite price or size, or a
  * non-positive size, are dropped.
  */
-function sideRows(levels: readonly DepthLevel[], maxLevels: number, outward: 1 | -1, fallback: number): InlineBookSide {
-  const taken = levels.filter(([p, s]) => Number.isFinite(p) && Number.isFinite(s) && s > 0).slice(0, maxLevels);
+function sideRows(levels: readonly DepthLevel[], maxLevels: number, outward: 1 | -1, getFallback: () => number): InlineBookSide {
+  const taken: DepthLevel[] = [];
+  for (let i = 0; i < levels.length && taken.length < maxLevels; i++) {
+    const level = levels[i]!;
+    if (Number.isFinite(level[0]) && Number.isFinite(level[1]) && level[1] > 0) taken.push(level);
+  }
   const rows: InlineBookRow[] = [];
   let cumulative = 0;
   let maxSize = 0;
@@ -79,7 +87,7 @@ function sideRows(levels: readonly DepthLevel[], maxLevels: number, outward: 1 |
     const [price, size] = taken[i]!;
     const next = i + 1 < taken.length ? (taken[i + 1]![0] - price) * outward : NaN;
     const prev = i > 0 ? (price - taken[i - 1]![0]) * outward : NaN;
-    const step = Number.isFinite(next) && next > 0 ? next : Number.isFinite(prev) && prev > 0 ? prev : fallback;
+    const step = next > 0 ? next : prev > 0 ? prev : getFallback();
     const outer = price + (outward * step) / 2;
     const inner = i === 0 ? price - (outward * step) / 2 : (taken[i - 1]![0] + price) / 2;
     cumulative += size;
@@ -97,9 +105,10 @@ function sideRows(levels: readonly DepthLevel[], maxLevels: number, outward: 1 |
  */
 export function computeInlineBookRows(book: DepthBook, maxLevels: number): InlineBookRows {
   const levels = Math.max(1, Math.floor(maxLevels));
-  const step = minGap(book) ?? 1;
-  const bids = sideRows(book.bids, levels, -1, step);
-  const asks = sideRows(book.asks, levels, 1, step);
+  let cachedGap: number | undefined;
+  const getFallback = (): number => (cachedGap ??= minGap(book));
+  const bids = sideRows(book.bids, levels, -1, getFallback);
+  const asks = sideRows(book.asks, levels, 1, getFallback);
   const bestBid = bids.rows[0]?.price ?? null;
   const bestAsk = asks.rows[0]?.price ?? null;
   return {

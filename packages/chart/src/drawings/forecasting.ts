@@ -242,7 +242,8 @@ export const anchoredVwapDrawing = defineDrawing({
     if (from < 0) return [{ type: 'ellipse', cx: a!.x, cy: a!.y, rx: 4, ry: 4, fill: true, fillAlpha: 1 }];
     let pv = 0;
     let vol = 0;
-    const line: Pt[] = [];
+    const count = v.candles.length - from;
+    const points = new Array<number>(count * 2);
     let last = 0;
     for (let i = from; i < v.candles.length; i++) {
       const c = v.candles[i]!;
@@ -250,13 +251,16 @@ export const anchoredVwapDrawing = defineDrawing({
       pv += ((c.high + c.low + c.close) / 3) * w;
       vol += w;
       last = vol === 0 ? c.close : pv / vol;
-      line.push({ x: v.indexToX(i), y: v.priceToY(last) });
+      const o = (i - from) * 2;
+      points[o] = v.indexToX(i);
+      points[o + 1] = v.priceToY(last);
     }
-    const end = line[line.length - 1]!;
+    const startX = points[0]!, startY = points[1]!;
+    const endX = points[points.length - 2]!, endY = points[points.length - 1]!;
     return [
-      poly(line, { width: 2 }),
-      { type: 'ellipse', cx: line[0]!.x, cy: line[0]!.y, rx: 3, ry: 3, fill: true, fillAlpha: 1 },
-      text(`VWAP ${v.formatPrice(last)}`, { x: end.x + 4, y: end.y }, { bg: true, inside: spansPlot(line[0]!.x, end.x, v.width) }),
+      { type: 'path', points, width: 2 },
+      { type: 'ellipse', cx: startX, cy: startY, rx: 3, ry: 3, fill: true, fillAlpha: 1 },
+      text(`VWAP ${v.formatPrice(last)}`, { x: endX + 4, y: endY }, { bg: true, inside: spansPlot(startX, endX, v.width) }),
     ];
   },
 });

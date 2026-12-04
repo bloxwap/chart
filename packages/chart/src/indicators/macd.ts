@@ -7,7 +7,6 @@
 import type { Candle } from '../core/data.js';
 import { DOWN_COLOR, UP_COLOR, type IndicatorDef, type IndicatorOutput } from './types.js';
 import { TailState, smallTail } from './tail.js';
-import { emaValues } from './ema.js';
 import { lengthParam } from './params.js';
 
 const states = new WeakMap<IndicatorOutput, TailState<number[]>>();
@@ -39,16 +38,19 @@ export const macdIndicator: IndicatorDef = {
     const snapshot = state?.get(from - 1);
     if (!smallTail(candles.length, from) || snapshot === undefined) return undefined;
     let [previousFast, previousSlow, previous] = snapshot;
-    const fastWeight = 2 / (fast + 1), slowWeight = 2 / (slow + 1);
-    const [dif, dea] = output.lines.map(line => line.values as (number | null)[]);
+    const fastWeight = 2 / (fast + 1), oneMinusFast = 1 - fastWeight;
+    const slowWeight = 2 / (slow + 1), oneMinusSlow = 1 - slowWeight;
+    const dif = output.lines[0].values as (number | null)[];
+    const dea = output.lines[1].values as (number | null)[];
     const hist = output.bars!.values as (number | null)[];
     const up = output.bars!.up as boolean[];
-    const weight = 2 / (signal + 1);
+    const weight = 2 / (signal + 1), oneMinusWeight = 1 - weight;
     for (let i = from; i < candles.length; i++) {
-      previousFast = candles[i].close * fastWeight + previousFast * (1 - fastWeight);
-      previousSlow = candles[i].close * slowWeight + previousSlow * (1 - slowWeight);
+      const close = candles[i].close;
+      previousFast = close * fastWeight + previousFast * oneMinusFast;
+      previousSlow = close * slowWeight + previousSlow * oneMinusSlow;
       const value = previousFast - previousSlow;
-      previous = value * weight + previous * (1 - weight);
+      previous = value * weight + previous * oneMinusWeight;
       dif[i] = value;
       dea[i] = previous;
       const bar = value - previous;
@@ -63,32 +65,65 @@ export const macdIndicator: IndicatorDef = {
     const fast = lengthParam(params, 'fast', 12);
     const slow = Math.max(fast + 1, lengthParam(params, 'slow', 26));
     const signal = lengthParam(params, 'signal', 9);
-    const closes = candles.map((c) => c.close);
-    const emaFast = emaValues(closes, fast);
-    const emaSlow = emaValues(closes, slow);
+    const len = candles.length;
 
-    const dif = new Array<number | null>(closes.length).fill(null);
-    const dea = new Array<number | null>(closes.length).fill(null);
-    const hist = new Array<number | null>(closes.length).fill(null);
-    const up = new Array<boolean>(closes.length).fill(true);
-    const weight = 2 / (signal + 1);
+    const dif = new Array<number | null>(len);
+    const dea = new Array<number | null>(len);
+    const hist = new Array<number | null>(len);
+    const up = new Array<boolean>(len);
     const state = new TailState<number[]>(value => value.slice());
-    let signalSum = 0;
-    let previous = 0;
-    // Fuse DIF, the SMA-seeded signal EMA and histogram in one pass. No
-    // copied DIF tail or second full signal array is needed.
-    for (let i = slow - 1; i < closes.length; i++) {
-      const value = (emaFast[i] as number) - (emaSlow[i] as number);
-      dif[i] = value;
-      const count = i - slow + 2;
-      if (count <= signal) signalSum += value;
-      if (count < signal) continue;
-      previous = count === signal ? signalSum / signal : value * weight + previous * (1 - weight);
-      dea[i] = previous;
-      const bar = value - previous;
-      hist[i] = bar;
-      up[i] = bar >= 0;
-      if (i >= closes.length - 2) state.save(i, closes.length, [emaFast[i] as number, emaSlow[i] as number, previous]);
+
+    if (len < slow) {
+      dif.fill(null);
+      dea.fill(null);
+      hist.fill(null);
+      up.fill(true);
+    } else {
+      const fastWeight = 2 / (fast + 1), oneMinusFast = 1 - fastWeight;
+      const slowWeight = 2 / (slow + 1), oneMinusSlow = 1 - slowWeight;
+      const weight = 2 / (signal + 1), oneMinusWeight = 1 - weight;
+      dif.fill(null, 0, slow - 1);
+      const signalWarmup = Math.min(len, slow + signal - 2);
+      dea.fill(null, 0, signalWarmup);
+      hist.fill(null, 0, signalWarmup);
+      up.fill(true, 0, signalWarmup);
+
+      // Fuse fast EMA, slow EMA, DIF, signal EMA, and histogram in one pass
+      // over candles without allocating intermediate closes/EMA arrays.
+      let fastSum = 0;
+      let slowSum = 0;
+      for (let i = 0; i < fast; i++) {
+        const close = candles[i].close;
+        fastSum += close;
+        slowSum += close;
+      }
+      let curFast = fastSum / fast;
+      for (let i = fast; i < slow; i++) {
+        const close = candles[i].close;
+        curFast = close * fastWeight + curFast * oneMinusFast;
+        slowSum += close;
+      }
+      let curSlow = slowSum / slow;
+      let signalSum = 0;
+      let previous = 0;
+      for (let i = slow - 1; i < len; i++) {
+        if (i >= slow) {
+          const close = candles[i].close;
+          curFast = close * fastWeight + curFast * oneMinusFast;
+          curSlow = close * slowWeight + curSlow * oneMinusSlow;
+        }
+        const value = curFast - curSlow;
+        dif[i] = value;
+        const count = i - slow + 2;
+        if (count <= signal) signalSum += value;
+        if (count < signal) continue;
+        previous = count === signal ? signalSum / signal : value * weight + previous * oneMinusWeight;
+        dea[i] = previous;
+        const bar = value - previous;
+        hist[i] = bar;
+        up[i] = bar >= 0;
+        if (i >= len - 2) state.save(i, len, [curFast, curSlow, previous]);
+      }
     }
 
     const output: IndicatorOutput = {

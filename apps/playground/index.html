@@ -268,7 +268,8 @@
       datafeed.pushDepth({ firstUpdateId: depth.seq, finalUpdateId: depth.seq, bids, asks }, symbol);
     }
 
-    await Promise.all([document.fonts.load('12px "Geist"'), document.fonts.load('12px "Geist Mono"')]).catch(() => {});
+    // Load fonts in parallel with chart boot; repaint once they arrive so canvas labels pick up Geist.
+    const fontsReady = Promise.all([document.fonts.load('12px "Geist"'), document.fonts.load('12px "Geist Mono"')]).catch(() => {});
 
     // ---------------- chart + paging datafeed ----------------
     const canvas = $('chart');
@@ -708,21 +709,28 @@
       const iso = new Date(seconds * 1000).toISOString();
       return (datafeed.intervalMs ?? 0) >= 86_400_000 ? iso.slice(5, 10) : iso.slice(11, 16);
     };
+    let lastCompact = null;
     const resize = () => {
       toolbar.cancelNavigation();
       const compact = stage.clientWidth < 560;
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
       chart.batch(() => {
-        chart.updateConfig({
-          timeAxis: { tickCount: compact ? 2 : 6 },
-          priceAxis: { tickCount: compact ? 3 : 6 },
-          formatters: { time: compact ? shortTimeFormatter : fullTimeFormatter },
-        });
-        chart.resize(stage.clientWidth, stage.clientHeight, window.devicePixelRatio || 1);
+        if (compact !== lastCompact) {
+          lastCompact = compact;
+          chart.updateConfig({
+            timeAxis: { tickCount: compact ? 2 : 6 },
+            priceAxis: { tickCount: compact ? 3 : 6 },
+            formatters: { time: compact ? shortTimeFormatter : fullTimeFormatter },
+          });
+        }
+        chart.resize(w, h, window.devicePixelRatio || 1);
       });
       toolbar.refreshViewport();
     };
     new ResizeObserver(resize).observe(stage);
     resize();
+    void fontsReady.then(() => chart.render());
     window.addEventListener('pagehide', () => toolbar.cancelNavigation());
     window.addEventListener('blur', () => toolbar.cancelNavigation());
 

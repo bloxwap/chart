@@ -96,13 +96,18 @@ function firstDirty(candles: readonly Candle[]): number {
 function sanitizeCandles(candles: readonly Candle[]): Candle[] {
   const out = new Array<Candle>(candles.length);
   let count = 0;
+  let prev = -Infinity;
+  let sorted = true;
   for (let i = 0; i < candles.length; i++) {
     const candle = candles[i]!;
     if (!finiteCandle(candle)) continue;
-    out[count++] = repairCandle(candle);
+    const repaired = repairCandle(candle);
+    if (repaired.time < prev) sorted = false;
+    prev = repaired.time;
+    out[count++] = repaired;
   }
   out.length = count;
-  out.sort((a, b) => a.time - b.time);
+  if (!sorted) out.sort((a, b) => a.time - b.time);
   let write = 0;
   for (let read = 0; read < out.length; read++) {
     const row = out[read]!;

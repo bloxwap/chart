@@ -11,7 +11,6 @@
 import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
 import { rollingCandleExtremes } from './rolling.js';
-import { windowMid } from './donchian.js';
 import { lengthParam } from './params.js';
 
 /** Ichimoku line values aligned to their source bars (apply the offsets when plotting). */
@@ -92,16 +91,39 @@ export const ichimokuIndicator: IndicatorDef = {
   ],
   update(output, candles, from, params) {
     const [conversion, base, span] = lengths(params);
+    const maxLen = Math.max(conversion, base, span);
     // Window rescans beat the linear pass only for short tails.
-    if ((candles.length - from) * Math.max(conversion, base, span) > candles.length * 2) return undefined;
-    const [tenkan, kijun, chikou, senkouA, senkouB] = output.lines.map((line) => line.values as (number | null)[]);
+    if ((candles.length - from) * maxLen > candles.length * 2) return undefined;
+    const tenkan = output.lines[0].values as (number | null)[];
+    const kijun = output.lines[1].values as (number | null)[];
+    const chikou = output.lines[2].values as (number | null)[];
+    const senkouA = output.lines[3].values as (number | null)[];
+    const senkouB = output.lines[4].values as (number | null)[];
     for (let i = from; i < candles.length; i++) {
-      const t = windowMid(candles, i, conversion);
-      const k = windowMid(candles, i, base);
+      let t: number | null = null;
+      let k: number | null = null;
+      let b: number | null = null;
+      const limit = Math.min(i + 1, maxLen);
+      let hi = candles[i].high;
+      let lo = candles[i].low;
+      for (let count = 1; count <= limit; count++) {
+        if (count > 1) {
+          const c = candles[i - count + 1];
+          hi = Math.max(hi, c.high);
+          lo = Math.min(lo, c.low);
+        }
+        if (count === conversion || count === base || count === span) {
+          const mid = (hi + lo) / 2;
+          const v = Number.isNaN(mid) ? null : mid;
+          if (count === conversion) t = v;
+          if (count === base) k = v;
+          if (count === span) b = v;
+        }
+      }
       tenkan[i] = t;
       kijun[i] = k;
       senkouA[i] = t === null || k === null ? null : (t + k) / 2;
-      senkouB[i] = windowMid(candles, i, span);
+      senkouB[i] = b;
       chikou[i] = candles[i].close;
     }
     return output;

@@ -29,8 +29,14 @@ function dayOf(candle: Candle): number {
 function periodKey(day: number, anchor: number): number {
   if (anchor === 1) return Math.floor((day + 3) / 7);
   if (anchor === 2) {
-    const date = new Date(day * DAY_SECONDS * 1000);
-    return date.getUTCFullYear() * 12 + date.getUTCMonth();
+    // Civil-from-days (Howard Hinnant): exact UTC year*12 + monthIndex without Date allocation.
+    const z = day + 719468;
+    const era = Math.floor(z / 146097);
+    const doe = z - era * 146097;
+    const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+    const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+    const mp = Math.floor((5 * doy + 2) / 153);
+    return (yoe + era * 400) * 12 + mp + 2;
   }
   return day;
 }

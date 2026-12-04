@@ -70,6 +70,7 @@ export class DepthHistory {
   /** Levels kept per side per snapshot. Applies to newly recorded books. */
   maxLevels: number;
   private snapshots: HeatmapSnapshot[] = [];
+  private head = 0;
   /** `book.time` of the last recorded book. */
   private lastBookTime = -Infinity;
 
@@ -81,12 +82,12 @@ export class DepthHistory {
 
   /** Retained bucket count. */
   get length(): number {
-    return this.snapshots.length;
+    return this.snapshots.length - this.head;
   }
 
   /** Bucket `index`, oldest first; undefined outside the window. */
   at(index: number): HeatmapSnapshot | undefined {
-    return this.snapshots[index];
+    return index >= 0 ? this.snapshots[this.head + index] : undefined;
   }
 
   /** Start of the bucket containing `timeMs`. */
@@ -97,13 +98,23 @@ export class DepthHistory {
   /** Index of the first bucket starting at or after `timeMs` (the length when none is). */
   firstAtOrAfter(timeMs: number): number {
     let lo = 0;
-    let hi = this.snapshots.length;
+    let hi = this.length;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
-      if (this.snapshots[mid]!.time < timeMs) lo = mid + 1;
+      if (this.snapshots[this.head + mid]!.time < timeMs) lo = mid + 1;
       else hi = mid;
     }
     return lo;
+  }
+
+  private evict(): void {
+    const excess = this.length - this.maxBuckets;
+    if (excess <= 0) return;
+    this.head += excess;
+    if (this.head >= this.maxBuckets) {
+      this.snapshots = this.snapshots.slice(this.head);
+      this.head = 0;
+    }
   }
 
   /**
@@ -113,7 +124,7 @@ export class DepthHistory {
   record(book: DepthBook | null): boolean {
     if (book === null || !Number.isFinite(book.time) || book.time <= this.lastBookTime) return false;
     const start = this.bucketStart(book.time);
-    const last = this.snapshots[this.snapshots.length - 1];
+    const last = this.length > 0 ? this.snapshots[this.snapshots.length - 1] : undefined;
     if (last !== undefined && start < last.time) return false;
     const bids = trimLevels(book.bids, this.maxLevels);
     const asks = trimLevels(book.asks, this.maxLevels);
@@ -121,7 +132,7 @@ export class DepthHistory {
       this.snapshots[this.snapshots.length - 1] = { time: start, bids, asks };
     } else {
       this.snapshots.push({ time: start, bids, asks });
-      while (this.snapshots.length > this.maxBuckets) this.snapshots.shift();
+      this.evict();
     }
     this.lastBookTime = book.time;
     return true;
@@ -132,12 +143,13 @@ export class DepthHistory {
     if (options.bucketMs !== undefined) this.bucketMs = Math.max(1, Math.floor(options.bucketMs));
     if (options.maxBuckets !== undefined) this.maxBuckets = Math.max(1, Math.floor(options.maxBuckets));
     if (options.maxLevels !== undefined) this.maxLevels = Math.max(1, Math.floor(options.maxLevels));
-    while (this.snapshots.length > this.maxBuckets) this.snapshots.shift();
+    this.evict();
   }
 
   /** Drops all retained buckets. */
   clear(): void {
     this.snapshots = [];
+    this.head = 0;
     this.lastBookTime = -Infinity;
   }
 }
@@ -158,7 +170,28 @@ function trimLevels(levels: readonly DepthLevel[], maxLevels: number): DepthLeve
  */
 export function heatmapIntensity(size: number, max: number, gamma: number): number {
   if (!(size > 0) || !(max > 0)) return 0;
-  return Math.min(1, size / max) ** Math.max(0.05, gamma);
+  const r = size >= max ? 1 : size / max;
+  const g = Math.max(0.05, gamma);
+  return g === 0.5 ? Math.sqrt(r) : r ** g;
+}
+
+/**
+ * Fractional position of a wall-clock time on the time axis from a known
+ * candle index `lo` (the last candle with `time <= timeMs / 1000`).
+ */
+export function heatPositionAt(candles: readonly Candle[], slots: ArrayLike<number> | null, timeMs: number, lo: number): number {
+  const n = candles.length;
+  const t = timeMs / 1000;
+  if (lo === n - 1) {
+    const interval = n > 1 ? candles[n - 1]!.time - candles[n - 2]!.time : 0;
+    const extra = interval > 0 ? (t - candles[lo]!.time) / interval : 0;
+    // Past the data the axis lays out one slot per bar interval.
+    return slots === null ? lo + extra : slots[lo]! + extra;
+  }
+  const t0 = candles[lo]!.time;
+  const t1 = candles[lo + 1]!.time;
+  const frac = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+  return slots === null ? lo + frac : slots[lo]! + frac * (slots[lo + 1]! - slots[lo]!);
 }
 
 /**
@@ -182,14 +215,5 @@ export function heatPosition(candles: readonly Candle[], slots: ArrayLike<number
     if (candles[mid]!.time <= t) lo = mid;
     else hi = mid - 1;
   }
-  if (lo === n - 1) {
-    const interval = n > 1 ? candles[n - 1]!.time - candles[n - 2]!.time : 0;
-    const extra = interval > 0 ? (t - candles[lo]!.time) / interval : 0;
-    // Past the data the axis lays out one slot per bar interval.
-    return slots === null ? lo + extra : slots[lo]! + extra;
-  }
-  const t0 = candles[lo]!.time;
-  const t1 = candles[lo + 1]!.time;
-  const frac = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
-  return slots === null ? lo + frac : slots[lo]! + frac * (slots[lo + 1]! - slots[lo]!);
+  return heatPositionAt(candles, slots, timeMs, lo);
 }

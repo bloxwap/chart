@@ -21,26 +21,38 @@ export function rollingMaxValues(values: ArrayLike<number>, period: number): Flo
   const out = new Float64Array(length);
   const window = Math.floor(period);
   if (!(window >= 1 && window <= length)) return out.fill(NaN);
-  // Block prefix/suffix extremes, with the same operand order as the
-  // kernels. Block boundaries avoid a remainder and callback per value.
-  const suffix = new Float64Array(length);
-  for (let start = 0; start < length; start += window) {
+  // Block prefix/suffix extremes using an O(window) L1-resident suffix buffer.
+  const suffix = new Float64Array(window);
+  let acc = values[window - 1];
+  suffix[window - 1] = acc;
+  for (let i = window - 2; i >= 0; i--) {
+    acc = Math.max(acc, values[i]);
+    suffix[i] = acc;
+  }
+  out.fill(NaN, 0, window - 1);
+  out[window - 1] = suffix[0];
+  for (let start = window; start < length; start += window) {
     const end = Math.min(start + window, length);
-    let acc = values[start];
-    out[start] = acc;
-    for (let i = start + 1; i < end; i++) {
-      acc = Math.max(acc, values[i]);
-      out[i] = acc;
+    let prefix = values[start];
+    const limit = Math.min(end, start + window - 1);
+    for (let i = start; i < limit; i++) {
+      if (i > start) prefix = Math.max(prefix, values[i]);
+      out[i] = Math.max(suffix[i - start + 1], prefix);
     }
-    acc = values[end - 1];
-    suffix[end - 1] = acc;
-    for (let i = end - 2; i >= start; i--) {
-      acc = Math.max(acc, values[i]);
-      suffix[i] = acc;
+    if (end === start + window) {
+      const last = end - 1;
+      prefix = window === 1 ? values[last] : Math.max(prefix, values[last]);
+      out[last] = prefix;
+      if (end < length) {
+        acc = values[last];
+        suffix[window - 1] = acc;
+        for (let k = window - 2; k >= 0; k--) {
+          acc = Math.max(acc, values[start + k]);
+          suffix[k] = acc;
+        }
+      }
     }
   }
-  for (let i = window - 1; i < length; i++) out[i] = Math.max(suffix[i - window + 1], out[i]);
-  out.fill(NaN, 0, window - 1);
   return out;
 }
 
@@ -50,26 +62,38 @@ export function rollingMinValues(values: ArrayLike<number>, period: number): Flo
   const out = new Float64Array(length);
   const window = Math.floor(period);
   if (!(window >= 1 && window <= length)) return out.fill(NaN);
-  // Block prefix/suffix extremes, with the same operand order as the
-  // kernels. Block boundaries avoid a remainder and callback per value.
-  const suffix = new Float64Array(length);
-  for (let start = 0; start < length; start += window) {
+  // Block prefix/suffix extremes using an O(window) L1-resident suffix buffer.
+  const suffix = new Float64Array(window);
+  let acc = values[window - 1];
+  suffix[window - 1] = acc;
+  for (let i = window - 2; i >= 0; i--) {
+    acc = Math.min(acc, values[i]);
+    suffix[i] = acc;
+  }
+  out.fill(NaN, 0, window - 1);
+  out[window - 1] = suffix[0];
+  for (let start = window; start < length; start += window) {
     const end = Math.min(start + window, length);
-    let acc = values[start];
-    out[start] = acc;
-    for (let i = start + 1; i < end; i++) {
-      acc = Math.min(acc, values[i]);
-      out[i] = acc;
+    let prefix = values[start];
+    const limit = Math.min(end, start + window - 1);
+    for (let i = start; i < limit; i++) {
+      if (i > start) prefix = Math.min(prefix, values[i]);
+      out[i] = Math.min(suffix[i - start + 1], prefix);
     }
-    acc = values[end - 1];
-    suffix[end - 1] = acc;
-    for (let i = end - 2; i >= start; i--) {
-      acc = Math.min(acc, values[i]);
-      suffix[i] = acc;
+    if (end === start + window) {
+      const last = end - 1;
+      prefix = window === 1 ? values[last] : Math.min(prefix, values[last]);
+      out[last] = prefix;
+      if (end < length) {
+        acc = values[last];
+        suffix[window - 1] = acc;
+        for (let k = window - 2; k >= 0; k--) {
+          acc = Math.min(acc, values[start + k]);
+          suffix[k] = acc;
+        }
+      }
     }
   }
-  for (let i = window - 1; i < length; i++) out[i] = Math.min(suffix[i - window + 1], out[i]);
-  out.fill(NaN, 0, window - 1);
   return out;
 }
 
@@ -80,36 +104,57 @@ export function rollingCandleExtremes(candles: readonly Candle[], period: number
   const min = new Float64Array(length);
   const window = Math.floor(period);
   if (!(window >= 1 && window <= length)) return { max: max.fill(NaN), min: min.fill(NaN) };
-  const suffixMax = new Float64Array(length);
-  const suffixMin = new Float64Array(length);
-  for (let start = 0; start < length; start += window) {
-    const end = Math.min(start + window, length);
-    let hi = candles[start].high, lo = candles[start].low;
-    max[start] = hi;
-    min[start] = lo;
-    for (let i = start + 1; i < end; i++) {
-      hi = Math.max(hi, candles[i].high);
-      lo = Math.min(lo, candles[i].low);
-      max[i] = hi;
-      min[i] = lo;
-    }
-    hi = candles[end - 1].high;
-    lo = candles[end - 1].low;
-    suffixMax[end - 1] = hi;
-    suffixMin[end - 1] = lo;
-    for (let i = end - 2; i >= start; i--) {
-      hi = Math.max(hi, candles[i].high);
-      lo = Math.min(lo, candles[i].low);
-      suffixMax[i] = hi;
-      suffixMin[i] = lo;
-    }
-  }
-  for (let i = window - 1; i < length; i++) {
-    max[i] = Math.max(suffixMax[i - window + 1], max[i]);
-    min[i] = Math.min(suffixMin[i - window + 1], min[i]);
+  const suffixMax = new Float64Array(window);
+  const suffixMin = new Float64Array(window);
+  let hi = candles[window - 1].high;
+  let lo = candles[window - 1].low;
+  suffixMax[window - 1] = hi;
+  suffixMin[window - 1] = lo;
+  for (let i = window - 2; i >= 0; i--) {
+    hi = Math.max(hi, candles[i].high);
+    lo = Math.min(lo, candles[i].low);
+    suffixMax[i] = hi;
+    suffixMin[i] = lo;
   }
   max.fill(NaN, 0, window - 1);
   min.fill(NaN, 0, window - 1);
+  max[window - 1] = suffixMax[0];
+  min[window - 1] = suffixMin[0];
+  for (let start = window; start < length; start += window) {
+    const end = Math.min(start + window, length);
+    let pHi = candles[start].high;
+    let pLo = candles[start].low;
+    const limit = Math.min(end, start + window - 1);
+    for (let i = start; i < limit; i++) {
+      if (i > start) {
+        pHi = Math.max(pHi, candles[i].high);
+        pLo = Math.min(pLo, candles[i].low);
+      }
+      max[i] = Math.max(suffixMax[i - start + 1], pHi);
+      min[i] = Math.min(suffixMin[i - start + 1], pLo);
+    }
+    if (end === start + window) {
+      const last = end - 1;
+      const c = candles[last];
+      pHi = window === 1 ? c.high : Math.max(pHi, c.high);
+      pLo = window === 1 ? c.low : Math.min(pLo, c.low);
+      max[last] = pHi;
+      min[last] = pLo;
+      if (end < length) {
+        hi = c.high;
+        lo = c.low;
+        suffixMax[window - 1] = hi;
+        suffixMin[window - 1] = lo;
+        for (let k = window - 2; k >= 0; k--) {
+          const ck = candles[start + k];
+          hi = Math.max(hi, ck.high);
+          lo = Math.min(lo, ck.low);
+          suffixMax[k] = hi;
+          suffixMin[k] = lo;
+        }
+      }
+    }
+  }
   return { max, min };
 }
 
@@ -125,9 +170,11 @@ export function rollingExtremes(
   kernels: WasmKernels | null,
 ): { max: ArrayLike<number>; min: ArrayLike<number> } {
   if (kernels === null) return { max: rollingMaxValues(high, period), min: rollingMinValues(low, period) };
+  const hi32 = new Float32Array(high);
+  const lo32 = low === high ? hi32 : new Float32Array(low);
   return {
-    max: kernels.rollingMax(Float32Array.from(high), period),
-    min: kernels.rollingMin(Float32Array.from(low), period),
+    max: kernels.rollingMax(hi32, period),
+    min: kernels.rollingMin(lo32, period),
   };
 }
 

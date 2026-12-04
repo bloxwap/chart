@@ -213,10 +213,11 @@ describe('bloxwapDark preset', () => {
     assert.deepEqual(rects[0]!.args, [0, 0, W, H]);
     assert.equal(rects[0]!.fill, PANE);
 
-    // Grid: faint white, never the default grid color.
+    // Grid: faint white, never the default grid color (batched per pane + vertical).
     const strokes = ctx.named('stroke');
     const grid = strokes.filter((o) => o.stroke === GRID);
-    assert.ok(grid.length >= 8);
+    assert.equal(grid.length, 3);
+    assert.ok(grid.reduce((sum, o) => sum + o.path.length, 0) >= 16);
     assert.ok(!strokes.some((o) => o.stroke === DEFAULT_CONFIG.grid.color));
 
     // Scales: 11px system-ui in #a1a1a1.
@@ -282,7 +283,8 @@ describe('bloxwapDark preset', () => {
     ctx.ops = [];
     chart.setCrosshair(200, 120);
     const lines = ctx.named('stroke').filter((o) => o.stroke === '#737373');
-    assert.equal(lines.length, 2);
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0]!.path.length, 4);
     const boxes = ctx.named('fillRect').filter((o) => o.fill === '#262626');
     assert.equal(boxes.length, 2);
     assert.ok(boxes.every((o) => o.args[3] === 19));

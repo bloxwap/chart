@@ -79,9 +79,9 @@ export function renderSnapshot(
   const colorSpace = attributes?.colorSpace;
   const ctx = canvas.getContext('2d', colorSpace === undefined ? undefined : { colorSpace });
   if (ctx === null) throw new Error('chart-ts: the snapshot canvas has no 2D context');
-  const { config } = view;
+  const { config, gl: _gl, ...rest } = view;
   renderChart(ctx, {
-    ...view,
+    ...rest,
     pixelRatio: ratio,
     config: {
       ...config,

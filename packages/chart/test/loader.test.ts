@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeBase64, detectSimd, initWasm } from '../dist/wasm/loader.js';
+import { KERNELS_BASE64 } from '../dist/wasm/kernels.base64.js';
 
 describe('decodeBase64', () => {
   it('decodes without padding', () => {
@@ -83,7 +84,9 @@ describe('initWasm', () => {
   it('returns null when the SIMD probe fails (simulated legacy engine)', async () => {
     assert.equal(await initWasm({ probeBytes: new Uint8Array([9, 9, 9]) }), null);
   });
-  it('returns null for a corrupt module', async () => {
+  it('returns null for a corrupt module and instantiates valid custom moduleBytes', async () => {
     assert.equal(await initWasm({ moduleBytes: new Uint8Array([0, 1, 2, 3]) }), null);
+    const custom = await initWasm({ moduleBytes: decodeBase64(KERNELS_BASE64) });
+    assert.ok(custom !== null && custom.usingSimd);
   });
 });

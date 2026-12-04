@@ -14,25 +14,24 @@
     (local $i i32)
     (local $vmin v128)
     (local $vmax v128)
+    (local $v128 v128)
     (local $min f32)
     (local $max f32)
+    (local $vf f32)
     (if (i32.eqz (local.get $len))
       (then (return (f32.const nan) (f32.const nan))))
     (local.set $min (f32.load (local.get $ptr)))
-    (local.set $max (f32.load (local.get $ptr)))
+    (local.set $max (local.get $min))
     (local.set $vmin (f32x4.splat (local.get $min)))
-    (local.set $vmax (f32x4.splat (local.get $max)))
+    (local.set $vmax (local.get $vmin))
     (local.set $i (i32.const 0))
     ;; vector body: while i + 4 <= len
     (block $vdone
       (loop $vloop
         (br_if $vdone (i32.gt_u (i32.add (local.get $i) (i32.const 4)) (local.get $len)))
-        (local.set $vmin
-          (f32x4.min (local.get $vmin)
-            (v128.load (i32.add (local.get $ptr) (i32.shl (local.get $i) (i32.const 2))))))
-        (local.set $vmax
-          (f32x4.max (local.get $vmax)
-            (v128.load (i32.add (local.get $ptr) (i32.shl (local.get $i) (i32.const 2))))))
+        (local.set $v128 (v128.load (i32.add (local.get $ptr) (i32.shl (local.get $i) (i32.const 2)))))
+        (local.set $vmin (f32x4.min (local.get $vmin) (local.get $v128)))
+        (local.set $vmax (f32x4.max (local.get $vmax) (local.get $v128)))
         (local.set $i (i32.add (local.get $i) (i32.const 4)))
         (br $vloop)))
     ;; horizontal reduce of the 4 lanes
@@ -48,12 +47,9 @@
     (block $tdone
       (loop $tloop
         (br_if $tdone (i32.ge_u (local.get $i) (local.get $len)))
-        (local.set $min
-          (f32.min (local.get $min)
-            (f32.load (i32.add (local.get $ptr) (i32.shl (local.get $i) (i32.const 2))))))
-        (local.set $max
-          (f32.max (local.get $max)
-            (f32.load (i32.add (local.get $ptr) (i32.shl (local.get $i) (i32.const 2))))))
+        (local.set $vf (f32.load (i32.add (local.get $ptr) (i32.shl (local.get $i) (i32.const 2)))))
+        (local.set $min (f32.min (local.get $min) (local.get $vf)))
+        (local.set $max (f32.max (local.get $max) (local.get $vf)))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $tloop)))
     (return (local.get $min) (local.get $max)))
@@ -145,6 +141,7 @@
     (local $i i32)
     (local $sum f64)
     (local $k f64)
+    (local $oneMinusK f64)
     (local $prev f64)
     ;; NaN-fill dst[0 .. min(period-1, len))
     (local.set $i (i32.const 0))
@@ -158,6 +155,7 @@
     (if (i32.lt_u (local.get $len) (local.get $period)) (then return))
     (local.set $k
       (f64.div (f64.const 2) (f64.convert_i32_u (i32.add (local.get $period) (i32.const 1)))))
+    (local.set $oneMinusK (f64.sub (f64.const 1) (local.get $k)))
     ;; seed: SMA of src[0 .. period)
     (local.set $sum (f64.const 0))
     (local.set $i (i32.const 0))
@@ -183,7 +181,7 @@
             (f64.mul
               (f64.promote_f32 (f32.load (i32.add (local.get $src) (i32.shl (local.get $i) (i32.const 2)))))
               (local.get $k))
-            (f64.mul (local.get $prev) (f64.sub (f64.const 1) (local.get $k)))))
+            (f64.mul (local.get $prev) (local.get $oneMinusK))))
         (f32.store (i32.add (local.get $dst) (i32.shl (local.get $i) (i32.const 2))) (f32.demote_f64 (local.get $prev)))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $mloop))))

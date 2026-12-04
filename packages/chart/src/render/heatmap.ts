@@ -22,7 +22,7 @@ import type { DepthBook, DepthLevel } from '../core/depth.js';
 import {
   DepthHistory,
   heatmapIntensity,
-  heatPosition,
+  heatPositionAt,
   DEFAULT_HEATMAP_BUCKET_MS,
   DEFAULT_HEATMAP_COLOR_HIGH,
   DEFAULT_HEATMAP_COLOR_LOW,
@@ -175,6 +175,25 @@ function rampSpec(colorLow: string, colorHigh: string, opacity: number, shape: H
   return { p3, steps };
 }
 
+function rampFromSpec(spec: RampSpec): { lut: string[]; lutRGBA: Float32Array } {
+  const { p3, steps } = spec;
+  const scale = p3 ? 1 : 255;
+  const space = p3 ? 'display-p3' : 'srgb';
+  const lut = new Array<string>(HEATMAP_RAMP_STEPS);
+  const lutRGBA = new Float32Array(HEATMAP_RAMP_STEPS * 4);
+  for (let i = 0; i < HEATMAP_RAMP_STEPS; i++) {
+    const step = steps[i]!;
+    const r = step[0], g = step[1], b = step[2], a = step[3];
+    lut[i] = serializeColor({ space, r: r * scale, g: g * scale, b: b * scale, a });
+    const o = i * 4;
+    lutRGBA[o] = r;
+    lutRGBA[o + 1] = g;
+    lutRGBA[o + 2] = b;
+    lutRGBA[o + 3] = a;
+  }
+  return { lut, lutRGBA };
+}
+
 /**
  * The intensity ramp as `HEATMAP_RAMP_STEPS` fillStyle strings, lerping
  * `colorLow` → `colorHigh` (or `shape.stops`) with alpha `shape.minOpacity`
@@ -183,15 +202,7 @@ function rampSpec(colorLow: string, colorHigh: string, opacity: number, shape: H
  * Display-P3 color makes the whole ramp Display-P3.
  */
 export function heatmapRamp(colorLow: string, colorHigh: string, opacity: number, shape: HeatmapRampShape = {}): string[] {
-  const { p3, steps } = rampSpec(colorLow, colorHigh, opacity, shape);
-  const scale = p3 ? 1 : 255;
-  return steps.map(([r, g, b, a]) => serializeColor({
-    space: p3 ? 'display-p3' : 'srgb',
-    r: r * scale,
-    g: g * scale,
-    b: b * scale,
-    a,
-  }));
+  return rampFromSpec(rampSpec(colorLow, colorHigh, opacity, shape)).lut;
 }
 
 /**
@@ -200,12 +211,7 @@ export function heatmapRamp(colorLow: string, colorHigh: string, opacity: number
  * P3 channel values; the GL canvas composites them in its default sRGB space.
  */
 export function heatmapRampRGBA(colorLow: string, colorHigh: string, opacity: number, shape: HeatmapRampShape = {}): Float32Array {
-  const { steps } = rampSpec(colorLow, colorHigh, opacity, shape);
-  const lut = new Float32Array(HEATMAP_RAMP_STEPS * 4);
-  for (let i = 0; i < HEATMAP_RAMP_STEPS; i++) {
-    lut.set(steps[i]!, i * 4);
-  }
-  return lut;
+  return rampFromSpec(rampSpec(colorLow, colorHigh, opacity, shape)).lutRGBA;
 }
 
 function resolveHeatmapOptions(o: HeatmapOptions): ResolvedHeatmapOptions {
@@ -213,51 +219,57 @@ function resolveHeatmapOptions(o: HeatmapOptions): ResolvedHeatmapOptions {
   const colorHigh = o.colorHigh ?? DEFAULT_HEATMAP_COLOR_HIGH;
   const opacity = o.opacity ?? DEFAULT_HEATMAP_OPACITY;
   const shape: HeatmapRampShape = { stops: o.stops, minOpacity: o.minOpacity };
+  const { lut, lutRGBA } = rampFromSpec(rampSpec(colorLow, colorHigh, opacity, shape));
   return {
     bucketMs: Math.max(1, Math.floor(o.bucketMs ?? DEFAULT_HEATMAP_BUCKET_MS)),
     maxBuckets: Math.max(1, Math.floor(o.maxBuckets ?? DEFAULT_HEATMAP_MAX_BUCKETS)),
     maxLevels: Math.max(1, Math.floor(o.maxLevels ?? DEFAULT_HEATMAP_MAX_LEVELS)),
     gamma: Math.max(0.05, o.gamma ?? DEFAULT_HEATMAP_GAMMA),
-    lut: heatmapRamp(colorLow, colorHigh, opacity, shape),
-    lutRGBA: heatmapRampRGBA(colorLow, colorHigh, opacity, shape),
+    lut,
+    lutRGBA,
   };
 }
 
-/** Smallest positive gap between adjacent levels of both sides; the fallback step for ragged books. */
+const gapCache = new WeakMap<HeatmapSnapshot, number>();
+
+/** Smallest positive gap between adjacent levels of both sides; cached per snapshot. */
 function minGap(snapshot: HeatmapSnapshot): number {
+  const cached = gapCache.get(snapshot);
+  if (cached !== undefined) return cached;
   let gap = Infinity;
-  for (const side of [snapshot.bids, snapshot.asks]) {
-    for (let i = 1; i < side.length; i++) {
-      const d = Math.abs(side[i]![0] - side[i - 1]![0]);
-      if (d > 0 && d < gap) gap = d;
-    }
+  const bids = snapshot.bids;
+  for (let i = 1; i < bids.length; i++) {
+    const d = Math.abs(bids[i]![0] - bids[i - 1]![0]);
+    if (d > 0 && d < gap) gap = d;
   }
-  return gap === Infinity ? 1 : gap;
+  const asks = snapshot.asks;
+  for (let i = 1; i < asks.length; i++) {
+    const d = Math.abs(asks[i]![0] - asks[i - 1]![0]);
+    if (d > 0 && d < gap) gap = d;
+  }
+  const result = gap === Infinity ? 1 : gap;
+  gapCache.set(snapshot, result);
+  return result;
 }
 
-/**
- * Visits every level band of one side with `(size, yTop, yBottom)` in pane
- * pixels. Bands reach the midpoint toward each neighbor, like the inline
- * book's rows; edge rows extend half their own step.
- */
-function eachSideBand(levels: readonly DepthLevel[], outward: 1 | -1, fallback: number, target: PrimitiveDrawTarget, visit: (size: number, yTop: number, yBottom: number) => void): void {
-  for (let i = 0; i < levels.length; i++) {
-    const [price, size] = levels[i]!;
-    const next = i + 1 < levels.length ? (levels[i + 1]![0] - price) * outward : NaN;
+/** Max size among levels of one side whose price band overlaps `[visLow, visHigh]`. */
+function sideVisibleMax(levels: readonly DepthLevel[], outward: 1 | -1, fallback: number, visLow: number, visHigh: number, max: number): number {
+  const len = levels.length;
+  for (let i = 0; i < len; i++) {
+    const level = levels[i]!;
+    const size = level[1];
+    if (size <= max) continue;
+    const price = level[0];
+    const next = i + 1 < len ? (levels[i + 1]![0] - price) * outward : NaN;
     const prev = i > 0 ? (price - levels[i - 1]![0]) * outward : NaN;
-    const step = Number.isFinite(next) && next > 0 ? next : Number.isFinite(prev) && prev > 0 ? prev : fallback;
+    const step = next > 0 ? next : prev > 0 ? prev : fallback;
     const outer = price + (outward * step) / 2;
     const inner = i === 0 ? price - (outward * step) / 2 : (levels[i - 1]![0] + price) / 2;
-    const yA = target.priceScale.priceToY(Math.max(inner, outer));
-    const yB = target.priceScale.priceToY(Math.min(inner, outer));
-    visit(size, Math.min(yA, yB), Math.max(yA, yB));
+    const bandHigh = inner > outer ? inner : outer;
+    const bandLow = inner < outer ? inner : outer;
+    if (bandHigh > visLow && bandLow < visHigh) max = size;
   }
-}
-
-/** Every level band of both sides of `snapshot`. */
-function eachBand(snapshot: HeatmapSnapshot, fallback: number, target: PrimitiveDrawTarget, visit: (size: number, yTop: number, yBottom: number) => void): void {
-  eachSideBand(snapshot.bids, -1, fallback, target, visit);
-  eachSideBand(snapshot.asks, 1, fallback, target, visit);
+  return max;
 }
 
 function drawHeatmap(
@@ -276,6 +288,7 @@ function drawHeatmap(
   const n = candles.length;
   if (count === 0 || n === 0) return;
   const ts = target.timeScale;
+  const ps = target.priceScale;
   const rawSlots = ts.slots;
   const slots = rawSlots !== null && rawSlots.length === n ? rawSlots : null;
   const lastUnit = slots !== null ? slots[n - 1]! : n - 1;
@@ -284,14 +297,37 @@ function drawHeatmap(
   if (scratch.rows.length < rows) scratch.rows = new Uint8Array(rows);
   const grid = scratch.rows;
 
-  // X pixels of every bucket from the one straddling the range's left edge.
+  // X pixels of every bucket from the one straddling the range's left edge,
+  // advancing a monotonic candle cursor instead of binary-searching per bucket.
   const from = Math.max(0, Math.min(n - 1, Math.floor(target.range.from)));
   const start = history.firstAtOrAfter(candles[from]!.time * 1000 - history.bucketMs);
   if (scratch.xs.length < count - start) scratch.xs = new Float64Array(count - start);
   const xs = scratch.xs;
+  const firstCandleTime = candles[0]!.time;
+  const lastInterval = n > 1 ? candles[n - 1]!.time - candles[n - 2]!.time : 0;
+  let ci = -1;
   let end = count;
   for (let k = start; k < count; k++) {
-    const position = heatPosition(candles, slots, history.at(k)!.time);
+    const timeMs = history.at(k)!.time;
+    const t = timeMs / 1000;
+    let position: number | null;
+    if (t < firstCandleTime) {
+      position = null;
+    } else {
+      if (ci < 0) {
+        let lo = 0;
+        let hi = n - 1;
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          if (candles[mid]!.time <= t) lo = mid;
+          else hi = mid - 1;
+        }
+        ci = lo;
+      } else {
+        while (ci + 1 < n && candles[ci + 1]!.time <= t) ci++;
+      }
+      position = heatPositionAt(candles, slots, timeMs, ci);
+    }
     const x = position === null ? NaN : ts.width - (lastUnit - position - ts.scrollOffset) * ts.barSpacing - ts.barSpacing / 2;
     xs[k - start] = x;
     if (x > ts.width) {
@@ -299,8 +335,18 @@ function drawHeatmap(
       break;
     }
   }
-  const intervalMs = n > 1 ? (candles[n - 1]!.time - candles[n - 2]!.time) * 1000 : 0;
+  const intervalMs = lastInterval * 1000;
   const columnPx = intervalMs > 0 ? Math.max(1, (ts.barSpacing * history.bucketMs) / intervalMs) : Math.max(1, ts.barSpacing);
+
+  // Price bounds corresponding to y = [0, height] so Pass 1 avoids all priceToY calls.
+  let visLow = -Infinity;
+  let visHigh = Infinity;
+  if (typeof ps.yToPrice === 'function') {
+    const pA = ps.yToPrice(0);
+    const pB = ps.yToPrice(height);
+    visLow = Math.min(pA, pB);
+    visHigh = Math.max(pA, pB);
+  }
 
   // Pass 1: the rolling normalizer — largest level size inside the window.
   let max = 0;
@@ -309,9 +355,8 @@ function drawHeatmap(
     if (Number.isNaN(x) || x + columnPx <= 0) continue;
     const snapshot = history.at(k)!;
     const fallback = minGap(snapshot);
-    eachBand(snapshot, fallback, target, (size, yTop, yBottom) => {
-      if (size > max && yBottom > 0 && yTop < height) max = size;
-    });
+    max = sideVisibleMax(snapshot.bids, -1, fallback, visLow, visHigh, max);
+    max = sideVisibleMax(snapshot.asks, 1, fallback, visLow, visHigh, max);
   }
   if (max <= 0) return;
   state.visibleMax = max;
@@ -319,6 +364,11 @@ function drawHeatmap(
   // Pass 2: aggregate per pixel column × pixel row (max intensity wins), one fill per run.
   // With a GL frame on the target (WebGL2 backend) runs become quads instead of fillRects.
   const gl = target.gl;
+  const lut = o.lut;
+  const lutRGBA = o.lutRGBA;
+  const gamma = o.gamma;
+  const stepScale = HEATMAP_RAMP_STEPS - 1;
+  let lastFill: string | undefined;
   let column = -1;
   let lo = rows;
   let hi = -1;
@@ -336,9 +386,10 @@ function drawHeatmap(
         while (r1 <= hi && grid[r1] === step) r1++;
         if (gl !== undefined) {
           const c4 = step * 4;
-          gl.quad(column, r, w, r1 - r, o.lutRGBA[c4]!, o.lutRGBA[c4 + 1]!, o.lutRGBA[c4 + 2]!, o.lutRGBA[c4 + 3]!);
+          gl.quad(column, r, w, r1 - r, lutRGBA[c4]!, lutRGBA[c4 + 1]!, lutRGBA[c4 + 2]!, lutRGBA[c4 + 3]!);
         } else {
-          ctx.fillStyle = o.lut[step]!;
+          const fill = lut[step]!;
+          if (fill !== lastFill) ctx.fillStyle = lastFill = fill;
           ctx.fillRect(column, r, w, r1 - r);
         }
         r = r1;
@@ -347,6 +398,33 @@ function drawHeatmap(
     if (hi >= lo) grid.fill(0, lo, hi + 1);
     lo = rows;
     hi = -1;
+  };
+  const stampSide = (levels: readonly DepthLevel[], outward: 1 | -1, fallback: number): void => {
+    const len = levels.length;
+    for (let i = 0; i < len; i++) {
+      const level = levels[i]!;
+      const price = level[0];
+      const next = i + 1 < len ? (levels[i + 1]![0] - price) * outward : NaN;
+      const prev = i > 0 ? (price - levels[i - 1]![0]) * outward : NaN;
+      const stepVal = next > 0 ? next : prev > 0 ? prev : fallback;
+      const outer = price + (outward * stepVal) / 2;
+      const inner = i === 0 ? price - (outward * stepVal) / 2 : (levels[i - 1]![0] + price) / 2;
+      const bandHigh = inner > outer ? inner : outer;
+      const bandLow = inner < outer ? inner : outer;
+      if (bandHigh <= visLow || bandLow >= visHigh) continue;
+      const step = Math.round(heatmapIntensity(level[1], max, gamma) * stepScale);
+      if (step === 0) continue;
+      const yA = ps.priceToY(bandHigh);
+      const yB = ps.priceToY(bandLow);
+      const yTop = Math.min(yA, yB);
+      const yBottom = Math.max(yA, yB);
+      const r0 = Math.max(0, Math.floor(yTop));
+      let r1 = Math.min(rows, Math.ceil(yBottom));
+      if (r1 <= r0) r1 = r0 + 1;
+      for (let r = r0; r < r1; r++) if (step > grid[r]!) grid[r] = step;
+      if (r0 < lo) lo = r0;
+      if (r1 - 1 > hi) hi = r1 - 1;
+    }
   };
   for (let k = start; k < end; k++) {
     const x = xs[k - start]!;
@@ -358,18 +436,8 @@ function drawHeatmap(
     }
     const snapshot = history.at(k)!;
     const fallback = minGap(snapshot);
-    eachBand(snapshot, fallback, target, (size, yTop, yBottom) => {
-      if (yBottom <= 0 || yTop >= height) return;
-      const step = Math.round(heatmapIntensity(size, max, o.gamma) * (HEATMAP_RAMP_STEPS - 1));
-      if (step === 0) return;
-      // yTop < height ≤ rows, so r0 is always a valid row; a zero-height band still paints one.
-      const r0 = Math.max(0, Math.floor(yTop));
-      let r1 = Math.min(rows, Math.ceil(yBottom));
-      if (r1 <= r0) r1 = r0 + 1;
-      for (let r = r0; r < r1; r++) if (step > grid[r]!) grid[r] = step;
-      if (r0 < lo) lo = r0;
-      if (r1 - 1 > hi) hi = r1 - 1;
-    });
+    stampSide(snapshot.bids, -1, fallback);
+    stampSide(snapshot.asks, 1, fallback);
   }
   flush(column + Math.max(1, Math.round(columnPx)));
 }

@@ -54,9 +54,10 @@ describe('DepthHistory', () => {
 
   it('evicts the oldest bucket past maxBuckets', () => {
     const history = new DepthHistory({ bucketMs: 1000, maxBuckets: 3 });
-    for (let t = 1000; t <= 5000; t += 1000) history.record(book(t));
+    for (let t = 1000; t <= 8000; t += 1000) history.record(book(t));
     assert.equal(history.length, 3);
-    assert.deepEqual([0, 1, 2].map((i) => history.at(i)!.time), [3000, 4000, 5000]);
+    assert.deepEqual([0, 1, 2].map((i) => history.at(i)!.time), [6000, 7000, 8000]);
+    assert.equal(history.at(-1), undefined);
   });
 
   it('trims levels to maxLevels and drops invalid ones, copying the arrays', () => {

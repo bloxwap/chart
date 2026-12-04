@@ -448,14 +448,17 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
   styleTrack.append(styleThumb);
   styleShell.append(styleBar, styleTrack);
   function refreshStyleScroll(): void {
-    const max = styleBar.scrollWidth - styleBar.clientWidth;
+    const scrollW = styleBar.scrollWidth;
+    const clientW = styleBar.clientWidth;
+    const scrollL = styleBar.scrollLeft;
+    const max = scrollW - clientW;
     const overflow = max > 1;
     if (overflow && !styleShell.classList.contains('cts-overflow')) void styleTrack.offsetWidth;
     styleShell.classList.toggle('cts-overflow', overflow);
     const width = styleTrack.clientWidth;
-    const thumb = overflow ? Math.min(width, Math.max(24, width * styleBar.clientWidth / styleBar.scrollWidth)) : width;
+    const thumb = overflow ? Math.min(width, Math.max(24, width * clientW / scrollW)) : width;
     styleThumb.style.width = `${thumb}px`;
-    styleThumb.style.transform = `translateX(${overflow ? Math.max(0, Math.min(1, styleBar.scrollLeft / max)) * (width - thumb) : 0}px)`;
+    styleThumb.style.transform = `translateX(${overflow ? Math.max(0, Math.min(1, scrollL / max)) * (width - thumb) : 0}px)`;
   }
   listen(styleBar, 'scroll', refreshStyleScroll, { passive: true });
   const styleObserver = win.ResizeObserver ? new win.ResizeObserver(refreshStyleScroll) : null;
@@ -736,7 +739,9 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     }, 1400);
   }
 
+  let lastScrollRightLeft = '';
   function refreshViewport(): void {
+    const canvasWidth = navigation ? canvas.clientWidth : 0;
     if (!chart.getConfig().priceAxis.plusButton || !chart.getConfig().priceAxis.visible) pricePlus.style.display = 'none';
     if (!navigation) return;
     const range = chart.scale.visibleSlots();
@@ -744,7 +749,11 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     const compressed = scrollArrows && count > 0 && chart.scale.barSpacing() < COMPRESS_SPACING_PX;
     scrollLeft.classList.toggle('cts-visible', compressed && range.from > 0);
     scrollRight.classList.toggle('cts-visible', compressed && range.to < range.length);
-    scrollRight.style.left = `${canvas.clientWidth - 72}px`;
+    const nextLeft = `${canvasWidth - 72}px`;
+    if (nextLeft !== lastScrollRightLeft) {
+      lastScrollRightLeft = nextLeft;
+      scrollRight.style.left = nextLeft;
+    }
   }
   function setScrollArrows(visible: boolean): void {
     scrollArrows = visible;
@@ -783,6 +792,7 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
 
   // ------------------------------------------------------------ state → UI
 
+  let lastHintHtml = '';
   function sync(): void {
     const tool = controller.tool;
     const armedGroup = tool === null ? null : tool === ZOOM_TOOL ? 'zoom' : TOOL_GROUPS.find((g) => g.sections.some((s) => s.tools.some((t) => t.name === tool)))?.id;
@@ -825,7 +835,11 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     hideAll.classList.toggle('cts-active', controller.drawingsHidden && controller.indicatorsHidden);
 
     const h = controller.hint();
-    hint.innerHTML = `${h.title !== '' ? `<b>${h.title}</b> — ` : ''}${h.detail}`;
+    const hintHtml = `${h.title !== '' ? `<b>${h.title}</b> — ` : ''}${h.detail}`;
+    if (hintHtml !== lastHintHtml) {
+      lastHintHtml = hintHtml;
+      hint.innerHTML = hintHtml;
+    }
     hint.classList.toggle('cts-quiet', h.quiet);
     if (hintIdle !== (h.quiet ? h.detail : null)) {
       win.clearTimeout(hintTimer);
@@ -934,15 +948,18 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     const plot = chart.plotArea;
     const onAxis = axis.visible && (x === null || (axis.position === 'left' ? x <= plot.left : x >= plot.width));
     const showPlus = axis.plusButton && onAxis && y >= 12 && y < plot.height - 12;
-    pricePlus.style.display = showPlus ? 'block' : 'none';
-    if (showPlus) {
-      plusPrice = chart.scale.yToPrice(y);
-      const o = offset();
-      pricePlus.style.left = `${o.x + (axis.position === 'left' ? plot.left - 26 : plot.width + 2)}px`;
-      pricePlus.style.top = `${o.y + y - 12}px`;
-      pricePlus.title = `Add price line at ${chart.getConfig().formatters.price(plusPrice)}`;
-      pricePlus.setAttribute('aria-label', pricePlus.title);
+    if (!showPlus) {
+      if (pricePlus.style.display !== 'none') pricePlus.style.display = 'none';
+      return;
     }
+    // Read layout offset before showing the button to avoid a forced synchronous reflow.
+    const o = offset();
+    plusPrice = chart.scale.yToPrice(y);
+    pricePlus.style.display = 'block';
+    pricePlus.style.left = `${o.x + (axis.position === 'left' ? plot.left - 26 : plot.width + 2)}px`;
+    pricePlus.style.top = `${o.y + y - 12}px`;
+    pricePlus.title = `Add price line at ${chart.getConfig().formatters.price(plusPrice)}`;
+    pricePlus.setAttribute('aria-label', pricePlus.title);
   }
   let pointerFrame: number | null = null;
   let pointerQueue: UIEvent[] = [];

@@ -291,6 +291,7 @@ export function attachDatafeed(chart: Chart, options: DatafeedOptions): Datafeed
   let firstTime: number | null = null;
   /** Live bars awaiting the scheduler's frame, by open time: in bucket order, the latest per bucket. */
   const queued = new Map<number, Candle>();
+  let queuedBook: DepthBook | null = null;
   let framePending = false;
   let frame = 0;
 
@@ -330,18 +331,30 @@ export function attachDatafeed(chart: Chart, options: DatafeedOptions): Datafeed
       chart.setDepth(null);
     }
     queued.clear();
+    queuedBook = null;
     if (!framePending) return;
     framePending = false;
     scheduler!.cancel(frame);
   }
 
+  function scheduleFrame(): void {
+    if (framePending) return;
+    framePending = true;
+    frame = scheduler!.request(applyQueued);
+  }
+
   /**
-   * Publishes a session's book to the chart (which re-renders) and its
-   * symbol's depth listeners. Only the current session publishes: `end`
-   * disposes a superseded session's manager, which stops its publishing.
+   * Publishes a session's book to the chart (which re-renders, coalesced per
+   * frame when a scheduler is set) and its symbol's depth listeners. Only the
+   * current session publishes: `end` disposes a superseded session's manager.
    */
   function publishBook(s: Session, book: DepthBook): void {
-    chart.setDepth(book);
+    if (scheduler === undefined) {
+      chart.setDepth(book);
+    } else {
+      queuedBook = book;
+      scheduleFrame();
+    }
     depthListeners.get(s.symbol)?.emit(book);
   }
 
@@ -352,9 +365,7 @@ export function attachDatafeed(chart: Chart, options: DatafeedOptions): Datafeed
       return;
     }
     queued.set(bar.time, bar);
-    if (framePending) return;
-    framePending = true;
-    frame = scheduler.request(applyQueued);
+    scheduleFrame();
   }
 
   /**
@@ -365,10 +376,13 @@ export function attachDatafeed(chart: Chart, options: DatafeedOptions): Datafeed
   function applyQueued(): void {
     framePending = false;
     const bars = [...queued.values()];
+    const book = queuedBook;
     queued.clear();
+    queuedBook = null;
     try {
       chart.batch(() => {
         for (const bar of bars) chart.appendData(bar);
+        if (book !== null) chart.setDepth(book);
       });
     } catch (error) {
       report(error); // a chart listener's failure must not break a non-batching scheduler's frame
@@ -519,19 +533,19 @@ export function attachDatafeed(chart: Chart, options: DatafeedOptions): Datafeed
 
   const datafeed: Datafeed = {
     get symbol() {
-      return snapshot().symbol;
+      return session?.symbol ?? null;
     },
     get intervalMs() {
-      return snapshot().intervalMs;
+      return session?.intervalMs ?? null;
     },
     get loading() {
-      return snapshot().loading;
+      return session !== null && session.inflight !== null;
     },
     get exhausted() {
-      return snapshot().exhausted;
+      return session?.exhausted ?? false;
     },
     get error() {
-      return snapshot().error;
+      return session?.error ?? null;
     },
     get state() {
       return snapshot();

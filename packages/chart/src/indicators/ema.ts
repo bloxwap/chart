@@ -106,23 +106,30 @@ export const emaIndicator: IndicatorDef = {
     const period = lengthParam(params, 'period', 20);
     let values: (number | null)[];
     if (kernels !== null) {
-      const closes = new Float32Array(candles.length);
-      const state = new TailState<number>(value => value);
-      let previous = 0;
-      const k = 2 / (period + 1);
-      // Match kernels.wat: promote f32 inputs, retain f64 recurrence state.
-      for (let i = 0; i < candles.length; i++) {
-        closes[i] = candles[i].close;
-        if (i < period) {
-          previous += closes[i];
-          if (i === period - 1) previous /= period;
-        } else {
-          previous = closes[i] * k + previous * (1 - k);
+      const length = candles.length;
+      values = new Array<number | null>(length);
+      if (length < period) {
+        values.fill(null);
+      } else {
+        values.fill(null, 0, period - 1);
+        const state = new TailState<number>(value => value);
+        const k = 2 / (period + 1);
+        const oneMinusK = 1 - k;
+        let previous = 0;
+        // Single-pass f32-input / f64-accum recurrence matching kernels.wat bit-for-bit.
+        for (let i = 0; i < period; i++) previous += Math.fround(candles[i].close);
+        previous /= period;
+        const first = Math.fround(previous);
+        values[period - 1] = Number.isNaN(first) ? null : first;
+        if (period - 1 >= length - 2) state.save(period - 1, length, previous);
+        for (let i = period; i < length; i++) {
+          previous = Math.fround(candles[i].close) * k + previous * oneMinusK;
+          const v = Math.fround(previous);
+          values[i] = Number.isNaN(v) ? null : v;
+          if (i >= length - 2) state.save(i, length, previous);
         }
-        if (i >= candles.length - 2) state.save(i, candles.length, previous);
+        wasmStates.set(values, state);
       }
-      values = emaWasm(closes, period, kernels);
-      wasmStates.set(values, state);
     } else {
       values = emaCandleValues(candles, period);
     }

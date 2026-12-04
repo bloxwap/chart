@@ -493,7 +493,9 @@ export function mergeDeep<T>(base: T, override: unknown): T {
     return override as T;
   }
   const out: Record<string, unknown> = {};
-  for (const key of Object.keys(base)) out[key] = cloneDeep(base[key]);
+  for (const key of Object.keys(base)) {
+    if (!Object.hasOwn(override, key)) out[key] = cloneDeep(base[key]);
+  }
   for (const key of Object.keys(override)) {
     out[key] = mergeDeep(base[key], override[key]);
   }

@@ -120,17 +120,13 @@ function drawIndicatorOutput(
   drawIndicator(ctx, output, range, timeScale, priceScale, length);
 }
 
+const CROSSHAIR_DASH = [4, 4];
+const EMPTY_DASH: number[] = [];
+
 function strokeHLine(ctx: Canvas2DLike, x1: number, x2: number, y: number): void {
   ctx.beginPath();
   ctx.moveTo(x1, y);
   ctx.lineTo(x2, y);
-  ctx.stroke();
-}
-
-function strokeVLine(ctx: Canvas2DLike, x: number, y1: number, y2: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x, y1);
-  ctx.lineTo(x, y2);
   ctx.stroke();
 }
 
@@ -173,23 +169,37 @@ function renderLayers(ctx: Canvas2DLike, view: RenderView, overlay: boolean): vo
 
   // Layer 2: grid.
   const timeIndices = timeTickIndices(view.range, config.timeAxis.tickCount, view.timeScale, view.candles.length);
+  const needPriceTicks = (config.grid.visible && config.grid.horizontal) || config.priceAxis.visible;
+  const paneTicks = needPriceTicks
+    ? view.panes.map((pane) => pane.priceScale.ticks(config.priceAxis.tickCount))
+    : undefined;
   if (config.grid.visible) {
     ctx.save();
     ctx.strokeStyle = config.grid.color;
     ctx.lineWidth = 1;
     if (config.grid.horizontal) {
-      for (const pane of view.panes) {
+      for (let pi = 0; pi < view.panes.length; pi++) {
+        const pane = view.panes[pi]!;
+        const ticks = paneTicks![pi]!;
         ctx.globalAlpha = pane.opacity ?? 1;
-        for (const tick of pane.priceScale.ticks(config.priceAxis.tickCount)) {
-          strokeHLine(ctx, 0, plotWidth, pane.layout.y + pane.priceScale.priceToY(tick));
+        ctx.beginPath();
+        for (let ti = 0; ti < ticks.length; ti++) {
+          const y = pane.layout.y + pane.priceScale.priceToY(ticks[ti]!);
+          ctx.moveTo(0, y);
+          ctx.lineTo(plotWidth, y);
         }
+        ctx.stroke();
       }
     }
-    if (config.grid.vertical) {
+    if (config.grid.vertical && timeIndices.length > 0) {
       ctx.globalAlpha = 1;
-      for (const i of timeIndices) {
-        strokeVLine(ctx, view.timeScale.indexToX(i, view.candles.length), 0, plotHeight);
+      ctx.beginPath();
+      for (let ti = 0; ti < timeIndices.length; ti++) {
+        const x = view.timeScale.indexToX(timeIndices[ti]!, view.candles.length);
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, plotHeight);
       }
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -229,9 +239,9 @@ function renderLayers(ctx: Canvas2DLike, view: RenderView, overlay: boolean): vo
     }
     drawMarkers(ctx, view, mainPane.priceScale);
     // Layer 4a: main-pane indicators overlay the series.
-    for (const [index, output] of mainPane.indicators.entries()) {
+    for (let index = 0; index < mainPane.indicators.length; index++) {
       ctx.globalAlpha = mainPane.indicatorOpacities?.[index] ?? 1;
-      drawIndicatorOutput(ctx, output, drawRange, view.timeScale, mainPane.priceScale, view.candles.length);
+      drawIndicatorOutput(ctx, mainPane.indicators[index]!, drawRange, view.timeScale, mainPane.priceScale, view.candles.length);
     }
     ctx.globalAlpha = 1;
     for (const primitive of mainPane.primitives?.above ?? []) primitive.draw(ctx, target);
@@ -239,7 +249,8 @@ function renderLayers(ctx: Canvas2DLike, view: RenderView, overlay: boolean): vo
   }
 
   // Layer 4b: sub-pane indicators and stacked host panes.
-  for (const pane of view.panes.slice(1)) {
+  for (let pi = 1; pi < view.panes.length; pi++) {
+    const pane = view.panes[pi]!;
     ctx.save();
     ctx.globalAlpha = pane.opacity ?? 1;
     ctx.translate(0, pane.layout.y);
@@ -290,7 +301,9 @@ function renderLayers(ctx: Canvas2DLike, view: RenderView, overlay: boolean): vo
     ctx.fillStyle = config.theme.textColor;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    for (const pane of view.panes) {
+    for (let pi = 0; pi < view.panes.length; pi++) {
+      const pane = view.panes[pi]!;
+      const ticks = paneTicks![pi]!;
       ctx.save();
       ctx.globalAlpha = pane.opacity ?? 1;
       if (pane.opacity !== undefined && pane.opacity < 1) {
@@ -298,7 +311,8 @@ function renderLayers(ctx: Canvas2DLike, view: RenderView, overlay: boolean): vo
         ctx.rect(axisX, pane.layout.y, axisWidth, pane.layout.height);
         ctx.clip();
       }
-      for (const tick of pane.priceScale.ticks(config.priceAxis.tickCount)) {
+      for (let ti = 0; ti < ticks.length; ti++) {
+        const tick = ticks[ti]!;
         ctx.fillText(
           pane.priceScale.format(tick, config.formatters.price, config.priceAxis.precision),
           axisX + 6,
@@ -400,10 +414,14 @@ function renderOverlayLayers(ctx: Canvas2DLike, view: RenderView): void {
     ctx.fillStyle = config.crosshair.color;
     ctx.lineWidth = 1;
     if (mode === 'cross') {
-      ctx.setLineDash(config.crosshair.dashed ? [4, 4] : []);
-      strokeVLine(ctx, view.crosshair.x, 0, plotHeight);
-      strokeHLine(ctx, 0, plotWidth, view.crosshair.y);
-      ctx.setLineDash([]);
+      ctx.setLineDash(config.crosshair.dashed ? CROSSHAIR_DASH : EMPTY_DASH);
+      ctx.beginPath();
+      ctx.moveTo(view.crosshair.x, 0);
+      ctx.lineTo(view.crosshair.x, plotHeight);
+      ctx.moveTo(0, view.crosshair.y);
+      ctx.lineTo(plotWidth, view.crosshair.y);
+      ctx.stroke();
+      ctx.setLineDash(EMPTY_DASH);
     } else {
       // 'dot' marks the pointer; 'demonstration' adds a presenter halo.
       if (mode === 'demonstration') {

@@ -119,6 +119,17 @@ export class GLBackend implements GLQuadSink {
   private texture: unknown = null;
   private atlasAttempted = false;
   private makeAtlasCanvas: (() => ChartCanvas | undefined) | undefined;
+  private readonly frame: GLFrame;
+  private textR = 0;
+  private textG = 0;
+  private textB = 0;
+  private textA = 0;
+  private readonly emitGlyph: (left: number, top: number, width: number, height: number, u: number, du: number) => void;
+  private lastBackingW = -1;
+  private lastBackingH = -1;
+  private lastScissorY = -1;
+  private lastScissorW = -1;
+  private lastScissorH = -1;
 
   private constructor(canvas: ChartCanvas, gl: WebGL2Like, program: unknown, buffer: unknown, vao: unknown, resolution: unknown) {
     this.canvas = canvas;
@@ -127,6 +138,14 @@ export class GLBackend implements GLQuadSink {
     this.buffer = buffer;
     this.vao = vao;
     this.resolution = resolution;
+    this.frame = {
+      quad: (x, y, w, h, r, g, b, a) => this.quad(x, y, w, h, r, g, b, a),
+      composite: (ctx) => this.composite(ctx),
+      text: (text, x, y, color, alpha) => this.text(text, x, y, color, alpha),
+    };
+    this.emitGlyph = (left, top, width, height, u, du) => {
+      this.pushQuad(left, top, width, height, this.textR, this.textG, this.textB, this.textA, u, 0, du, 1);
+    };
   }
 
   /** Acquires a WebGL2 context on `canvas` and builds the quad pipeline; `null` on any failure. */
@@ -152,6 +171,8 @@ export class GLBackend implements GLQuadSink {
       gl.enable(gl.BLEND);
       // Keep alpha linear when the premultiplied drawing buffer is composited into 2D.
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.clearColor(0, 0, 0, 0);
       gl.useProgram(program);
       const backend = new GLBackend(canvas, gl, program, buffer, vao, gl.getUniformLocation(program, 'uResolution'));
       backend.makeAtlasCanvas = makeAtlasCanvas;
@@ -178,26 +199,30 @@ export class GLBackend implements GLQuadSink {
     const gl = this.gl;
     const backingWidth = this.canvas.width;
     const backingHeight = this.canvas.height;
-    gl.viewport(0, 0, backingWidth, backingHeight);
-    gl.uniform2f(this.resolution, backingWidth, backingHeight);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(
-      0,
-      Math.max(0, backingHeight - Math.round(height * pixelRatio)),
-      Math.round(width * pixelRatio),
-      Math.round(height * pixelRatio),
-    );
-    gl.clearColor(0, 0, 0, 0);
+    if (backingWidth !== this.lastBackingW || backingHeight !== this.lastBackingH) {
+      this.lastBackingW = backingWidth;
+      this.lastBackingH = backingHeight;
+      gl.viewport(0, 0, backingWidth, backingHeight);
+      gl.uniform2f(this.resolution, backingWidth, backingHeight);
+    }
+    const sw = Math.round(width * pixelRatio);
+    const sh = Math.round(height * pixelRatio);
+    const sy = Math.max(0, backingHeight - sh);
+    if (sy !== this.lastScissorY || sw !== this.lastScissorW || sh !== this.lastScissorH) {
+      this.lastScissorY = sy;
+      this.lastScissorW = sw;
+      this.lastScissorH = sh;
+      gl.scissor(0, sy, sw, sh);
+    }
     gl.clear(gl.COLOR_BUFFER_BIT);
-    return {
-      quad: (x, y, w, h, r, g, b, a) => this.quad(x, y, w, h, r, g, b, a),
-      composite: (ctx) => this.composite(ctx),
-      text: (text, x, y, color, alpha) => this.text(text, x, y, color, alpha),
-    };
+    return this.frame;
   }
 
-  /** Appends one quad (pane-local CSS pixels, straight-alpha RGBA) to the instance staging buffer. */
-  quad(x: number, y: number, width: number, height: number, r: number, g: number, b: number, a: number): void {
+  private pushQuad(
+    x: number, y: number, width: number, height: number,
+    r: number, g: number, b: number, a: number,
+    u: number, v: number, du: number, dv: number,
+  ): void {
     if ((this.count + 1) * FLOATS_PER_QUAD > this.staging.length) {
       const next = new Float32Array(this.staging.length * 2);
       next.set(this.staging);
@@ -205,19 +230,25 @@ export class GLBackend implements GLQuadSink {
     }
     const ratio = this.pixelRatio;
     const o = this.count * FLOATS_PER_QUAD;
-    this.staging[o] = x * ratio;
-    this.staging[o + 1] = y * ratio;
-    this.staging[o + 2] = width * ratio;
-    this.staging[o + 3] = height * ratio;
-    this.staging[o + 4] = r;
-    this.staging[o + 5] = g;
-    this.staging[o + 6] = b;
-    this.staging[o + 7] = a;
-    this.staging[o + 8] = -1;
-    this.staging[o + 9] = -1;
-    this.staging[o + 10] = 0;
-    this.staging[o + 11] = 0;
+    const s = this.staging;
+    s[o] = x * ratio;
+    s[o + 1] = y * ratio;
+    s[o + 2] = width * ratio;
+    s[o + 3] = height * ratio;
+    s[o + 4] = r;
+    s[o + 5] = g;
+    s[o + 6] = b;
+    s[o + 7] = a;
+    s[o + 8] = u;
+    s[o + 9] = v;
+    s[o + 10] = du;
+    s[o + 11] = dv;
     this.count++;
+  }
+
+  /** Appends one quad (pane-local CSS pixels, straight-alpha RGBA) to the instance staging buffer. */
+  quad(x: number, y: number, width: number, height: number, r: number, g: number, b: number, a: number): void {
+    this.pushQuad(x, y, width, height, r, g, b, a, -1, -1, 0, 0);
   }
 
   private text(text: string, x: number, y: number, color: string, alpha: number): boolean {
@@ -248,14 +279,11 @@ export class GLBackend implements GLQuadSink {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.atlas.canvas);
     }
     const d = parsed.space === 'srgb' ? 255 : 1;
-    return this.atlas.draw(text, x, y, (left, top, width, height, u, du) => {
-      this.quad(left, top, width, height, parsed.r / d, parsed.g / d, parsed.b / d, parsed.a * alpha);
-      const offset = (this.count - 1) * FLOATS_PER_QUAD;
-      this.staging[offset + 8] = u;
-      this.staging[offset + 9] = 0;
-      this.staging[offset + 10] = du;
-      this.staging[offset + 11] = 1;
-    });
+    this.textR = parsed.r / d;
+    this.textG = parsed.g / d;
+    this.textB = parsed.b / d;
+    this.textA = parsed.a * alpha;
+    return this.atlas.draw(text, x, y, this.emitGlyph);
   }
 
   /** Uploads and draws the staged quads; returns whether anything was drawn. */

@@ -18,32 +18,50 @@ export function kdjValues(
   n: number,
 ): { k: (number | null)[]; d: (number | null)[]; j: (number | null)[] } {
   const len = candles.length;
-  const k: (number | null)[] = new Array<number | null>(len).fill(null);
-  const d: (number | null)[] = new Array<number | null>(len).fill(null);
-  const j: (number | null)[] = new Array<number | null>(len).fill(null);
-  if (!Number.isInteger(n) || n <= 0 || len < n) return { k, d, j };
-  // Monotonic index queues: each bar enters/leaves once, using O(n) memory
-  // for the lookback window rather than rescanning it for every candle.
-  const lows = new Uint32Array(n);
-  const highs = new Uint32Array(n);
+  const k: (number | null)[] = new Array<number | null>(len);
+  const d: (number | null)[] = new Array<number | null>(len);
+  const j: (number | null)[] = new Array<number | null>(len);
+  if (!Number.isInteger(n) || n <= 0 || len < n) {
+    k.fill(null);
+    d.fill(null);
+    j.fill(null);
+    return { k, d, j };
+  }
+  k.fill(null, 0, n - 1);
+  d.fill(null, 0, n - 1);
+  j.fill(null, 0, n - 1);
+  // Power-of-two monotonic index/value ring buffers: bitmask indexing avoids
+  // integer division and keeping values inline avoids random candle lookups.
+  const cap = 1 << (32 - Math.clz32(Math.max(1, n - 1)));
+  const mask = cap - 1;
+  const lows = new Uint32Array(cap);
+  const lowVals = new Float64Array(cap);
+  const highs = new Uint32Array(cap);
+  const highVals = new Float64Array(cap);
   let lowHead = 0, lowTail = 0, highHead = 0, highTail = 0;
   let prevK = 50;
   let prevD = 50;
   for (let i = 0; i < len; i++) {
-    if (lowHead < lowTail && lows[lowHead % n] <= i - n) lowHead++;
-    if (highHead < highTail && highs[highHead % n] <= i - n) highHead++;
+    if (lowHead < lowTail && lows[lowHead & mask] <= i - n) lowHead++;
+    if (highHead < highTail && highs[highHead & mask] <= i - n) highHead++;
     const c = candles[i];
-    if (!Number.isNaN(c.low)) {
-      while (lowHead < lowTail && candles[lows[(lowTail - 1) % n]].low >= c.low) lowTail--;
-      lows[lowTail++ % n] = i;
+    const cLow = c.low;
+    if (!Number.isNaN(cLow)) {
+      while (lowHead < lowTail && lowVals[(lowTail - 1) & mask] >= cLow) lowTail--;
+      const slot = lowTail++ & mask;
+      lows[slot] = i;
+      lowVals[slot] = cLow;
     }
-    if (!Number.isNaN(c.high)) {
-      while (highHead < highTail && candles[highs[(highTail - 1) % n]].high <= c.high) highTail--;
-      highs[highTail++ % n] = i;
+    const cHigh = c.high;
+    if (!Number.isNaN(cHigh)) {
+      while (highHead < highTail && highVals[(highTail - 1) & mask] <= cHigh) highTail--;
+      const slot = highTail++ & mask;
+      highs[slot] = i;
+      highVals[slot] = cHigh;
     }
     if (i < n - 1) continue;
-    const low = lowHead < lowTail ? candles[lows[lowHead % n]].low : Infinity;
-    const high = highHead < highTail ? candles[highs[highHead % n]].high : -Infinity;
+    const low = lowHead < lowTail ? lowVals[lowHead & mask] : Infinity;
+    const high = highHead < highTail ? highVals[highHead & mask] : -Infinity;
     const close = c.close;
     const rsv = high === low ? 50 : ((close - low) / (high - low)) * 100;
     const curK = (2 / 3) * prevK + (1 / 3) * rsv;

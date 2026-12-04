@@ -206,16 +206,21 @@ export function indicatorStyleColors(def: Pick<IndicatorDef, 'defaultColors'>, c
   return out;
 }
 
+const lineKeysCache = new WeakMap<Pick<IndicatorDef, 'styles'>, readonly string[]>();
+
 /**
  * Keys of a definition's stroked plots (`'line'`/`'dots'` style rows,
  * de-duplicated) in output line order. A key's position here is its index
  * in `IndicatorConfig.lineWidths`.
  */
-export function indicatorLineKeys(def: Pick<IndicatorDef, 'styles'>): string[] {
+export function indicatorLineKeys(def: Pick<IndicatorDef, 'styles'>): readonly string[] {
+  const cached = lineKeysCache.get(def);
+  if (cached !== undefined) return cached;
   const keys: string[] = [];
   for (const style of def.styles ?? []) {
     const kind = style.kind ?? 'line';
     if ((kind === 'line' || kind === 'dots') && !keys.includes(style.key)) keys.push(style.key);
   }
+  lineKeysCache.set(def, keys);
   return keys;
 }

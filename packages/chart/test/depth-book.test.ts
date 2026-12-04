@@ -682,4 +682,39 @@ describe('datafeed depth channel', () => {
     assert.deepEqual(t.errors, []);
     t.destroy();
   });
+
+  it('coalesces chart depth updates per frame when a scheduler is supplied', async () => {
+    const callbacks = new Map<number, (ts: number) => void>();
+    let seq = 0;
+    const scheduler = {
+      request: (fn: (ts: number) => void) => { callbacks.set(++seq, fn); return seq; },
+      cancel: (id: number) => { callbacks.delete(id); },
+    };
+    const t = setupFeed({ src: new FakeSnapshotSource(snap(100, [[100, 2]], [])), options: { scheduler } });
+    await idle();
+    assert.equal(t.chart.depth, null, 'snapshot waits for the scheduled frame');
+    t.datafeed.pushDepth(delta(101, 101, [[100, 5]]));
+    t.datafeed.pushDepth(delta(102, 102, [[100, 9]]));
+    assert.equal(callbacks.size, 1, 'multiple pushes share one animation frame');
+    for (const fn of [...callbacks.values()]) { callbacks.clear(); fn(0); }
+    assert.deepEqual(t.chart.depth!.bids, [[100, 9]]);
+    t.destroy();
+  });
+
+  it('compacts the buffered delta ring when many deltas arrive during a snapshot load', async () => {
+    const src = new FakeSnapshotSource(snap(100, [[100, 1]], []));
+    src.hold = true;
+    const books: DepthBook[] = [];
+    const manager = createDepthBookManager({
+      fetchSnapshot: () => src.fetch(),
+      onBook: (b) => books.push(b),
+      maxBufferedDeltas: 2,
+    });
+    for (let u = 99; u <= 104; u++) manager.pushDelta(delta(u, u, [[100, u]]));
+    src.settleNext();
+    await idle();
+    // Only the last 2 deltas (103, 104) survived eviction; 103 > 100+1 triggers a gap resync.
+    assert.equal(manager.syncing, true);
+    manager.dispose();
+  });
 });

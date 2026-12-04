@@ -102,11 +102,11 @@ describe('drawArea', () => {
 });
 
 describe('drawBars', () => {
-  it('strokes one path per candle', () => {
+  it('batches paths by bar direction', () => {
     const ctx = new MockContext2D();
     const { ts, ps } = makeScales();
     drawBars(ctx, candles, FULL, ts, ps, cfg());
-    assert.equal(ctx.countCalls('stroke'), 3);
+    assert.equal(ctx.countCalls('stroke'), 2);
     assert.equal(ctx.countCalls('moveTo'), 9);
     assert.equal(ctx.countCalls('lineTo'), 9);
   });

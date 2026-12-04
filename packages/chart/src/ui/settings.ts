@@ -288,10 +288,15 @@ export function createChartSettings(options: ChartSettingsOptions): ChartSetting
     const read = (): string => { const size = get().theme.scaleFontSize; return size === null ? 'default' : String(size); };
     const input = select(parent, 'scale-font-size', 'Scale text size', [['default', 'Default'], ...SCALE_TEXT_SIZES.map((size): [string, string] => [String(size), `${size}px`])],
       read, (v) => change({ theme: { scaleFontSize: v === 'default' ? null : Number(v) } }), 'Price and time scales; Default follows Text size.');
+    let lastKey = '';
     syncers.push(() => {
       const { fontSize, scaleFontSize: size } = get().theme;
-      const sizes = size === null || SCALE_TEXT_SIZES.includes(size) ? SCALE_TEXT_SIZES : [...SCALE_TEXT_SIZES, size].sort((a, b) => a - b);
-      input.replaceChildren(option('default', `Default (${fontSize}px)`), ...sizes.map((s) => option(String(s), `${s}px`)));
+      const key = `${fontSize}:${size}`;
+      if (key !== lastKey) {
+        lastKey = key;
+        const sizes = size === null || SCALE_TEXT_SIZES.includes(size) ? SCALE_TEXT_SIZES : [...SCALE_TEXT_SIZES, size].sort((a, b) => a - b);
+        input.replaceChildren(option('default', `Default (${fontSize}px)`), ...sizes.map((s) => option(String(s), `${s}px`)));
+      }
       input.value = read();
     });
   }

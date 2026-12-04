@@ -39,9 +39,10 @@ describe('drawBars coverage', () => {
     const ctx = new MockContext2D();
     const { ts, ps } = makeScales();
     drawBars(ctx, candles, FULL, ts, ps, cfg({ colorByPreviousClose: false }));
-    assert.equal(ctx.countCalls('stroke'), 3);
-    // Last candle (12 >= 8.5) uses upColor.
-    assert.equal(ctx.strokeStyle, cfg().upColor);
+    assert.equal(ctx.countCalls('stroke'), 2);
+    assert.equal(ctx.countCalls('moveTo'), 9);
+    // Pass 0 strokes up bars, pass 1 strokes down bars.
+    assert.equal(ctx.strokeStyle, cfg().downColor);
   });
 
   it('uses own open for the first bar even when colorByPreviousClose is true', () => {
@@ -57,9 +58,9 @@ describe('drawBars coverage', () => {
     const ctx = new MockContext2D();
     const { ts, ps } = makeScales();
     drawBars(ctx, candles, FULL, ts, ps, cfg({ colorByPreviousClose: true }));
-    assert.equal(ctx.countCalls('stroke'), 3);
-    // Last bar: close 12 >= previous close 8.5 -> upColor.
-    assert.equal(ctx.strokeStyle, cfg().upColor);
+    assert.equal(ctx.countCalls('stroke'), 2);
+    assert.equal(ctx.countCalls('moveTo'), 9);
+    assert.equal(ctx.strokeStyle, cfg().downColor);
   });
 
   it('picks downColor when close is below the previous close', () => {
@@ -95,7 +96,7 @@ describe('drawBars coverage', () => {
     drawBars(ctx, candles, FULL, ts, ps, cfg(), undefined);
     drawBars(ref, candles, FULL, ts, ps, cfg());
     assert.deepEqual(ctx.calls, ref.calls);
-    assert.equal(ctx.countCalls('stroke'), 3);
+    assert.equal(ctx.countCalls('stroke'), 2);
   });
 
   it('clamps tick width to at least 1 for tiny bar spacing', () => {
@@ -105,7 +106,7 @@ describe('drawBars coverage', () => {
     ps.setRange(8, 13);
     const ts = new TimeScale(1, 300); // barSpacing 1 -> floor(0.3) = 0 -> clamped to 1
     drawBars(ctx, candles, FULL, ts, ps, cfg());
-    assert.equal(ctx.countCalls('stroke'), 3);
+    assert.equal(ctx.countCalls('stroke'), 2);
     assert.equal(ctx.countCalls('moveTo'), 9);
     assert.equal(ctx.countCalls('lineTo'), 9);
   });

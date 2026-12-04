@@ -7,7 +7,7 @@
 import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
 import { smallTail } from './tail.js';
-import { smaValues, updateSma } from './sma.js';
+import { smaCandleValues, updateSma } from './sma.js';
 import { lengthParam } from './params.js';
 
 /**
@@ -61,6 +61,69 @@ export function stddevValues(values: readonly number[], period: number): (number
   return out;
 }
 
+/**
+ * Writes BOLL upper/lower bands directly from `candles[start..]` without
+ * copying closes into an intermediate array. Matches {@link stddevValues}
+ * bit-for-bit on the same block-aligned range.
+ */
+function fillBollBands(
+  candles: readonly Candle[],
+  start: number,
+  from: number,
+  period: number,
+  mult: number,
+  mid: readonly (number | null)[],
+  upper: (number | null)[],
+  lower: (number | null)[],
+): void {
+  const len = candles.length - start;
+  const suffixMean = new Float64Array(period);
+  const suffixM2 = new Float64Array(period);
+  let previousOrigin = 0;
+  let origin = 0;
+  let mean = 0;
+  let m2 = 0;
+  for (let i = 0; i < len; i++) {
+    const offset = i % period;
+    const idx = start + i;
+    const close = candles[idx].close;
+    if (offset === 0) {
+      if (i >= period) {
+        const prevClose = candles[idx - 1].close;
+        previousOrigin = Number.isFinite(prevClose) ? prevClose : 0;
+        let suffixAvg = 0;
+        let suffixSq = 0;
+        for (let j = period - 1; j >= 0; j--) {
+          const value = candles[idx - period + j].close - previousOrigin;
+          const delta = value - suffixAvg;
+          suffixAvg += delta / (period - j);
+          suffixSq += delta * (value - suffixAvg);
+          suffixMean[j] = suffixAvg;
+          suffixM2[j] = suffixSq;
+        }
+      }
+      origin = Number.isFinite(close) ? close : 0;
+      mean = 0;
+      m2 = 0;
+    }
+    const count = offset + 1;
+    const value = close - origin;
+    const delta = value - mean;
+    mean += delta / count;
+    m2 += delta * (value - mean);
+    if (idx < from || i < period - 1) continue;
+    let variance = m2;
+    if (count < period) {
+      const difference = (origin - previousOrigin) + mean - suffixMean[count];
+      variance += suffixM2[count] + difference * difference * count * (period - count) / period;
+    }
+    const m = mid[idx] as number;
+    const s = Math.sqrt(Math.max(0, variance / period));
+    upper[idx] = m + mult * s;
+    lower[idx] = m - mult * s;
+  }
+}
+
 /** BOLL indicator definition (params `period` = 20, `mult` = 2). */
 export const bollIndicator: IndicatorDef = {
   name: 'boll',
@@ -81,36 +144,29 @@ export const bollIndicator: IndicatorDef = {
   update(output, candles, from, params) {
     const period = lengthParam(params, 'period', 20);
     if (!Number.isFinite(period) || !smallTail(candles.length, from, period)) return undefined;
-    const [mid, upper, lower] = output.lines.map(line => line.values as (number | null)[]);
+    const mid = output.lines[0].values as (number | null)[];
+    const upper = output.lines[1].values as (number | null)[];
+    const lower = output.lines[2].values as (number | null)[];
     if (!updateSma(mid, candles, from, period)) return undefined;
     // stddev's moments reset at index-determined block boundaries. Include
     // the preceding complete block so suffix/prefix arithmetic is identical.
     const start = Math.max(0, (Math.floor(from / period) - 1) * period);
-    const std = stddevValues(candles.slice(start).map(c => c.close), period);
-    const mult = params['mult'] ?? 2;
-    for (let i = from; i < candles.length; i++) {
-      // A saved SMA sum implies its warmup has completed at this tail.
-      const m = mid[i] as number;
-      upper[i] = m + mult * (std[i - start] as number);
-      lower[i] = m - mult * (std[i - start] as number);
-    }
+    fillBollBands(candles, start, from, period, params['mult'] ?? 2, mid, upper, lower);
     return output;
   },
   compute(candles: readonly Candle[], params: Record<string, number>, colors: readonly string[]) {
     const period = lengthParam(params, 'period', 20);
     const mult = params['mult'] ?? 2;
-    const closes = candles.map((c) => c.close);
-    const mid = smaValues(closes, period);
-    const std = stddevValues(closes, period);
-    const upper: (number | null)[] = new Array<number | null>(mid.length).fill(null);
-    const lower: (number | null)[] = new Array<number | null>(mid.length).fill(null);
-    // mid and std warm up together, so a non-null mid implies a non-null std.
-    for (let i = 0; i < mid.length; i++) {
-      const m = mid[i];
-      if (m === null) continue;
-      const s = std[i] as number;
-      upper[i] = m + mult * s;
-      lower[i] = m - mult * s;
+    const mid = smaCandleValues(candles, period);
+    const upper = new Array<number | null>(candles.length);
+    const lower = new Array<number | null>(candles.length);
+    if (candles.length < period) {
+      upper.fill(null);
+      lower.fill(null);
+    } else {
+      upper.fill(null, 0, period - 1);
+      lower.fill(null, 0, period - 1);
+      fillBollBands(candles, 0, period - 1, period, mult, mid, upper, lower);
     }
     return {
       pane: 'main',

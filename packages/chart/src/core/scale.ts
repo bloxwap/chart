@@ -238,7 +238,7 @@ function slotOf(slots: ArrayLike<number>, index: number): number {
   if (index <= 0) return slots[0] + index;
   if (index >= last) return slots[last] + (index - last);
   const i = Math.floor(index);
-  return slots[i] + (index - i) * (slots[i + 1] - slots[i]);
+  return i === index ? slots[i] : slots[i] + (index - i) * (slots[i + 1] - slots[i]);
 }
 
 /** Inverse of the slot mapping: fractional bar index at slot position `slot` of ascending `slots`. */
@@ -260,23 +260,60 @@ export function indexOfSlot(slots: ArrayLike<number>, slot: number): number {
 export class PriceScale {
   private min = 0;
   private max = 1;
+  private _height = 0;
+  private _topMargin = 0.08;
+  private _bottomMargin = 0.08;
+  private _mode: PriceScaleMode = 'regular';
+  private _inverted = false;
+  private _basePrice = 1;
+  private dirty = true;
+  private topPx = 0;
+  private usable = 0;
+  private scaleMin = 0;
+  private scaleSpan = 1;
+  private baseY = 0;
+  private yPerUnit = 0;
+
   /** Pane height in pixels. */
-  height = 0;
+  get height(): number { return this._height; }
+  set height(v: number) { if (v !== this._height) { this._height = v; this.dirty = true; } }
+
   /** Fraction of height reserved above the max price. */
-  topMargin = 0.08;
+  get topMargin(): number { return this._topMargin; }
+  set topMargin(v: number) { if (v !== this._topMargin) { this._topMargin = v; this.dirty = true; } }
+
   /** Fraction of height reserved below the min price. */
-  bottomMargin = 0.08;
-  mode: PriceScaleMode = 'regular';
-  inverted = false;
+  get bottomMargin(): number { return this._bottomMargin; }
+  set bottomMargin(v: number) { if (v !== this._bottomMargin) { this._bottomMargin = v; this.dirty = true; } }
+
+  get mode(): PriceScaleMode { return this._mode; }
+  set mode(v: PriceScaleMode) { if (v !== this._mode) { this._mode = v; this.dirty = true; } }
+
+  get inverted(): boolean { return this._inverted; }
+  set inverted(v: boolean) { if (v !== this._inverted) { this._inverted = v; this.dirty = true; } }
+
   /** First visible close; a zero reference uses 1 to keep transforms finite. */
-  basePrice = 1;
+  get basePrice(): number { return this._basePrice; }
+  set basePrice(v: number) { if (v !== this._basePrice) { this._basePrice = v; this.dirty = true; } }
+
+  private sync(): void {
+    this.topPx = this._height * this._topMargin;
+    this.usable = this._height * (1 - this._topMargin - this._bottomMargin);
+    const min = this._mode === 'regular' ? this.min : this.toScale(this.min);
+    const max = this._mode === 'regular' ? this.max : this.toScale(this.max);
+    this.scaleMin = min;
+    this.scaleSpan = max - min;
+    this.baseY = this._inverted ? this.topPx : this.topPx + this.usable;
+    this.yPerUnit = (this._inverted ? this.usable : -this.usable) / this.scaleSpan;
+    this.dirty = false;
+  }
 
   /** Converts raw prices to the selected scale's units. */
   toScale(price: number): number {
-    const base = this.basePrice || 1;
-    if (this.mode === 'percent') return (price - base) / Math.abs(base) * 100;
-    if (this.mode === 'indexed') return price / base * 100;
-    if (this.mode === 'logarithmic') {
+    const base = this._basePrice || 1;
+    if (this._mode === 'percent') return (price - base) / Math.abs(base) * 100;
+    if (this._mode === 'indexed') return price / base * 100;
+    if (this._mode === 'logarithmic') {
       return this.min > 0 ? Math.log10(Math.max(Number.MIN_VALUE, price))
         : Math.sign(price) * Math.log10(1 + Math.abs(price));
     }
@@ -284,23 +321,24 @@ export class PriceScale {
   }
 
   fromScale(value: number): number {
-    const base = this.basePrice || 1;
-    if (this.mode === 'percent') return base + value / 100 * Math.abs(base);
-    if (this.mode === 'indexed') return value / 100 * base;
-    if (this.mode === 'logarithmic') return this.min > 0 ? 10 ** value : Math.sign(value) * (10 ** Math.abs(value) - 1);
+    const base = this._basePrice || 1;
+    if (this._mode === 'percent') return base + value / 100 * Math.abs(base);
+    if (this._mode === 'indexed') return value / 100 * base;
+    if (this._mode === 'logarithmic') return this.min > 0 ? 10 ** value : Math.sign(value) * (10 ** Math.abs(value) - 1);
     return value;
   }
 
   format(price: number, formatter: (value: number) => string, precision: number | null = null): string {
-    const value = this.mode === 'percent' || this.mode === 'indexed' ? this.toScale(price) : price;
+    const value = this._mode === 'percent' || this._mode === 'indexed' ? this.toScale(price) : price;
     const digits = precision === null ? null : Math.max(0, Math.min(12, Math.round(precision)));
     const text = digits !== null ? value.toFixed(digits)
-      : this.mode === 'percent' || this.mode === 'indexed' ? value.toFixed(2) : formatter(value);
-    return text + (this.mode === 'percent' ? '%' : '');
+      : this._mode === 'percent' || this._mode === 'indexed' ? value.toFixed(2) : formatter(value);
+    return text + (this._mode === 'percent' ? '%' : '');
   }
 
   /** Sets the displayed price range; degenerate ranges are padded. */
   setRange(min: number, max: number): void {
+    this.dirty = true;
     if (!Number.isFinite(min) || !Number.isFinite(max)) {
       this.min = 0;
       this.max = 1;
@@ -328,24 +366,26 @@ export class PriceScale {
 
   /** Y pixel for `price`. */
   priceToY(price: number): number {
-    const usable = this.height * (1 - this.topMargin - this.bottomMargin);
-    const min = this.toScale(this.min), max = this.toScale(this.max);
-    const fraction = (this.toScale(price) - min) / (max - min);
-    return this.height * this.topMargin + (this.inverted ? fraction : 1 - fraction) * usable;
+    if (this.dirty) this.sync();
+    const scaled = this._mode === 'regular' ? price : this.toScale(price);
+    return this.baseY + (scaled - this.scaleMin) * this.yPerUnit;
   }
 
   /** Price for y pixel `y`. */
   yToPrice(y: number): number {
-    const usable = this.height * (1 - this.topMargin - this.bottomMargin);
-    const min = this.toScale(this.min), max = this.toScale(this.max);
-    const fraction = usable > 0 ? (y - this.height * this.topMargin) / usable : 0.5;
-    return this.fromScale(min + (this.inverted ? fraction : 1 - fraction) * (max - min));
+    if (this.dirty) this.sync();
+    const fraction = this.usable > 0 ? (y - this.topPx) / this.usable : 0.5;
+    const scaled = this.scaleMin + (this._inverted ? fraction : 1 - fraction) * this.scaleSpan;
+    return this._mode === 'regular' ? scaled : this.fromScale(scaled);
   }
 
   /** Roughly `count` "nice" tick prices spanning the range. */
   ticks(count = 6): number[] {
-    const a = this.toScale(this.min), b = this.toScale(this.max);
-    return priceTicks(Math.min(a, b), Math.max(a, b), count).map((value) => this.fromScale(value));
+    if (this.dirty) this.sync();
+    const a = this.scaleMin;
+    const b = a + this.scaleSpan;
+    const raw = priceTicks(Math.min(a, b), Math.max(a, b), count);
+    return this._mode === 'regular' ? raw : raw.map((value) => this.fromScale(value));
   }
 }
 
@@ -365,7 +405,8 @@ export function priceTicks(min: number, max: number, count = 6): number[] {
   const step = niceStep((max - min) / Math.max(1, count));
   const ticks: number[] = [];
   const start = Math.ceil(min / step) * step;
-  for (let v = start; v <= max + step * 1e-9; v += step) {
+  const limit = max + step * 1e-9;
+  for (let v = start, prev = -Infinity; v <= limit && v > prev; prev = v, v += step) {
     ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
   }
   return ticks;

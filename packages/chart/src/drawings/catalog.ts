@@ -226,13 +226,14 @@ export const CURSOR_MODES: readonly ToolEntry[] = [
   t('eraser', 'Eraser'),
 ];
 
+const TOOL_BY_NAME = new Map<string, ToolEntry>();
+for (const g of TOOL_GROUPS) {
+  for (const s of g.sections) {
+    for (const tool of s.tools) TOOL_BY_NAME.set(tool.name, tool);
+  }
+}
+
 /** Looks up a tool entry by registry name. */
 export function findTool(name: string): ToolEntry | undefined {
-  for (const g of TOOL_GROUPS) {
-    for (const s of g.sections) {
-      const hit = s.tools.find((tool) => tool.name === name);
-      if (hit !== undefined) return hit;
-    }
-  }
-  return undefined;
+  return TOOL_BY_NAME.get(name);
 }

@@ -83,13 +83,9 @@ function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-/**
- * Parses a CSS color string into channels.
- *
- * @param input - `#hex`, `rgb()/rgba()`, or `color(display-p3 ...)` string.
- * @returns The parsed color, or `null` when the string is not a supported color.
- */
-export function parseColor(input: string): ParsedColor | null {
+const parseCache = new Map<string, ParsedColor | null>();
+
+function parseColorUncached(input: string): ParsedColor | null {
   const s = input.trim();
   const hexMatch = HEX_RE.exec(s);
   if (hexMatch !== null) return parseHex(s);
@@ -133,6 +129,21 @@ export function parseColor(input: string): ParsedColor | null {
 }
 
 /**
+ * Parses a CSS color string into channels.
+ *
+ * @param input - `#hex`, `rgb()/rgba()`, or `color(display-p3 ...)` string.
+ * @returns The parsed color, or `null` when the string is not a supported color.
+ */
+export function parseColor(input: string): ParsedColor | null {
+  const cached = parseCache.get(input);
+  if (cached !== undefined) return cached;
+  const result = parseColorUncached(input);
+  if (parseCache.size >= 256) parseCache.clear();
+  parseCache.set(input, result);
+  return result;
+}
+
+/**
  * Serializes a parsed color back to a CSS string, preserving its color space.
  *
  * @param c - The color to serialize.
@@ -157,6 +168,8 @@ export function isValidColor(input: string): boolean {
   return parseColor(input) !== null;
 }
 
+const withAlphaCache = new Map<string, string>();
+
 /**
  * Returns a color string identical to the input but with a new alpha value.
  * Unparseable input is returned unchanged so it can flow straight to canvas.
@@ -165,9 +178,14 @@ export function isValidColor(input: string): boolean {
  * @param alpha - New alpha, 0-1.
  */
 export function withAlpha(input: string, alpha: number): string {
+  const key = `${input}\0${alpha}`;
+  const cached = withAlphaCache.get(key);
+  if (cached !== undefined) return cached;
   const parsed = parseColor(input);
-  if (parsed === null) return input;
-  return serializeColor({ ...parsed, a: clamp01(alpha) });
+  const result = parsed === null ? input : serializeColor({ ...parsed, a: clamp01(alpha) });
+  if (withAlphaCache.size >= 256) withAlphaCache.clear();
+  withAlphaCache.set(key, result);
+  return result;
 }
 
 type RGB = readonly [number, number, number];
