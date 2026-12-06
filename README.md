@@ -1,15 +1,12 @@
 <h1 align="center">Chart</h1>
 
-<p align="center">
-  <strong>Zero-dependency, WASM + SIMD-accelerated
-    <a href="https://bloxwap.github.io/chart/">financial charts</a> in TypeScript</strong>
-</p>
+<p align="center"><strong>Zero-dependency, WASM + SIMD-accelerated financial charts in TypeScript. <a href="https://bloxwap.github.io/chart/">Try the docs and demo</a>.</strong></p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img src="https://img.shields.io/npm/v/@bloxwap/chart?style=flat-square" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img src="https://img.shields.io/npm/dm/@bloxwap/chart?style=flat-square" alt="npm downloads"></a>
-  <a href="https://codecov.io/gh/bloxwap/chart"><img src="https://img.shields.io/codecov/c/github/bloxwap/chart?style=flat-square" alt="Codecov"></a>
-  <a href="https://bundlejs.com/?q=@bloxwap/chart"><img src="https://img.shields.io/bundlejs/size/@bloxwap/chart?style=flat-square" alt="bundle size"></a>
+  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img alt="npm version" src="https://img.shields.io/npm/v/@bloxwap/chart?color=blue&style=flat-square"></a>
+  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img alt="npm downloads" src="https://img.shields.io/npm/dm/@bloxwap/chart.svg?style=flat-square"></a>
+  <a href="https://codecov.io/gh/bloxwap/chart"><img alt="Codecov coverage" src="https://img.shields.io/codecov/c/github/bloxwap/chart?branch=main&style=flat-square"></a>
+  <a href="https://bundlejs.com/?q=@bloxwap/chart"><img alt="Bundle size" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdeno.bundlejs.com%2F%3Fq%3D%40bloxwap%2Fchart&amp;query=%24.size.compressedSize&amp;label=minzipped+size&amp;style=flat-square&amp;color=blue"></a>
 </p>
 
 ## Features
@@ -70,7 +67,7 @@ Guides, API reference, and the complete chart controls: **https://bloxwap.github
 
 ## Development
 
-The repository uses npm workspaces with two root lockfiles: `bun.lock` for CI and `package-lock.json` for npm releases. `npm run check:lockfiles` checks that their package versions agree. Each workspace declares its own dependencies; the chart package has no runtime dependencies.
+The repository is a Bun workspace with one install and one root `bun.lock`; `npm run check:lockfiles` validates its package entries. Each workspace declares its own dependencies, and the chart package has no runtime dependencies.
 
 ```sh
 bun install --frozen-lockfile
