@@ -9,8 +9,9 @@ import type { Candle } from '../core/data.js';
 import type { IndicatorDef, IndicatorLine } from './types.js';
 import type { StudyMeta } from './study-meta.js';
 import { smallTail } from './tail.js';
-import { smaValues, updateSma } from './sma.js';
-import { emaValues, updateEma } from './ema.js';
+import { smaCandleValues, updateSma } from './sma.js';
+import { emaCandleValues, updateEma } from './ema.js';
+import { intInput, styleDef } from './params.js';
 
 const DEFAULT_LENGTHS = [20, 50, 100, 200, 0, 0, 0, 0];
 
@@ -31,9 +32,9 @@ export const maRibbonMeta: StudyMeta = {
         { value: 1, label: 'EMA' },
       ],
     },
-    ...DEFAULT_LENGTHS.map((_, i) => ({ key: `len${i + 1}`, label: `MA #${i + 1} Length`, min: 0, max: 10000, step: 1, integer: true })),
+    ...DEFAULT_LENGTHS.map((_, i) => (/*#__PURE__*/ intInput(`len${i + 1}`, `MA #${i + 1} Length`, 0, 10000))),
   ],
-  styles: DEFAULT_LENGTHS.map((_, i) => ({ key: `ma${i + 1}`, label: `MA #${i + 1}`, colorIndex: i, kind: 'line' as const })),
+  styles: DEFAULT_LENGTHS.map((_, i) => (/*#__PURE__*/ styleDef(`ma${i + 1}`, `MA #${i + 1}`, i, 'line' as const))),
 };
 
 /**
@@ -61,13 +62,12 @@ export const maRibbonIndicator: IndicatorDef = {
     return output;
   },
   compute(candles: readonly Candle[], params: Record<string, number>, colors: readonly string[]) {
-    const average = Math.floor(params['type'] ?? 1) !== 0 ? emaValues : smaValues;
-    const closes = candles.map((c) => c.close);
+    const average = Math.floor(params['type'] ?? 1) !== 0 ? emaCandleValues : smaCandleValues;
     const lines: IndicatorLine[] = [];
     for (let slot = 0; slot < DEFAULT_LENGTHS.length; slot++) {
       const length = Math.floor(params[`len${slot + 1}`] ?? DEFAULT_LENGTHS[slot]);
       if (!Number.isSafeInteger(length) || length < 1) continue;
-      lines.push({ key: `ma${slot + 1}`, values: average(closes, length), color: colors[slot] ?? DEFAULT_COLORS[slot] });
+      lines.push({ key: `ma${slot + 1}`, values: average(candles, length), color: colors[slot] ?? DEFAULT_COLORS[slot] });
     }
     return { pane: 'main', lines };
   },

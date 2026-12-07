@@ -14,6 +14,7 @@
 import type { Candle } from '../core/data.js';
 import { candleDelta, type FootprintSource } from '../core/footprint.js';
 import type { IndicatorDef } from './types.js';
+import { styleDef } from './params.js';
 
 /** Continues the running total from `values[from − 1]` (0 at the first candle). */
 function fillCvd(candles: readonly Candle[], source: FootprintSource, values: (number | null)[], from: number): void {
@@ -44,7 +45,7 @@ export function createCvdIndicator(source: FootprintSource): IndicatorDef {
     defaultColors: ['#2196f3'],
     defaultPane: 'sub',
     inputs: [],
-    styles: [{ key: 'cvd', label: 'CVD', colorIndex: 0, kind: 'line' }],
+    styles: [/*#__PURE__*/ styleDef('cvd', 'CVD', 0, 'line')],
     update(output, candles: readonly Candle[], from: number) {
       fillCvd(candles, source, output.lines[0]!.values as (number | null)[], from);
       return output;

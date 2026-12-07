@@ -11,12 +11,28 @@ import { createChart, drawVolumeOverlay as exported } from '../dist/index.js';
 
 interface Rect { x: number; y: number; w: number; h: number; fill: unknown; alpha: number }
 
-/** Records each fillRect together with the fill style and alpha in effect. */
+/** Records each filled rectangle (both fillRect and batched beginPath/rect/fill) with active fillStyle and alpha. */
 class RectRecorder extends MockContext2D {
   readonly rects: Rect[] = [];
+  private pending: { x: number; y: number; w: number; h: number }[] = [];
+  override beginPath(): void {
+    super.beginPath();
+    this.pending = [];
+  }
+  override rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pending.push({ x, y, w, h });
+  }
+  override fill(): void {
+    super.fill();
+    for (const r of this.pending) this.rects.push({ ...r, fill: this.fillStyle, alpha: this.globalAlpha });
+  }
   override fillRect(x: number, y: number, w: number, h: number): void {
     super.fillRect(x, y, w, h);
     this.rects.push({ x, y, w, h, fill: this.fillStyle, alpha: this.globalAlpha });
+  }
+  byX(): Rect[] {
+    return [...this.rects].sort((a, b) => a.x - b.x);
   }
 }
 
@@ -79,14 +95,16 @@ describe('drawVolumeOverlay', () => {
   it('pins bars to the pane bottom, scaled to the tallest visible bar, at the configured alpha', () => {
     const ctx = new RectRecorder();
     drawVolumeOverlay(ctx, makeView(ON), PANE_H);
+    const ordered = ctx.byX();
     // The 400 bar reaches 20% of 300px = 60px; the rest scale linearly (50 → 7.5 → 8).
-    assert.deepEqual(ctx.rects.map((r) => r.h), [15, 30, 8, 60, 12]);
-    for (const r of ctx.rects) {
+    assert.deepEqual(ordered.map((r) => r.h), [15, 30, 8, 60, 12]);
+    assert.ok(ctx.countCalls('fill') <= 2, 'bars are batched into at most two direction fills');
+    for (const r of ordered) {
       assert.equal(r.y + r.h, PANE_H, 'bottom edge sits on the pane bottom');
       assert.equal(r.alpha, 0.5);
     }
     const { upColor, downColor } = DEFAULT_CONFIG.series;
-    assert.deepEqual(ctx.rects.map((r) => r.fill), [upColor, downColor, upColor, downColor, upColor]);
+    assert.deepEqual(ordered.map((r) => r.fill), [upColor, downColor, upColor, downColor, upColor]);
     assert.equal(ctx.globalAlpha, 1, 'alpha is restored');
   });
 
@@ -96,15 +114,15 @@ describe('drawVolumeOverlay', () => {
     drawVolumeOverlay(bars, view, PANE_H);
     const candles = new RectRecorder();
     drawCandlesticks(candles, view.candles, view.range, view.timeScale, view.panes[0]!.priceScale, view.config.series);
-    const bodies = candles.rects.filter((_, i) => i % 2 === 1); // wick, body per candle
-    assert.deepEqual(bars.rects.map((r) => [r.x, r.w]), bodies.map((r) => [r.x, r.w]));
+    const bodies = candles.rects.filter((_, i) => i % 2 === 1).sort((a, b) => a.x - b.x); // wick, body per candle
+    assert.deepEqual(bars.byX().map((r) => [r.x, r.w]), bodies.map((r) => [r.x, r.w]));
   });
 
   it('culls to the visible range and rescales to its own maximum', () => {
     const ctx = new RectRecorder();
     drawVolumeOverlay(ctx, makeView(ON, { range: { from: 0, to: 3 } }), PANE_H);
     // Visible max is 200 (the 400 bar is off-screen): 100 → 30px, 200 → 60px, 50 → 15px.
-    assert.deepEqual(ctx.rects.map((r) => r.h), [30, 60, 15]);
+    assert.deepEqual(ctx.byX().map((r) => r.h), [30, 60, 15]);
     const empty = new RectRecorder();
     drawVolumeOverlay(empty, makeView(ON, { range: { from: 2, to: 2 } }), PANE_H);
     assert.deepEqual(empty.calls, []);
@@ -132,9 +150,10 @@ describe('drawVolumeOverlay', () => {
     const live: Candle = { ...CANDLES[4]!, close: 97, volume: 800 };
     const ctx = new RectRecorder();
     drawVolumeOverlay(ctx, makeView(ON, { liveCandle: live }), PANE_H);
-    const last = ctx.rects.at(-1)!;
+    const ordered = ctx.byX();
+    const last = ordered.at(-1)!;
     assert.equal(last.h, 60, 'the live volume sets the maximum');
-    assert.equal(ctx.rects[3]!.h, 30);
+    assert.equal(ordered[3]!.h, 30);
     assert.equal(last.fill, DEFAULT_CONFIG.series.downColor, 'the live direction colors the bar');
   });
 
@@ -146,9 +165,10 @@ describe('drawVolumeOverlay', () => {
     const explicit = new RectRecorder();
     explicit.globalAlpha = 0.8;
     drawVolumeOverlay(explicit, makeView({ volume: { overlay: true, upColor: '#0000ff', downColor: '#ffff00', opacity: 2, height: 5 } }), PANE_H);
-    assert.deepEqual(explicit.rects.map((r) => r.fill), ['#0000ff', '#ffff00', '#0000ff', '#ffff00', '#0000ff']);
-    assert.ok(explicit.rects.every((r) => r.alpha === 0.8), 'opacity clamps to 1 and multiplies the current alpha');
-    assert.equal(explicit.rects[3]!.h, PANE_H, 'height clamps to the full pane');
+    const ordered = explicit.byX();
+    assert.deepEqual(ordered.map((r) => r.fill), ['#0000ff', '#ffff00', '#0000ff', '#ffff00', '#0000ff']);
+    assert.ok(ordered.every((r) => r.alpha === 0.8), 'opacity clamps to 1 and multiplies the current alpha');
+    assert.equal(ordered[3]!.h, PANE_H, 'height clamps to the full pane');
     assert.equal(explicit.globalAlpha, 0.8);
   });
 });
@@ -172,7 +192,7 @@ describe('drawVolumeOverlay degenerate input', () => {
     ];
     const ctx = new RectRecorder();
     drawVolumeOverlay(ctx, makeView(ON, { candles: odd }), PANE_H);
-    assert.deepEqual(ctx.rects.map((r) => [r.y, r.h]), [[PANE_H - 60, 60], [PANE_H - 30, 30]]);
+    assert.deepEqual(ctx.byX().map((r) => [r.y, r.h]), [[PANE_H - 60, 60], [PANE_H - 30, 30]]);
     assert.ok(ctx.rects.every((r) => Number.isFinite(r.x) && Number.isFinite(r.y)));
     const only = new RectRecorder();
     drawVolumeOverlay(only, makeView(ON, { candles: [odd[0]!] }), PANE_H);
@@ -244,13 +264,14 @@ describe('volume overlay in the renderer', () => {
     const tuned = new MockContext2D();
     renderChart(tuned, makeView({ volume: { upColor: '#123456', downColor: '#654321', opacity: 1, height: 1 } }));
     assert.deepEqual(tuned.calls, base.calls);
-    // The main-pane clip is followed directly by the first candle wick.
+    // The main-pane clip is followed directly by the batched candle path.
     const clip = base.calls.findIndex((c) => c[0] === 'clip');
-    assert.equal(base.calls[clip + 1]![0], 'fillRect');
+    assert.equal(base.calls[clip + 1]![0], 'beginPath');
+    assert.equal(base.calls[clip + 2]![0], 'rect');
   });
 
   it('draws inside the main-pane clip, under the series', () => {
-    const off = new MockContext2D();
+    const off = new RectRecorder();
     renderChart(off, makeView({}));
     const on = new RectRecorder();
     renderChart(on, makeView(ON));
@@ -258,9 +279,9 @@ describe('volume overlay in the renderer', () => {
     assert.deepEqual(on.calls.slice(clip - 3, clip + 1).map((c) => c[0]), ['translate', 'beginPath', 'rect', 'clip']);
     assert.deepEqual(on.calls[clip - 3], ['translate', 0, 0]);
     assert.deepEqual(on.calls[clip - 1], ['rect', 0, 0, 400, PANE_H]);
-    const bars = on.calls.slice(clip + 1, clip + 1 + CANDLES.length);
-    assert.ok(bars.every((c) => c[0] === 'fillRect' && (c[2] as number) + (c[4] as number) === PANE_H));
-    assert.equal(on.countCalls('fillRect'), off.countCalls('fillRect') + CANDLES.length);
+    const bars = on.rects.slice(1, 1 + CANDLES.length); // after background
+    assert.ok(bars.every((r) => r.y + r.h === PANE_H && r.alpha === 0.5));
+    assert.equal(on.rects.length, off.rects.length + CANDLES.length);
     const candle = on.rects[1 + CANDLES.length]!; // after the background and the bars
     assert.equal(candle.alpha, 1, 'candles paint at full alpha above the bars');
   });

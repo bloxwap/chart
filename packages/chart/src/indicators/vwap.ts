@@ -9,6 +9,7 @@ import type { Candle } from '../core/data.js';
 import type { IndicatorDef, IndicatorOutput } from './types.js';
 import type { StudyMeta } from './study-meta.js';
 import { candleVolume, typicalPrice } from './candle-values.js';
+import { styleDef } from './params.js';
 
 const DAY_SECONDS = 86_400;
 
@@ -177,10 +178,10 @@ export const vwapMeta: StudyMeta = {
     { key: 'bands', label: 'Bands Multiplier', min: 0, step: 0.5 },
   ],
   styles: [
-    { key: 'vwap', label: 'VWAP', colorIndex: 0, kind: 'line' },
-    { key: 'upper', label: 'Upper Band', colorIndex: 1, kind: 'line' },
-    { key: 'lower', label: 'Lower Band', colorIndex: 2, kind: 'line' },
-    { key: 'bandsFill', label: 'Bands Fill', colorIndex: 3, kind: 'fill' },
+    /*#__PURE__*/ styleDef('vwap', 'VWAP', 0, 'line'),
+    /*#__PURE__*/ styleDef('upper', 'Upper Band', 1, 'line'),
+    /*#__PURE__*/ styleDef('lower', 'Lower Band', 2, 'line'),
+    /*#__PURE__*/ styleDef('bandsFill', 'Bands Fill', 3, 'fill'),
   ],
 };
 

@@ -66,6 +66,7 @@ type Stroke = Extract<Op, { kind: 'stroke' }>;
 class Rec extends MockContext2D {
   readonly ops: Op[] = [];
   private path: Point[] = [];
+  private pendingRects: [number, number, number, number][] = [];
   private tx = 0;
   private ty = 0;
   private readonly stack: { tx: number; ty: number; fill: string | object; stroke: string | object; width: number; alpha: number }[] = [];
@@ -90,6 +91,11 @@ class Rec extends MockContext2D {
   override beginPath(): void {
     super.beginPath();
     this.path = [];
+    this.pendingRects = [];
+  }
+  override rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pendingRects.push([x + this.tx, y + this.ty, w, h]);
   }
   override moveTo(x: number, y: number): void {
     super.moveTo(x, y);
@@ -106,6 +112,9 @@ class Rec extends MockContext2D {
   override fill(): void {
     super.fill();
     this.ops.push({ kind: 'fill', color: String(this.fillStyle), alpha: this.globalAlpha, points: [...this.path] });
+    for (const [x, y, w, h] of this.pendingRects) {
+      this.ops.push({ kind: 'rect', color: String(this.fillStyle), alpha: this.globalAlpha, x, y, w, h });
+    }
   }
   override fillRect(x: number, y: number, w: number, h: number): void {
     super.fillRect(x, y, w, h);
@@ -287,7 +296,7 @@ describe('integration: all Wave 1 features on one chart', () => {
     assert.ok(badge !== undefined && badge.font === font, 'the countdown badge uses the scale font');
 
     // Volume overlay: one half-opaque column per visible bar at its slot, in the HA direction, on the pane floor.
-    const columns = live.rects().filter((r) => r.alpha === 0.5);
+    const columns = live.rects().filter((r) => r.alpha === 0.5).sort((a, b) => a.x - b.x);
     assert.equal(columns.length, range.to - range.from);
     const { upColor, downColor } = chart.getConfig().series;
     for (const [k, column] of columns.entries()) {

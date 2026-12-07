@@ -36,6 +36,20 @@ function glInstances(gl: { callsNamed(name: string): readonly (readonly [string,
   return gl.callsNamed('drawArraysInstanced').reduce((sum, call) => sum + (call[4] as number), 0);
 }
 
+/** Counts filled rectangles from both `fillRect` and batched `beginPath/rect/fill` paths. */
+function filledRectCount(ctx: MockContext2D): number {
+  let total = 0;
+  let pending = 0;
+  for (const call of ctx.calls) {
+    const name = call[0];
+    if (name === 'fillRect') total++;
+    else if (name === 'beginPath') pending = 0;
+    else if (name === 'rect') pending++;
+    else if (name === 'fill') total += pending;
+  }
+  return total;
+}
+
 describe('webgl2 backend selection', () => {
   it('falls back to canvas2d when the canvas has no webgl2 context, with identical 2D output', () => {
     const plain = new MockDocument();
@@ -89,7 +103,7 @@ describe('webgl2 backend selection', () => {
       const doc = new MockGLDocument(options);
       const chart = createChart({ document: doc, renderer: 'webgl2', config: { width: 800, height: 500, data: candles, wasm: false } });
       assert.equal(chart.renderBackend, 'canvas2d');
-      assert.ok(doc.created[0]!.context.countCalls('fillRect') > candles.length);
+      assert.ok(filledRectCount(doc.created[0]!.context) > candles.length);
       chart.destroy();
     }
   });
@@ -116,7 +130,7 @@ describe('webgl2 backend selection', () => {
     const container = new MockCanvas(800, 500);
     const chart = createChart({ container, renderer: 'webgl2', config: { width: 800, height: 500, data: candles, wasm: false } });
     assert.equal(chart.renderBackend, 'canvas2d');
-    assert.ok(container.context.countCalls('fillRect') > candles.length);
+    assert.ok(filledRectCount(container.context) > candles.length);
     chart.destroy();
   });
 
@@ -129,8 +143,9 @@ describe('webgl2 backend selection', () => {
     });
     assert.equal(borderedChart.renderBackend, 'webgl2');
     const ctx = bordered.created[0]!.context;
-    assert.ok(ctx.countCalls('stroke') >= candles.length); // borders stroke per candle
-    assert.ok(ctx.countCalls('fillRect') > candles.length); // bodies stay 2D
+    assert.ok(ctx.countCalls('stroke') >= 2); // borders stroke in batched direction paths
+    assert.ok(filledRectCount(ctx) > candles.length); // bodies stay 2D
+    assert.ok(ctx.countCalls('rect') > candles.length * 2); // wicks + bodies + borders
     assert.equal(ctx.countCalls('drawImage'), 0); // no quads, no composite
     borderedChart.destroy();
 
@@ -141,7 +156,7 @@ describe('webgl2 backend selection', () => {
       config: { width: 800, height: 500, data: candles, wasm: false, series: { upColor: 'not-a-color' } },
     });
     assert.equal(badColorChart.renderBackend, 'webgl2');
-    assert.ok(badColor.created[0]!.context.countCalls('fillRect') > candles.length);
+    assert.ok(filledRectCount(badColor.created[0]!.context) > candles.length);
     badColorChart.destroy();
   });
 });
@@ -167,7 +182,7 @@ describe('webgl2 heatmap', () => {
     const ctx = plainDoc.created[0]!.context;
     ctx.calls.length = 0;
     plain.render();
-    const fills2d = ctx.countCalls('fillRect') - 1; // minus the background
+    const fills2d = filledRectCount(ctx) - 1; // minus the background
 
     const glCtx = glDoc.created[0]!.context;
     const gl = glDoc.created[1]!.gl;
@@ -185,6 +200,19 @@ describe('webgl2 heatmap', () => {
 describe('packCandleQuads', () => {
   class RectRecorder extends MockContext2D {
     readonly rects: { x: number; y: number; w: number; h: number; fill: string }[] = [];
+    private pending: { x: number; y: number; w: number; h: number }[] = [];
+    override beginPath(): void {
+      this.pending = [];
+      super.beginPath();
+    }
+    override rect(x: number, y: number, w: number, h: number): void {
+      this.pending.push({ x, y, w, h });
+      super.rect(x, y, w, h);
+    }
+    override fill(): void {
+      for (const r of this.pending) this.rects.push({ ...r, fill: this.fillStyle as string });
+      super.fill();
+    }
     override fillRect(x: number, y: number, w: number, h: number): void {
       this.rects.push({ x, y, w, h, fill: this.fillStyle as string });
       super.fillRect(x, y, w, h);
@@ -222,8 +250,11 @@ describe('packCandleQuads', () => {
     assert.equal(ok, true);
     assert.equal(quads.length, recorder.rects.length);
     assert.ok(quads.length > 0);
-    for (const [i, rect] of recorder.rects.entries()) {
-      const quad = quads[i]!;
+    const byGeom = (a: readonly number[], b: readonly number[]) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]! || a[3]! - b[3]!;
+    const sortedRects = [...recorder.rects].sort((a, b) => byGeom([a.x, a.y, a.w, a.h], [b.x, b.y, b.w, b.h]));
+    const sortedQuads = [...quads].sort(byGeom);
+    for (const [i, rect] of sortedRects.entries()) {
+      const quad = sortedQuads[i]!;
       assert.deepEqual(quad.slice(0, 4), [rect.x, rect.y, rect.w, rect.h]);
       const parsed = parseColor(rect.fill)!;
       assert.ok(Math.abs(quad[4]! - parsed.r / 255) < 1e-6);
@@ -256,6 +287,20 @@ describe('packCandleQuads', () => {
       assert.equal(ok, false);
       assert.equal(quads.length, 0);
     }
+  });
+
+  it('matches drawCandlesticks under logarithmic, inverted, and continuous-slot scales', () => {
+    const { timeScale, priceScale } = scales();
+    timeScale.setSlots(candles.map((_, i) => i * 2));
+    priceScale.mode = 'logarithmic';
+    priceScale.inverted = true;
+    const config = resolveConfig({}).series;
+    const range = { from: 0, to: 10 };
+    const quads: number[][] = [];
+    const ok = packCandleQuads({ quad: (...q) => quads.push(q) }, candles, range, timeScale, priceScale, config);
+    assert.equal(ok, true);
+    assert.equal(quads.length, 20);
+    assert.ok(quads.every((q) => q[3]! >= 1));
   });
 
   it('uses explicit wick colors when they are not empty strings', () => {

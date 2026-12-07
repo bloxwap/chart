@@ -38,6 +38,7 @@ class Recorder extends MockContext2D {
   ops: Op[] = [];
   private dash: readonly number[] = [];
   private path: number[][] = [];
+  private pendingRects: number[][] = [];
   private ty = 0;
   private readonly stack: State[] = [];
   private snap(op: string, args: unknown[]): void {
@@ -64,6 +65,15 @@ class Recorder extends MockContext2D {
   override beginPath(): void {
     super.beginPath();
     this.path = [];
+    this.pendingRects = [];
+  }
+  override rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pendingRects.push([x, y, w, h]);
+  }
+  override fill(): void {
+    super.fill();
+    for (const r of this.pendingRects) this.snap('fillRect', r);
   }
   override moveTo(x: number, y: number): void {
     super.moveTo(x, y);
@@ -275,7 +285,8 @@ describe('bloxwapDark preset', () => {
     assert.equal(line.length, 1);
     assert.equal(line[0]!.stroke, DOWN);
     assert.ok(ctx.named('fillRect').some((o) => o.fill === DOWN && o.args[0] === chart.plotArea.width && o.args[3] === 19));
-    assert.equal(ctx.named('fillRect').filter((o) => o.alpha === 0.5).at(-1)!.fill, DOWN, 'the last volume bar follows');
+    const volumeBars = ctx.named('fillRect').filter((o) => o.alpha === 0.5).sort((a, b) => (a.args[0] as number) - (b.args[0] as number));
+    assert.equal(volumeBars.at(-1)!.fill, DOWN, 'the last volume bar follows');
   });
 
   it('draws a neutral crosshair with #262626 labels and #fafafa text at 11px', () => {

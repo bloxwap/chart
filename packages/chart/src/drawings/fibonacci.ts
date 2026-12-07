@@ -6,7 +6,7 @@
  * @module
  */
 
-import { defineDrawing } from './define.js';
+import { drawing } from './define.js';
 import type { DrawPrimitive } from './types.js';
 import {
   TAU,
@@ -20,8 +20,7 @@ import {
   spansPlot,
   text,
   type FullView,
-  type Pt,
-} from './geom.js';
+  type Pt, rect, ellipse, fillPoly } from './geom.js';
 import { offsetFromLine } from './channels.js';
 
 /** The retracement levels drawn, in order (0 at the second point). */
@@ -73,16 +72,7 @@ function levelStack(
   for (let i = 0; i < levels.length - 1; i++) {
     const y0 = yOf(levels[i]!);
     const y1 = yOf(levels[i + 1]!);
-    out.push({
-      type: 'rect',
-      x: left,
-      y: Math.min(y0, y1),
-      w: right - left,
-      h: Math.abs(y1 - y0),
-      fill: levelColor(i + 1),
-      fillAlpha: 0.1,
-      noStroke: true,
-    });
+    out.push(rect(left, Math.min(y0, y1), right - left, Math.abs(y1 - y0), { fill: levelColor(i + 1), fillAlpha: 0.1, noStroke: true }));
   }
   levels.forEach((level, i) => {
     const y = yOf(level);
@@ -96,10 +86,7 @@ function levelStack(
 }
 
 /** Fibonacci retracement (name `'fib'`, 2 points): level 0 at the second point, 1 at the first. */
-export const fibDrawing = defineDrawing({
-  name: 'fib',
-  minPoints: 2,
-  build: ([a, b], v, pts) => {
+export const fibDrawing = /*#__PURE__*/ drawing('fib', 2, ([a, b], v, pts) => {
     const pa = pts[0]!.price;
     const pb = pts[1]!.price;
     const priceOf = (l: number): number => pb + (pa - pb) * l;
@@ -107,14 +94,10 @@ export const fibDrawing = defineDrawing({
       seg(a!, b!, { dash: [4, 4], alpha: 0.6 }),
       ...levelStack(v, FIB_LEVELS, (l) => v.priceToY(priceOf(l)), priceOf, Math.min(a!.x, b!.x), Math.max(a!.x, b!.x)),
     ];
-  },
-});
+  });
 
 /** Trend-based fib extension (3 points): projects the a→b move from c. */
-export const fibExtensionDrawing = defineDrawing({
-  name: 'fib-extension',
-  minPoints: 3,
-  build: ([a, b, c], v, pts) => {
+export const fibExtensionDrawing = /*#__PURE__*/ drawing('fib-extension', 3, ([a, b, c], v, pts) => {
     const move = pts[1]!.price - pts[0]!.price;
     const base = pts[2]!.price;
     const priceOf = (l: number): number => base + move * l;
@@ -124,14 +107,10 @@ export const fibExtensionDrawing = defineDrawing({
       poly([a!, b!, c!], { dash: [4, 4], alpha: 0.6 }),
       ...levelStack(v, FIB_EXTENSION_LEVELS, (l) => v.priceToY(priceOf(l)), priceOf, left, right),
     ];
-  },
-});
+  });
 
 /** Fib channel (3 points): a–b baseline, width set by c, levels extended right. */
-export const fibChannelDrawing = defineDrawing({
-  name: 'fib-channel',
-  minPoints: 3,
-  build: ([a, b, c], v) => {
+export const fibChannelDrawing = /*#__PURE__*/ drawing('fib-channel', 3, ([a, b, c], v) => {
     const off = offsetFromLine(a!, b!, c!);
     const out: DrawPrimitive[] = [];
     FIB_EXTENSION_LEVELS.slice(0, 7).forEach((level, i) => {
@@ -144,14 +123,10 @@ export const fibChannelDrawing = defineDrawing({
       out.push(text(ratio(level), { x: s.x - 4, y: s.y }, { align: 'right', color, inside: spansPlot(line.x1, line.x2, v.width) }));
     });
     return out;
-  },
-});
+  });
 
 /** Fib time zones (2 points): verticals at Fibonacci multiples of the a→b bar span. */
-export const fibTimeZoneDrawing = defineDrawing({
-  name: 'fib-time-zone',
-  minPoints: 2,
-  build: ([a, b], v, pts) => {
+export const fibTimeZoneDrawing = /*#__PURE__*/ drawing('fib-time-zone', 2, ([a, b], v, pts) => {
     const step = pts[1]!.index - pts[0]!.index;
     const seq = step === 0 ? [0] : FIB_SEQUENCE;
     const out: DrawPrimitive[] = [];
@@ -163,16 +138,12 @@ export const fibTimeZoneDrawing = defineDrawing({
     });
     out.push(seg(a!, b!, { dash: [4, 4], alpha: 0.5 }));
     return out;
-  },
-});
+  });
 
 /** Fib speed/resistance fan (2 points): price and time fans from a through the a–b box. */
-export const fibSpeedFanDrawing = defineDrawing({
-  name: 'fib-speed-fan',
-  minPoints: 2,
-  build: ([a, b], v) => {
+export const fibSpeedFanDrawing = /*#__PURE__*/ drawing('fib-speed-fan', 2, ([a, b], v) => {
     const out: DrawPrimitive[] = [
-      { type: 'rect', x: Math.min(a!.x, b!.x), y: Math.min(a!.y, b!.y), w: Math.abs(b!.x - a!.x), h: Math.abs(b!.y - a!.y), dash: [2, 3], alpha: 0.5 },
+      rect(Math.min(a!.x, b!.x), Math.min(a!.y, b!.y), Math.abs(b!.x - a!.x), Math.abs(b!.y - a!.y), { dash: [2, 3], alpha: 0.5 }),
     ];
     const inside = spansPlot(a!.x, b!.x, v.width);
     GANN_LEVELS.forEach((level, i) => {
@@ -184,14 +155,10 @@ export const fibSpeedFanDrawing = defineDrawing({
       out.push(text(ratio(level), { x: b!.x + 4, y: py.y }, { color, inside }));
     });
     return out;
-  },
-});
+  });
 
 /** Trend-based fib time (3 points): verticals at ratios of the a→b span, from c. */
-export const fibTimeDrawing = defineDrawing({
-  name: 'fib-time',
-  minPoints: 3,
-  build: ([a, b, c], v, pts) => {
+export const fibTimeDrawing = /*#__PURE__*/ drawing('fib-time', 3, ([a, b, c], v, pts) => {
     const span = pts[1]!.index - pts[0]!.index;
     const out: DrawPrimitive[] = [poly([a!, b!, c!], { dash: [4, 4], alpha: 0.5 })];
     FIB_TIME_LEVELS.forEach((level, i) => {
@@ -201,31 +168,23 @@ export const fibTimeDrawing = defineDrawing({
       out.push(text(ratio(level), { x: x + 3, y: v.height - 4 }, { baseline: 'bottom', color, inside: spansPlot(x, x, v.width) }));
     });
     return out;
-  },
-});
+  });
 
 /** Fib circles (2 points): concentric circles at the midpoint of a–b. */
-export const fibCirclesDrawing = defineDrawing({
-  name: 'fib-circles',
-  minPoints: 2,
-  build: ([a, b]) => {
+export const fibCirclesDrawing = /*#__PURE__*/ drawing('fib-circles', 2, ([a, b]) => {
     const c = mid(a!, b!);
     const r = dist(a!, b!) / 2;
     const out: DrawPrimitive[] = [seg(a!, b!, { dash: [4, 4], alpha: 0.5 })];
     [...FIB_FAN_LEVELS, 1.618, 2.618].forEach((level, i) => {
       const color = levelColor(i);
-      out.push({ type: 'ellipse', cx: c.x, cy: c.y, rx: r * level, ry: r * level, color });
+      out.push(ellipse(c.x, c.y, r * level, r * level, { color }));
       out.push(text(ratio(level), { x: c.x + r * level + 3, y: c.y }, { color }));
     });
     return out;
-  },
-});
+  });
 
 /** Fib spiral (2 points): a golden spiral centered on a, passing through b. */
-export const fibSpiralDrawing = defineDrawing({
-  name: 'fib-spiral',
-  minPoints: 2,
-  build: ([a, b]) => {
+export const fibSpiralDrawing = /*#__PURE__*/ drawing('fib-spiral', 2, ([a, b]) => {
     const r0 = dist(a!, b!);
     const phase = Math.atan2(b!.y - a!.y, b!.x - a!.x);
     const phi = (1 + Math.sqrt(5)) / 2;
@@ -235,34 +194,20 @@ export const fibSpiralDrawing = defineDrawing({
       pts.push({ x: a!.x + r * Math.cos(phase + theta), y: a!.y + r * Math.sin(phase + theta) });
     }
     return [seg(a!, b!, { dash: [4, 4], alpha: 0.5 }), poly(pts)];
-  },
-});
+  });
 
 /** Fib speed/resistance arcs (2 points): half circles around a toward b. */
-export const fibSpeedArcsDrawing = defineDrawing({
-  name: 'fib-speed-arcs',
-  minPoints: 2,
-  build: ([a, b]) => {
+export const fibSpeedArcsDrawing = /*#__PURE__*/ drawing('fib-speed-arcs', 2, ([a, b]) => {
     const r = dist(a!, b!);
     const up = b!.y <= a!.y;
     const out: DrawPrimitive[] = [seg(a!, b!, { dash: [4, 4], alpha: 0.5 })];
     FIB_FAN_LEVELS.forEach((level, i) => {
       const color = levelColor(i);
-      out.push({
-        type: 'ellipse',
-        cx: a!.x,
-        cy: a!.y,
-        rx: r * level,
-        ry: r * level,
-        start: up ? Math.PI : 0,
-        end: up ? TAU : Math.PI,
-        color,
-      });
+      out.push(ellipse(a!.x, a!.y, r * level, r * level, { start: up ? Math.PI : 0, end: up ? TAU : Math.PI, color }));
       out.push(text(ratio(level), { x: a!.x + r * level + 3, y: a!.y }, { color }));
     });
     return out;
-  },
-});
+  });
 
 /** Signed shortest sweep from angle `from` to `to`, in (−π, π]. */
 export function sweep(from: number, to: number): number {
@@ -273,30 +218,17 @@ export function sweep(from: number, to: number): number {
 }
 
 /** Fib wedge (3 points): rays a→b, a→c and level arcs between them. */
-export const fibWedgeDrawing = defineDrawing({
-  name: 'fib-wedge',
-  minPoints: 3,
-  build: ([a, b, c], v) => {
+export const fibWedgeDrawing = /*#__PURE__*/ drawing('fib-wedge', 3, ([a, b, c], v) => {
     const r = dist(a!, b!);
     const ab = Math.atan2(b!.y - a!.y, b!.x - a!.x);
     const d = sweep(ab, Math.atan2(c!.y - a!.y, c!.x - a!.x));
     const start = d >= 0 ? ab : ab + d;
     const out: DrawPrimitive[] = [extendedLine(a!, b!, v, false, true), extendedLine(a!, c!, v, false, true)];
     FIB_FAN_LEVELS.forEach((level, i) => {
-      out.push({
-        type: 'ellipse',
-        cx: a!.x,
-        cy: a!.y,
-        rx: r * level,
-        ry: r * level,
-        start,
-        end: start + Math.abs(d),
-        color: levelColor(i),
-      });
+      out.push(ellipse(a!.x, a!.y, r * level, r * level, { start, end: start + Math.abs(d), color: levelColor(i) }));
     });
     return out;
-  },
-});
+  });
 
 /**
  * Rays from `origin` through each point of `through`, filled between
@@ -307,12 +239,7 @@ function fanRays(view: FullView, origin: Pt, through: readonly Pt[], labels: rea
   const out: DrawPrimitive[] = [];
   for (let i = 0; i < rays.length - 1; i++) {
     out.push(
-      poly([origin, { x: rays[i]!.x2, y: rays[i]!.y2 }, { x: rays[i + 1]!.x2, y: rays[i + 1]!.y2 }], {
-        closed: true,
-        fill: levelColor(i + 1),
-        fillAlpha: 0.08,
-        noStroke: true,
-      }),
+      fillPoly([origin, { x: rays[i]!.x2, y: rays[i]!.y2 }, { x: rays[i + 1]!.x2, y: rays[i + 1]!.y2 }], 0.08, levelColor(i + 1)),
     );
   }
   rays.forEach((ray, i) => {
@@ -325,21 +252,13 @@ function fanRays(view: FullView, origin: Pt, through: readonly Pt[], labels: rea
 }
 
 /** Pitchfan (3 points): fan from a through levels along b–c. */
-export const pitchfanDrawing = defineDrawing({
-  name: 'pitchfan',
-  minPoints: 3,
-  build: ([a, b, c], v) => {
+export const pitchfanDrawing = /*#__PURE__*/ drawing('pitchfan', 3, ([a, b, c], v) => {
     const through = GANN_LEVELS.map((l) => ({ x: b!.x + (c!.x - b!.x) * l, y: b!.y + (c!.y - b!.y) * l }));
     return [seg(b!, c!, { dash: [4, 4], alpha: 0.6 }), ...fanRays(v, a!, through, GANN_LEVELS.map(ratio))];
-  },
-});
+  });
 
 /** Gann box (2 points): price/time grid at Gann ratios plus diagonals. */
-export const gannBoxDrawing = defineDrawing({
-  name: 'gann-box',
-  minPoints: 2,
-  build: ([a, b], v) => gannGrid(a!, b!, false, v.width),
-});
+export const gannBoxDrawing = /*#__PURE__*/ drawing('gann-box', 2, ([a, b], v) => gannGrid(a!, b!, false, v.width));
 
 /**
  * Grid shared by Gann box and squares; `arcs` adds the quarter-circle set.
@@ -349,7 +268,7 @@ function gannGrid(a: Pt, b: Pt, arcs: boolean, width: number): DrawPrimitive[] {
   const w = b.x - a.x;
   const h = b.y - a.y;
   const out: DrawPrimitive[] = [
-    { type: 'rect', x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(w), h: Math.abs(h), fill: true, fillAlpha: 0.05 },
+    rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(w), Math.abs(h), { fill: true, fillAlpha: 0.05 }),
   ];
   GANN_LEVELS.forEach((level, i) => {
     const color = levelColor(i);
@@ -370,7 +289,7 @@ function gannGrid(a: Pt, b: Pt, arcs: boolean, width: number): DrawPrimitive[] {
       const sx = w >= 0 ? 1 : -1;
       const sy = h >= 0 ? 1 : -1;
       const start = sx > 0 ? (sy > 0 ? 0 : -Math.PI / 2) : sy > 0 ? Math.PI / 2 : Math.PI;
-      out.push({ type: 'ellipse', cx: a.x, cy: a.y, rx, ry, start, end: start + Math.PI / 2, color: levelColor(i + 2) });
+      out.push(ellipse(a.x, a.y, rx, ry, { start, end: start + Math.PI / 2, color: levelColor(i + 2) }));
     }
     for (const level of [0.25, 0.5, 0.75]) {
       out.push(seg(a, { x: b.x, y: a.y + h * level }, { alpha: 0.5 }));
@@ -381,36 +300,24 @@ function gannGrid(a: Pt, b: Pt, arcs: boolean, width: number): DrawPrimitive[] {
 }
 
 /** Gann square fixed (2 points): a pixel-square grid with fans and arcs. */
-export const gannSquareFixedDrawing = defineDrawing({
-  name: 'gann-square-fixed',
-  minPoints: 2,
-  build: ([a, b], v) => {
+export const gannSquareFixedDrawing = /*#__PURE__*/ drawing('gann-square-fixed', 2, ([a, b], v) => {
     const side = Math.max(Math.abs(b!.x - a!.x), Math.abs(b!.y - a!.y));
     const sb = { x: a!.x + (b!.x >= a!.x ? side : -side), y: a!.y + (b!.y >= a!.y ? side : -side) };
     return gannGrid(a!, sb, true, v.width);
-  },
-});
+  });
 
 /** Gann square (2 points): the square grid stretched to the a–b rectangle. */
-export const gannSquareDrawing = defineDrawing({
-  name: 'gann-square',
-  minPoints: 2,
-  build: ([a, b], v) => gannGrid(a!, b!, true, v.width),
-});
+export const gannSquareDrawing = /*#__PURE__*/ drawing('gann-square', 2, ([a, b], v) => gannGrid(a!, b!, true, v.width));
 
 /** Gann fan (2 points): 1×1 through b, with 8/1 … 1/8 angles. */
-export const gannFanDrawing = defineDrawing({
-  name: 'gann-fan',
-  minPoints: 2,
-  build: ([a, b], v) => {
+export const gannFanDrawing = /*#__PURE__*/ drawing('gann-fan', 2, ([a, b], v) => {
     const w = b!.x - a!.x;
     const h = b!.y - a!.y;
     const through = GANN_FAN_RATIOS.map(([r]) =>
       r >= 1 ? { x: a!.x + w / r, y: b!.y } : { x: b!.x, y: a!.y + h * r },
     );
     return fanRays(v, a!, through, GANN_FAN_RATIOS.map(([, label]) => label));
-  },
-});
+  });
 
 /** All Fibonacci and Gann tools, in toolbar order. */
 export const FIB_DRAWINGS = [

@@ -63,7 +63,7 @@ export function ChartPreview({ children }: { children?: ReactNode }) {
   return <div className="chart-preview-section not-prose">
     <div className={children ? 'preview-intro preview-intro--section' : 'preview-intro'}>
       {children}
-      <div className="preview-actions" data-hig-density="compact">
+      <div className="preview-actions">
         <a href={demoUrl} target="_blank" rel="noreferrer" className="hig-button" data-intent="secondary">Open playground <ArrowUpRight aria-hidden="true" /></a>
         {canFullscreen && <Button intent="ghost" onClick={toggleFullscreen} aria-pressed={fullscreen}>
           {fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}

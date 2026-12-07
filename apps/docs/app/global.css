@@ -37,7 +37,19 @@ html {
 }
 
 body {
+  --docs-target: var(--hig-button);
+  background: var(--hig-background);
+  color: var(--hig-text);
   font-family: var(--font-sans);
+  font-size: var(--hig-type-body-size);
+  line-height: var(--hig-type-body-line-height);
+  font-synthesis: none;
+}
+
+pre, code, kbd { font-family: var(--font-mono); }
+
+@media (pointer: coarse) {
+  body { --docs-target: var(--hig-density-comfortable-target); }
 }
 
 html > body[data-scroll-locked] {
@@ -55,6 +67,21 @@ html > body[data-scroll-locked] {
   outline-offset: 3px;
 }
 
+/* Standalone shell controls share HIG's 44px button target, growing to 48px on coarse pointers. */
+#nd-nav a, #nd-nav button,
+#nd-docs-layout button,
+#nd-sidebar a, #nd-sidebar button,
+.search-header button, .search-header input,
+.footer-lockup, .footer-col a, .footer-base a, .not-found-links a {
+  min-width: var(--docs-target);
+  min-height: var(--docs-target);
+}
+#nd-nav a, #nd-sidebar a, #nd-sidebar button, .footer-lockup, .footer-col a, .footer-base a, .not-found-links a {
+  align-items: center;
+}
+.footer-col a { display: flex; }
+.footer-base a, .not-found-links a, .docs-sidebar-links a { display: inline-flex; align-items: center; }
+
 #nd-page {
   max-width: 52rem;
 }
@@ -65,10 +92,11 @@ html > body[data-scroll-locked] {
 
 #nd-page h1 {
   font-family: var(--font-sans);
-  font-size: clamp(1.875rem, 3vw, 2.5rem);
-  font-weight: 600;
+  font-size: var(--hig-type-title-size);
+  font-weight: var(--hig-type-title-weight);
   letter-spacing: -0.035em;
-  line-height: 1.2;
+  line-height: var(--hig-type-title-line-height);
+  overflow-wrap: anywhere;
 }
 
 #nd-page > p {
@@ -101,17 +129,29 @@ html > body[data-scroll-locked] {
 }
 
 .prose [data-card='true'] {
+  padding: var(--hig-space-xl);
+  border: 0;
+  border-radius: var(--hig-radius-xl);
+  background: var(--hig-surface);
   box-shadow: none;
-  padding: 1.25rem;
+  transition: background-color var(--hig-motion-duration-fast) var(--hig-motion-easing-standard);
 }
 
-.prose [data-card='true']:hover {
-  border-color: color-mix(in srgb, var(--hig-action) 40%, var(--hig-border));
-}
+.prose [data-card='true']:hover { background: var(--hig-nested); }
 
 .prose [data-card='true'] h3 {
   font-size: 1rem;
   font-weight: 600;
+}
+
+/* Docs code uses the same fill-only card language as the landing code window. */
+.prose figure.shiki:not(.bg-fd-secondary) { border: 0; background: var(--hig-surface); box-shadow: none; }
+.prose figure.shiki > .border-b { border-bottom: 0; }
+#nd-page .group\/heading > button:focus-visible { opacity: 1; transition: none; }
+#nd-page figure.shiki > .absolute:has(> button[aria-live]) { top: var(--hig-space-sm); backdrop-filter: none; }
+#nd-page figure.shiki > .absolute:has(> button[aria-live]) + [role='region'] { margin-right: calc(var(--docs-target) + var(--hig-space-md)); }
+@media (hover: none) {
+  #nd-page .group\/heading > button { opacity: 1; }
 }
 
 #nd-sidebar {
@@ -137,8 +177,8 @@ html > body[data-scroll-locked] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.75rem;
+  min-height: var(--docs-target);
+  padding: var(--hig-space-sm) var(--hig-space-md);
   border-radius: var(--hig-radius-pill);
   transition: background-color var(--hig-motion-duration-fast) var(--hig-motion-easing-standard), color var(--hig-motion-duration-fast) var(--hig-motion-easing-standard);
   font-size: 0.875rem;
@@ -150,25 +190,17 @@ html > body[data-scroll-locked] {
   color: var(--hig-action);
 }
 
-/*
- * HIG controls (@bloxwap/hig/react/css) in the docs shell. HIG reads --hig-font-sans/--hig-font-mono, which
- * resolve to the @bloxwap/font Next loader variables, so no family bridge is needed. Links and icons share the
- * button. Dense docs regions opt into HIG compact density on fine pointers; coarse pointers keep 48px targets.
- */
-.hig-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--hig-space-sm); text-decoration: none; touch-action: manipulation; transition: filter var(--hig-motion-duration-fast) var(--hig-motion-easing-standard), transform var(--hig-motion-duration-fast) var(--hig-motion-easing-standard); }
+/* HIG controls use the Next-loaded Bloxwap families and the shared 44/48px target above. */
+.hig-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--hig-space-sm); min-height: var(--docs-target); text-decoration: none; touch-action: manipulation; transition: filter var(--hig-motion-duration-fast) var(--hig-motion-easing-standard), transform var(--hig-motion-duration-fast) var(--hig-motion-easing-standard); }
 .hig-button svg { flex: none; width: 1rem; height: 1rem; }
 .hig-button > span[aria-hidden='true'] { display: contents; }
 .hig-surface pre { font-family: var(--font-mono); }
-[data-hig-density='compact'] { --hig-control: var(--hig-density-compact-control); --hig-gap: var(--hig-space-sm); }
-[data-hig-density='compact'] .hig-button { padding: 0 var(--hig-space-md); font-size: var(--hig-type-label-size); }
-.docs-icon-button.hig-button { position: relative; width: var(--hig-control); padding: 0; }
+.docs-icon-button.hig-button { position: relative; flex: none; width: var(--docs-target); padding: 0; }
 /* HIG busy text stays announced but is visually hidden inside icon-only buttons. */
 .docs-icon-button .hig-busy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.copy-feedback { color: var(--hig-negative); font-size: var(--hig-type-caption-size); }
-@media (pointer: coarse) {
-  /* HIG buttons are 44px (--hig-button) by default; touch keeps the comfortable 48px target role. */
-  [data-hig-density='compact'] { --hig-control: var(--hig-density-comfortable-control); --hig-button: var(--hig-density-comfortable-target); }
-}
+.copy-feedback { color: var(--hig-negative); font-size: var(--hig-type-caption-size); line-height: var(--hig-type-caption-line-height); }
+.copy-btn[data-state='ok'] { color: var(--hig-action); }
+.copy-btn[data-state='failed'] { color: var(--hig-negative); }
 
 /* Chart-specific layout on the scale above; typography, surfaces, and states follow workers/docs. */
 .brand { display: inline-flex; align-items: center; gap: var(--hig-space-md); }
@@ -184,22 +216,33 @@ html > body[data-scroll-locked] {
 .hero-copy { min-width: 0; }
 .eyebrow { display: flex; align-items: center; gap: var(--hig-space-sm); color: var(--color-fd-muted-foreground); font: var(--text-2xs) / 1.5 var(--font-mono); letter-spacing: .09em; }
 .status-dot { width: 6px; height: 6px; border-radius: var(--hig-radius-pill); background: var(--color-fd-primary); }
-.hero h1 { margin: var(--hig-space-xl) 0 0; font-size: clamp(var(--text-5xl), 4.4vw, 4rem); line-height: 1.07; font-weight: 600; letter-spacing: -.04em; }
+.hero h1 { margin: var(--hig-space-xl) 0 0; font-size: clamp(var(--hig-type-title-size), 4.4vw, var(--hig-type-display-size)); line-height: 1.0833; font-weight: var(--hig-type-display-weight); letter-spacing: -.04em; }
 .hero h1 span { color: var(--color-fd-foreground); }
 .hero-description { max-width: 35rem; margin-top: var(--hig-space-xl); color: var(--color-fd-muted-foreground); line-height: 1.5; font-size: var(--text-lg); }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hig-space-md); margin: var(--hig-space-xxl) 0 var(--hig-space-xl); }
 .package-install { width: fit-content; max-width: 100%; margin-top: var(--hig-space-xxl); }
-.package-install [role='tablist'] { gap: var(--hig-space-xs); }
-.package-install [role='tablist'] > .hig-button { min-width: 0; font-family: var(--font-mono); }
-.package-install [role='tablist'] > .hig-button[aria-selected='false'] { background: transparent; color: var(--hig-muted); }
-.package-install [role='tablist'] > .hig-button[aria-selected='true'] { background: var(--hig-nested); color: var(--hig-text); }
-.package-install [role='tabpanel'] { margin-top: var(--hig-space-md); border-radius: var(--hig-radius-xl); }
-/* HIG InstallCommand recipe: command and copy action share a row; the status spans it when present. */
-.package-install .hig-surface { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--hig-space-sm) var(--hig-space-lg); padding: var(--hig-space-xs) var(--hig-space-xs) var(--hig-space-xs) var(--hig-space-xl); border-radius: var(--hig-radius-xl); }
-.package-install .hig-surface pre { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; font: 600 var(--text-sm) / 1.5 var(--font-mono); }
-.package-install .hig-surface pre::before { content: '$ '; color: var(--hig-muted); user-select: none; }
-.package-install .hig-surface [role='status'] { grid-column: 1 / -1; margin: 0; font-size: var(--hig-type-caption-size); color: var(--hig-muted); }
-.package-install .hig-surface [role='status']:empty { display: none; }
+.package-install .hig-tab-list {
+  flex-wrap: wrap; gap: var(--hig-space-xs); max-width: 100%; margin: 0; padding: var(--hig-space-xs); overflow: visible;
+  border-radius: var(--hig-radius-pill); background: var(--hig-surface);
+}
+.package-install .hig-tab {
+  min-height: var(--docs-target); padding: var(--hig-space-xs) var(--hig-space-lg); overflow-wrap: anywhere; white-space: normal;
+  background: transparent; color: var(--hig-muted); font-family: var(--font-mono); font-size: var(--hig-type-label-size);
+}
+.package-install .hig-button.hig-tab[aria-selected='false'] { background: transparent; color: var(--hig-muted); }
+.package-install .hig-tab:hover { color: var(--hig-text); }
+.package-install .hig-tab[aria-selected='true'] { background: var(--hig-nested); color: var(--hig-text); }
+.package-install .hig-tab-panel { border-radius: var(--hig-radius-pill); }
+.install-command {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--hig-space-sm) var(--hig-space-lg); min-width: 0;
+  padding: var(--hig-space-xs) var(--hig-space-xs) var(--hig-space-xs) var(--hig-space-xl);
+  border-radius: var(--hig-radius-pill); background: var(--hig-surface);
+  font: 600 var(--text-sm) / 1.5 var(--font-mono);
+}
+.install-prompt { color: var(--hig-muted); user-select: none; }
+.install-command code { min-width: 0; overflow-wrap: anywhere; user-select: all; font: inherit; background: none; padding: 0; }
+.install-command .hig-button { margin-left: auto; }
+.install-command > .copy-feedback { grid-column: 1 / -1; }
 .install-platforms { margin-top: var(--hig-space-lg); color: var(--hig-muted); font-size: var(--text-sm); line-height: 1.5; }
 
 /* Hero code window: zero-stroke fill card with the Bloxwap code palette (as on the Hyperliquid SDK site). */
@@ -208,10 +251,11 @@ html > body[data-scroll-locked] {
   display: flex; align-items: center; justify-content: space-between; gap: var(--hig-space-md);
   padding: var(--hig-space-lg) var(--hig-space-xxl) 0; font: var(--text-2xs) / 1.5 var(--font-mono); color: var(--hig-muted);
 }
-.window-dots { display: flex; gap: var(--hig-space-xs); }
+.code-toolbar > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+.window-dots { display: flex; flex: none; gap: var(--hig-space-xs); }
 .window-dots > i { width: 6px; height: 6px; border-radius: var(--hig-radius-pill); background: var(--hig-nested); }
-.code-actions { display: flex; align-items: center; gap: var(--hig-space-xs); margin-right: calc(-1 * var(--hig-space-md)); }
-.code-toolbar { min-height: var(--hig-density-compact-control); }
+.code-actions { display: flex; flex: none; align-items: center; gap: var(--hig-space-xs); margin-right: calc(-1 * var(--hig-space-md)); }
+.code-toolbar { min-height: var(--docs-target); }
 /* HIG CodeWindow recipe inside the hero card: the card supplies the surface, the recipe its language label and code. */
 .code-window > .hig-surface { padding: 0; border-radius: 0; background: transparent; }
 .code-window > .hig-surface > .hig-text { margin: 0; padding: var(--hig-space-sm) var(--hig-space-xxl) 0; font: var(--text-2xs) / 1.5 var(--font-mono); color: color-mix(in oklab, var(--hig-info) 60%, var(--hig-text)); }
@@ -245,7 +289,7 @@ html > body[data-scroll-locked] {
 
 /* Search (header and docs sidebar): a zero-stroke filled pill at the small control height, with key chips one step lighter than the box. */
 button[data-search-full] {
-  height: var(--hig-density-compact-control); gap: var(--hig-space-sm); padding: 0 var(--hig-space-xs) 0 var(--hig-space-md);
+  min-height: var(--docs-target); gap: var(--hig-space-sm); padding: 0 var(--hig-space-xs) 0 var(--hig-space-md);
   border: 0; border-radius: var(--hig-radius-pill); background: var(--hig-surface); color: var(--hig-muted); font-size: var(--text-sm);
   transition: background-color var(--hig-motion-duration-fast) var(--hig-motion-easing-standard), color var(--hig-motion-duration-fast) var(--hig-motion-easing-standard);
 }
@@ -255,13 +299,16 @@ button[data-search-full] kbd {
   border: 0; border-radius: var(--hig-radius-pill); background: color-mix(in oklab, var(--hig-surface) 80%, var(--hig-text)); color: var(--hig-text);
   font: var(--text-2xs) / 1 var(--font-mono);
 }
+.search-header { transition: box-shadow var(--hig-motion-duration-fast) var(--hig-motion-easing-standard); }
+.search-header:focus-within { box-shadow: inset 0 -1px 0 var(--hig-focus); }
+.search-header input:focus-visible { outline: none; }
 .hero-preview {
   min-width: 0;
   padding-bottom: var(--hig-space-section);
   scroll-margin-top: 5rem;
 }
 .preview-intro { display: flex; flex-direction: column; align-items: flex-start; gap: var(--hig-space-lg); margin-bottom: var(--hig-space-xxl); }
-.preview-intro h2 { margin: 0; font-size: var(--text-3xl); letter-spacing: -.04em; line-height: 1.2; font-weight: 600; }
+.preview-intro h2 { margin: 0; font-size: var(--text-3xl); letter-spacing: -.04em; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
 .preview-intro > p:not(.eyebrow) { margin: 0; max-width: 25rem; color: var(--color-fd-muted-foreground); font-size: var(--text-sm); line-height: 1.7; }
 .preview-intro--section { align-items: center; text-align: center; }
 .preview-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--hig-space-xs); }
@@ -288,15 +335,18 @@ button[data-search-full] kbd {
 /* Cards, not rules: zero-stroke fill cards (plain-UI .card fill, --hig-radius-xl, --space-xl, no border); hover shifts the fill. */
 .principles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--hig-space-md); padding: var(--hig-space-lg) 0 var(--hig-space-xxxl); }
 .principles > div, .guide-links a {
+  min-width: 0;
   background: var(--hig-surface);
   border-radius: var(--hig-radius-xl);
   padding: var(--hig-space-xl);
 }
+.principles > div, .guide-links a > div { overflow-wrap: anywhere; }
 .feature-number { color: var(--color-fd-primary); font: var(--text-2xs) var(--font-mono); }
 .principles h2 { font-size: var(--text-base); font-weight: 600; margin: var(--hig-space-md) 0 var(--hig-space-sm); }
 .principles p { font-size: var(--text-sm); color: var(--color-fd-muted-foreground); line-height: 1.7; }
-.start-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--hig-space-section); padding: var(--hig-space-section) 0 var(--hig-space-section); }
-.start-grid h2 { margin: var(--hig-space-xl) 0; font-size: var(--text-3xl); letter-spacing: -.04em; line-height: 1.2; font-weight: 600; }
+.start-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hig-space-section); padding: var(--hig-space-section) 0 var(--hig-space-section); }
+.start-grid > div, .guide-links a > div { min-width: 0; }
+.start-grid h2 { margin: var(--hig-space-xl) 0; font-size: var(--text-3xl); letter-spacing: -.04em; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
 .start-grid > div > p:last-child { color: var(--color-fd-muted-foreground); font-size: var(--text-sm); max-width: 25rem; line-height: 1.7; }
 .guide-links { display: grid; gap: var(--hig-space-md); }
 .guide-links a {
@@ -315,7 +365,7 @@ button[data-search-full] kbd {
 .site-footer { margin-top: auto; padding: var(--hig-space-section) max(var(--hig-space-lg), calc((100% - var(--fd-layout-width, 1400px)) / 2 + var(--hig-space-lg))) var(--hig-space-section); }
 /* Page end: Edit on GitHub as a quiet ghost pill, prev/next as zero-stroke fill cards (the landing's card style). */
 #nd-page .edit-on-github {
-  align-self: flex-start; height: var(--hig-density-compact-control); padding: 0 var(--hig-space-md); border: 0; border-radius: var(--hig-radius-pill);
+  align-self: flex-start; min-height: var(--docs-target); padding: 0 var(--hig-space-md); border: 0; border-radius: var(--hig-radius-pill);
   background: transparent; color: var(--hig-muted); font-size: var(--text-sm);
   transition: background-color var(--hig-motion-duration-fast) var(--hig-motion-easing-standard), color var(--hig-motion-duration-fast) var(--hig-motion-easing-standard);
 }
@@ -337,7 +387,7 @@ button[data-search-full] kbd {
 .footer-col a { display: block; width: fit-content; padding: var(--hig-space-xs) 0; color: var(--color-fd-foreground); font-size: var(--text-sm); opacity: .8; }
 .footer-col a:hover, .footer-base a:hover { color: var(--color-fd-primary); opacity: 1; }
 .footer-base { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--hig-space-sm); margin-top: var(--hig-space-section); color: var(--color-fd-muted-foreground); font-size: var(--text-xs); }
-.footer-legal { display: inline-flex; align-items: center; gap: var(--hig-space-sm); }
+.footer-legal { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hig-space-sm); max-width: 100%; }
 @media (max-width: 860px) {
   .footer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--hig-space-xl); }
   .footer-brand { grid-column: 1 / -1; }
@@ -356,28 +406,28 @@ button[data-search-full] kbd {
 @media (max-width: 800px) {
   .home { padding-top: var(--hig-space-xxxl); }
   .hero { grid-template-columns: minmax(0, 1fr); gap: var(--hig-space-xxxl); padding-bottom: var(--hig-space-xxxl); }
-  .hero h1 { font-size: var(--text-6xl); }
+  .hero h1 { font-size: clamp(var(--hig-type-title-size), 9vw, var(--hig-type-display-size)); }
 }
 @media (max-width: 600px) {
   .home { padding: var(--hig-space-xxxl) var(--hig-space-lg) 0; }
-  .hero h1 { font-size: var(--text-5xl); }
+  .hero h1 { font-size: clamp(var(--hig-type-title-size), 11vw, var(--hig-type-display-size)); }
   /* Share the row when both fit; otherwise each takes a full-width row (app pattern: full-width primary). */
   .hero-actions > .hig-button { flex: 1 1 auto; }
-  .package-install .hig-surface { gap: var(--hig-space-sm); padding-left: var(--hig-space-lg); }
-  .package-install .hig-surface pre { font-size: clamp(var(--text-xs), 3.4vw, var(--text-sm)); }
-  .principles { grid-template-columns: 1fr; }
-  .start-grid { grid-template-columns: 1fr; gap: var(--hig-space-xxxl); }
-  .start-grid { padding: var(--hig-space-section) 0; }
+  .install-command { gap: var(--hig-space-sm); padding-left: var(--hig-space-lg); }
+  .install-command code { font-size: clamp(var(--text-xs), 3.4vw, var(--text-sm)); }
+  .code-toolbar, .code-window > .hig-surface > .hig-text { padding-inline: var(--hig-space-lg); }
+  .code-window pre { padding: var(--hig-space-lg); font-size: clamp(var(--text-2xs), 2.9vw, var(--text-xs)); }
+  .code-status { padding-inline: var(--hig-space-lg); }
+  .code-actions { margin-right: 0; }
+  .preview-intro h2, .start-grid h2 { font-size: clamp(var(--text-2xl), 7.5vw, var(--text-3xl)); }
+  .principles { grid-template-columns: minmax(0, 1fr); }
+  .start-grid { grid-template-columns: minmax(0, 1fr); gap: var(--hig-space-xxxl); padding: var(--hig-space-section) 0; }
+  .guide-links a { position: relative; display: block; padding: var(--hig-space-lg); }
+  .guide-links a > span { display: block; margin-bottom: var(--hig-space-sm); }
+  .guide-links a > svg { position: absolute; top: var(--hig-space-lg); right: var(--hig-space-lg); margin: 0; }
   .chart-frame { height: clamp(320px, 72svh, 600px); }
 }
 
-/* HIG type roles and adaptive targets; the dense chart keeps compact controls. */
-body { font-size: var(--hig-type-body-size); line-height: var(--hig-type-body-line-height); }
-.hero h1 { font-size: clamp(var(--hig-type-title-size), 4.4vw, var(--hig-type-display-size)); line-height: 1.0833; font-weight: var(--hig-type-display-weight); }
-#nd-page h1 { font-size: var(--hig-type-title-size); line-height: var(--hig-type-title-line-height); font-weight: var(--hig-type-title-weight); }
-@media (pointer: coarse) {
-  .docs-app-link, #nd-page .edit-on-github { min-height: var(--hig-density-comfortable-control); }
-}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; scroll-behavior: auto !important; }
   .hig-button:active, .guide-links a:hover > svg { transform: none; }

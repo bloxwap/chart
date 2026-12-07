@@ -329,8 +329,8 @@ describe('continuous time: chart integration', () => {
     const { canvas, chart } = chartFor(gapped(), { indicators: [{ id: 'ma', name: 'sma', params: { period: 3 }, pane: 'main', colors: ['#123456'], visible: true }] });
     const bs = chart.scale.barSpacing();
     close(chart.scale.indexToX(10) - chart.scale.indexToX(9), 49 * bs);
-    // Wicks are 1px fillRects at each candle's rounded center.
-    const wicks = canvas.context.callsNamed('fillRect').filter((c) => c[3] === 1).map((c) => c[1] as number);
+    // Wicks are 1px rects batched at each candle's rounded center.
+    const wicks = canvas.context.callsNamed('rect').filter((c) => c[3] === 1).map((c) => c[1] as number).sort((a, b) => a - b);
     const expected = Array.from({ length: 20 }, (_, i) => Math.round(chart.scale.indexToX(i)));
     assert.deepEqual(wicks, expected);
     assert.equal(wicks[10]! - wicks[9]!, 49 * bs);

@@ -14,6 +14,15 @@ const sameColor = (target, actual, expected) => target.evaluate(([a, b]) => {
   return probe(a) === probe(b) && probe(a) !== '';
 }, [actual, expected]);
 function record(check) { checks.push(check); console.log(check); }
+async function assertTarget(locator, minimum, label) {
+  const box = await locator.boundingBox();
+  assert.ok(box, `${label} has a rendered target`);
+  assert.ok(box.width >= minimum && box.height >= minimum, `${label} is at least ${minimum}px in both dimensions (${box.width}×${box.height})`);
+}
+async function assertNoOverflow(page, width) {
+  const dimensions = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth, visual: visualViewport?.width }));
+  assert.ok(dimensions.scroll <= width, `Page stays within the ${width}px viewport (${JSON.stringify(dimensions)})`);
+}
 try {
   browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
@@ -37,15 +46,13 @@ try {
   assert.equal(await page.getByRole('tab', { name: 'yarn', exact: true }).getAttribute('aria-selected'), 'true');
   await page.keyboard.press('Home');
   assert.equal(await page.getByRole('tab', { name: 'bun', exact: true }).getAttribute('aria-selected'), 'true');
-  // HIG Tabs + InstallCommand recipe (hig#69): the command's focusable <pre> is the panel's single tab stop.
-  // Tabs drops the panel's own tabindex in an effect after the switch, so wait for that commit first.
-  await page.waitForFunction(() => !document.querySelector('[role="tabpanel"]:not([hidden])').hasAttribute('tabindex'));
+  // HIG Tabs with a full-pill command row and shared icon copy button.
   await page.keyboard.press('Tab');
-  const afterTabs = await page.evaluate(() => { const el = document.activeElement; return { tag: el.tagName, role: el.getAttribute('role'), inPanel: !!el.closest('[role="tabpanel"]') }; });
-  assert.deepEqual(afterTabs, { tag: 'PRE', role: null, inPanel: true });
+  const afterTabs = await page.evaluate(() => { const el = document.activeElement; return { tag: el.tagName, role: el.getAttribute('role'), cls: el.className }; });
+  assert.deepEqual(afterTabs, { tag: 'DIV', role: 'tabpanel', cls: 'hig-tab-panel' });
   await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Copy install command');
-  record('Install tabs: arrows/Home/End, selected state and focus; one tab stop per install command');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Copy install command');
+  record('Install tabs: arrows/Home/End, selected state and focus; pill command bar and icon copy button');
   await page.evaluate(() => {
     window.copyStatusLog = [];
     const observe = () => {
@@ -60,13 +67,15 @@ try {
       return new Promise(resolve => { window.finishCopy = resolve; });
     } } });
   });
-  // HIG InstallCommand composition: a repeat activation joins the pending clipboard write.
+  // Shared HIG IconButton copy for install command: disabled and busy while pending, then announced.
   const copy = page.getByRole('button', { name: 'Copy install command', exact: true });
   await copy.click();
-  await copy.click();
+  assert.equal(await copy.isDisabled(), true);
+  assert.equal(await copy.getAttribute('aria-busy'), 'true');
+  await copy.evaluate(el => el.click());
   assert.equal(await page.evaluate(() => window.copyCalls), 1);
   await page.evaluate(() => window.finishCopy());
-  await page.waitForFunction(() => window.copyStatusLog.some(entry => entry.text === 'Copied'));
+  await page.waitForFunction(() => window.copyStatusLog.some(entry => entry.text.includes('Command copied to clipboard.')));
   assert.equal(await page.evaluate(() => window.copiedText), 'bun add @bloxwap/chart');
   // HIG IconButton copy for the code window: disabled and busy while pending, then announced.
   const copyCode = page.getByRole('button', { name: 'Copy code', exact: true });
@@ -80,7 +89,7 @@ try {
   assert.match(await page.evaluate(() => window.copiedText), /from '@bloxwap\/chart\/react'/);
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('denied'); } } }));
   await copy.click();
-  await page.waitForFunction(() => window.copyStatusLog.some(entry => entry.text.includes('Copy failed. Select the command') && entry.visibleError));
+  await page.waitForFunction(() => window.copyStatusLog.some(entry => entry.text.includes('Could not copy. Select the command') && entry.visibleError));
   await copyCode.click();
   await page.waitForFunction(() => window.copyStatusLog.some(entry => entry.text.includes('Could not copy.') && entry.visibleError));
   assert.equal(await copyCode.isDisabled(), false);
@@ -102,6 +111,13 @@ try {
   assert.match(presentation.motion, /^0(m?s)$/);
   assert.equal(presentation.transform, 'none');
   record('@bloxwap/hig/tokens palette, HIG controls in Bloxwap typography, no legacy aliases, reduced motion');
+  await assertTarget(page.getByRole('tab', { name: 'bun', exact: true }), 44, 'Desktop install tab');
+  await assertTarget(copy, 44, 'Desktop install copy');
+  await assertTarget(copyCode, 44, 'Desktop code copy');
+  await assertTarget(page.locator('#nd-nav button').first(), 44, 'Desktop header control');
+  await assertTarget(page.locator('.preview-actions .hig-button').first(), 44, 'Desktop playground action');
+  await assertTarget(page.locator('.footer-col a').first(), 44, 'Desktop footer link');
+  record('Desktop shell, install/copy, playground and footer targets are at least 44px');
   await page.getByRole('tab', { name: 'npm', exact: true }).click();
   await page.getByRole('tab', { name: 'bun', exact: true }).click();
   if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: `${evidence}/after-home.png`, fullPage: true }); }
@@ -139,6 +155,10 @@ try {
   const callout = page.locator('.docs-callout [data-severity="warning"]');
   assert.match(await callout.innerText(), /Developer preview/);
   assert.equal(await callout.getAttribute('role'), null);
+  await assertTarget(page.getByRole('button', { name: 'Collapse Sidebar', exact: true }).first(), 44, 'Desktop docs header control');
+  await assertTarget(page.locator('#nd-sidebar a').first(), 44, 'Desktop sidebar link');
+  await assertTarget(page.getByRole('button', { name: 'Copy Text', exact: true }).first(), 44, 'Desktop docs code copy');
+  await assertTarget(page.getByRole('button', { name: 'Copy Anchor Link', exact: true }).first(), 44, 'Desktop heading copy');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   const focused = await page.evaluate(() => { const el = document.activeElement; return { tag: el.tagName, outline: getComputedStyle(el).outlineStyle }; });
@@ -152,7 +172,7 @@ try {
   await page.getByRole('combobox', { name: 'Search' }).fill('qxzqxzqxz');
   await page.getByRole('dialog').getByRole('status').filter({ hasText: 'No results' }).waitFor();
   await page.keyboard.press('Escape');
-  record('HIG callout (not announced), keyboard focus ring, search shortcut and empty results');
+  record('Docs 44px header/sidebar/code/heading targets, HIG callout, keyboard focus, search shortcut and empty results');
   await context.route('**/search.json', route => route.abort());
   await page.goto(`${origin}/chart/docs/guides/data/`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /search/i }).first().click();
@@ -162,7 +182,7 @@ try {
   await context.unroute('**/search.json');
   record('Search index failure shows the HIG error alert with recovery text');
   await page.evaluate(() => { document.documentElement.dir = 'rtl'; document.documentElement.style.fontSize = '200%'; });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await assertNoOverflow(page, 1440);
   record('Representative docs: RTL and 200% root text without page overflow');
   await context.close();
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
@@ -171,17 +191,41 @@ try {
   phone.setDefaultTimeout(30000);
   phone.setDefaultNavigationTimeout(60000);
   await phone.goto(`${origin}/chart/`, { waitUntil: 'domcontentloaded' });
-  const target = await phone.getByRole('button', { name: 'Copy install command' }).boundingBox();
-  assert.ok(target.height >= manifest.density.comfortable.target && target.width >= manifest.density.comfortable.target);
-  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  const touchTarget = manifest.density.comfortable.target;
+  await assertTarget(phone.getByRole('button', { name: 'Copy install command' }), touchTarget, 'Touch install copy');
+  await assertTarget(phone.getByRole('tab', { name: 'bun', exact: true }), touchTarget, 'Touch install tab');
+  await assertTarget(phone.getByRole('button', { name: 'Open Search', exact: true }).first(), touchTarget, 'Touch header control');
+  await assertTarget(phone.locator('.preview-actions .hig-button').first(), touchTarget, 'Touch playground action');
+  await assertTarget(phone.locator('.footer-col a').first(), touchTarget, 'Touch footer link');
+  await assertNoOverflow(phone, 390);
+  await phone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await assertNoOverflow(phone, 390);
+  await phone.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await phone.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'domcontentloaded' });
+  await assertNoOverflow(phone, 390);
+  await phone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await assertNoOverflow(phone, 390);
+  await phone.evaluate(() => { document.documentElement.style.fontSize = ''; });
   const menu = phone.getByRole('button', { name: 'Open Sidebar', exact: true });
+  await assertTarget(menu, touchTarget, 'Touch sidebar trigger');
+  await assertTarget(phone.getByRole('button', { name: 'Copy Text', exact: true }).first(), touchTarget, 'Touch docs code copy');
   await menu.click();
   await phone.getByRole('link', { name: 'Interactive playground', exact: true }).waitFor({ state: 'visible' });
   await phone.getByRole('link', { name: 'Interactive playground', exact: true }).click();
   await phone.waitForURL(/\/chart\/docs\/playground\/?$/);
-  record('Touch emulation: 48px copy target, narrow layout and mobile navigation');
+  record('Touch emulation: 48px shell/install/docs/footer targets, 390px and 200% text, mobile navigation');
   if (evidence) await phone.screenshot({ path: `${evidence}/after-mobile.png`, fullPage: true });
+  await phone.setViewportSize({ width: 320, height: 844 });
+  await phone.goto(`${origin}/chart/`, { waitUntil: 'domcontentloaded' });
+  await assertNoOverflow(phone, 320);
+  await assertTarget(phone.getByRole('button', { name: 'Copy install command' }), touchTarget, '320px install copy');
+  await phone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await assertNoOverflow(phone, 320);
+  await phone.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'domcontentloaded' });
+  await assertNoOverflow(phone, 320);
+  await phone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await assertNoOverflow(phone, 320);
+  record('Home and docs at 320px, normal and 200% text, retain 48px touch targets without page overflow');
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ browser: await browser.version(), checks, demo, limitations: ['Automated Chrome for Testing (Playwright) with touch emulation only; no physical touch/haptics, iOS, Android, VoiceOver or TalkBack certification'] }, null, 2));
   if (evidence) await writeFile(`${evidence}/browser.json`, JSON.stringify({ browser: await browser.version(), checks, demo }, null, 2) + '\n');
