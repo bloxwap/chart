@@ -42,21 +42,18 @@ const FLOATS_PER_QUAD = 12;
 const QUAD_STRIDE_BYTES = FLOATS_PER_QUAD * 4;
 
 const VERTEX_SHADER_SOURCE = `#version 300 es
-layout(location = 0) in vec4 aRect;
-layout(location = 1) in vec4 aColor;
-layout(location = 2) in vec4 aUv;
+layout(location=0) in vec4 aRect;
+layout(location=1) in vec4 aColor;
+layout(location=2) in vec4 aUv;
 uniform vec2 uResolution;
 out vec4 vColor;
 out vec2 vUv;
-void main() {
-  vec2 corner = vec2(
-    float(gl_VertexID == 1 || gl_VertexID == 4 || gl_VertexID == 5),
-    float(gl_VertexID == 2 || gl_VertexID == 3 || gl_VertexID == 5));
-  vec2 position = aRect.xy + corner * aRect.zw;
-  vec2 clip = position / uResolution * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-  vColor = aColor;
-  vUv = aUv.xy + corner * aUv.zw;
+void main(){
+vec2 c=vec2(float(gl_VertexID==1||gl_VertexID==4||gl_VertexID==5),float(gl_VertexID==2||gl_VertexID==3||gl_VertexID==5));
+vec2 p=(aRect.xy+c*aRect.zw)/uResolution*2.0-1.0;
+gl_Position=vec4(p.x,-p.y,0.0,1.0);
+vColor=aColor;
+vUv=aUv.xy+c*aUv.zw;
 }`;
 
 const FRAGMENT_SHADER_SOURCE = `#version 300 es
@@ -65,9 +62,7 @@ in vec4 vColor;
 in vec2 vUv;
 uniform sampler2D uAtlas;
 out vec4 fragColor;
-void main() {
-  fragColor = vec4(vColor.rgb, vColor.a * (vUv.x < 0.0 ? 1.0 : texture(uAtlas, vUv).a));
-}`;
+void main(){fragColor=vec4(vColor.rgb,vColor.a*(vUv.x<0.0?1.0:texture(uAtlas,vUv).a));}`;
 
 function compileShader(gl: WebGL2Like, type: number, source: string): unknown {
   const shader = gl.createShader(type);
@@ -127,6 +122,8 @@ export class GLBackend implements GLQuadSink {
   private readonly emitGlyph: (left: number, top: number, width: number, height: number, u: number, du: number) => void;
   private lastBackingW = -1;
   private lastBackingH = -1;
+  private lastResW = -1;
+  private lastResH = -1;
   private lastScissorY = -1;
   private lastScissorW = -1;
   private lastScissorH = -1;
@@ -203,7 +200,13 @@ export class GLBackend implements GLQuadSink {
       this.lastBackingW = backingWidth;
       this.lastBackingH = backingHeight;
       gl.viewport(0, 0, backingWidth, backingHeight);
-      gl.uniform2f(this.resolution, backingWidth, backingHeight);
+    }
+    const resW = backingWidth / pixelRatio;
+    const resH = backingHeight / pixelRatio;
+    if (resW !== this.lastResW || resH !== this.lastResH) {
+      this.lastResW = resW;
+      this.lastResH = resH;
+      gl.uniform2f(this.resolution, resW, resH);
     }
     const sw = Math.round(width * pixelRatio);
     const sh = Math.round(height * pixelRatio);
@@ -228,13 +231,12 @@ export class GLBackend implements GLQuadSink {
       next.set(this.staging);
       this.staging = next;
     }
-    const ratio = this.pixelRatio;
     const o = this.count * FLOATS_PER_QUAD;
     const s = this.staging;
-    s[o] = x * ratio;
-    s[o + 1] = y * ratio;
-    s[o + 2] = width * ratio;
-    s[o + 3] = height * ratio;
+    s[o] = x;
+    s[o + 1] = y;
+    s[o + 2] = width;
+    s[o + 3] = height;
     s[o + 4] = r;
     s[o + 5] = g;
     s[o + 6] = b;

@@ -55,13 +55,24 @@ class Recorder extends MockContext2D {
   strokes: { style: string; width: number }[] = [];
   fills: string[] = [];
   rects: string[] = [];
+  private pendingRects = 0;
+  beginPath(): void {
+    super.beginPath();
+    this.pendingRects = 0;
+  }
+  rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pendingRects++;
+  }
   stroke(): void {
     super.stroke();
     this.strokes.push({ style: String(this.strokeStyle), width: this.lineWidth });
   }
   fill(): void {
     super.fill();
-    this.fills.push(String(this.fillStyle));
+    const style = String(this.fillStyle);
+    this.fills.push(style);
+    for (let i = 0; i < this.pendingRects; i++) this.rects.push(style);
   }
   fillRect(x: number, y: number, w: number, h: number): void {
     super.fillRect(x, y, w, h);

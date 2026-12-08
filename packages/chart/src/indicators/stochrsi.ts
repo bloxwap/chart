@@ -14,7 +14,7 @@ import { smallTail, TailSeries, TAIL_HISTORY_MARGIN } from './tail.js';
 import { rsiValues, rsiCandleValues, updateRsi, retainRsi } from './rsi.js';
 import { smaSparseValues, updateSparse } from './rolling.js';
 import { stochBands, stochValues, updateStoch } from './stoch.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 const states = new WeakMap<readonly (number | null)[], {
   rsi: TailSeries; raw: TailSeries;
@@ -39,7 +39,7 @@ export function stochRsiValues(
 
 function smoothRsi(rsiValuesOut: (number | null)[], stochPeriod: number, smoothK: number, smoothD: number,
   kernels: WasmKernels | null): { k: (number | null)[]; d: (number | null)[] } {
-  const rsi = new Float64Array(rsiValuesOut.length);
+  const rsi = kernels === null ? new Float64Array(rsiValuesOut.length) : new Float32Array(rsiValuesOut.length);
   for (let i = 0; i < rsi.length; i++) rsi[i] = rsiValuesOut[i] ?? NaN;
   const raw = stochValues(rsi, rsi, rsi, stochPeriod, kernels);
   const k = smaSparseValues(raw, smoothK);
@@ -59,16 +59,16 @@ export const stochRsiIndicator: IndicatorDef = {
   defaultColors: ['#2962ff', '#ff6d00', '#787b86', '#787b86'],
   defaultPane: 'sub',
   inputs: [
-    { key: 'k', label: 'K', min: 1, step: 1, integer: true },
-    { key: 'd', label: 'D', min: 1, step: 1, integer: true },
-    { key: 'rsi', label: 'RSI length', min: 1, step: 1, integer: true },
-    { key: 'stoch', label: 'Stochastic length', min: 1, step: 1, integer: true },
+    /*#__PURE__*/ intInput('k', 'K'),
+    /*#__PURE__*/ intInput('d', 'D'),
+    /*#__PURE__*/ intInput('rsi', 'RSI length'),
+    /*#__PURE__*/ intInput('stoch', 'Stochastic length'),
   ],
   styles: [
-    { key: 'k', label: 'K', colorIndex: 0 },
-    { key: 'd', label: 'D', colorIndex: 1 },
-    { key: 'upperBand', label: 'Upper band', colorIndex: 2, kind: 'level' },
-    { key: 'lowerBand', label: 'Lower band', colorIndex: 3, kind: 'level' },
+    /*#__PURE__*/ styleDef('k', 'K', 0),
+    /*#__PURE__*/ styleDef('d', 'D', 1),
+    /*#__PURE__*/ styleDef('upperBand', 'Upper band', 2, 'level'),
+    /*#__PURE__*/ styleDef('lowerBand', 'Lower band', 3, 'level'),
   ],
   update(output, candles, from, params, _colors, kernels) {
     const k = output.lines[0].values as (number | null)[];

@@ -44,6 +44,7 @@
     "@bloxwap/hig": {
       "@bloxwap/chart": "0.5.1"
     },
-    "next": "16.4.6"
+    "next": "16.4.6",
+    "ws": "8.23.0"
   }
 }

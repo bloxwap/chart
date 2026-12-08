@@ -25,8 +25,21 @@ interface Paint { op: 'ellipse' | 'fillRect' | 'fillText'; args: number[]; text:
 /** Records circle glyphs, filled rects and texts with the paint state in effect. */
 class Recorder extends MockContext2D {
   readonly paints: Paint[] = [];
+  private pendingRects: number[][] = [];
   private push(op: Paint['op'], args: number[], text = ''): void {
     this.paints.push({ op, args, text, fill: String(this.fillStyle), alpha: this.globalAlpha, font: this.font });
+  }
+  override beginPath(): void {
+    super.beginPath();
+    this.pendingRects = [];
+  }
+  override rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pendingRects.push([x, y, w, h]);
+  }
+  override fill(): void {
+    super.fill();
+    for (const r of this.pendingRects) this.push('fillRect', r);
   }
   override ellipse(x: number, y: number, rx: number, ry: number, rotation: number, start: number, end: number): void {
     super.ellipse(x, y, rx, ry, rotation, start, end);

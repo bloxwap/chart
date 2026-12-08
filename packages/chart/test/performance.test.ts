@@ -200,13 +200,28 @@ describe('render work reuse', () => {
     chart.destroy();
   });
 
-  it('recomputes when WASM initialization finishes', async () => {
+  it('recomputes only WASM-aware indicators when WASM initialization finishes', async () => {
     const { chart, count } = fixture(true);
+    let wasmComputes = 0;
+    const wasmDef: IndicatorDef = {
+      name: 'wasm-counted', defaultParams: { period: 1 }, defaultColors: ['blue'], defaultPane: 'main',
+      compute(candles, params, colors, kernels) {
+        wasmComputes++;
+        const boost = kernels === null ? 0 : 1;
+        return { pane: 'main', lines: [{ key: 'value', color: colors[0] ?? 'blue',
+          values: candles.map((c) => c.close * (params.period ?? 1) + boost) }] };
+      },
+    };
+    chart.indicators.register(wasmDef);
+    chart.addIndicator({ id: 'w', name: 'wasm-counted' });
     assert.equal(count(), 1);
+    assert.equal(wasmComputes, 1);
     await chart.ready;
-    assert.equal(count(), 2);
+    assert.equal(count(), 1);
+    assert.equal(wasmComputes, 2);
     chart.render();
-    assert.equal(count(), 2);
+    assert.equal(count(), 1);
+    assert.equal(wasmComputes, 2);
     chart.destroy();
   });
 

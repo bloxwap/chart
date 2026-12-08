@@ -33,3 +33,10 @@ const chart = createChart({ document: doc, config: { width: 1264, height: 900, d
 const ctx = doc.created[0].context;
 bench('200 bars: volume series, 100k history', () => { ctx.calls.length = 0; chart.render(); });
 chart.destroy();
+
+const volDoc = new MockDocument();
+const volChart = createChart({ document: volDoc, config: { width: 2564, height: 900, data, wasm: false, volume: { overlay: true }, series: { borderVisible: true } } });
+volChart.scale.zoomToRange(data.length - 5000, data.length - 1);
+const volCtx = volDoc.created[0].context;
+bench('5000 bars: bordered candlesticks + volume overlay', () => { volCtx.calls.length = 0; volChart.render(); });
+volChart.destroy();

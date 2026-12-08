@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFile, mkdir, readdir, stat, access } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { load } from '../harness.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -80,7 +80,7 @@ for (const n of sizes) {
   const shuffled = data.slice(); const rand = random(42);
   for (let i = n-1; i > 0; i--) { const j = Math.floor(rand()*(i+1)); [shuffled[i],shuffled[j]] = [shuffled[j],shuffled[i]]; }
   await bench('ingestion', `${n} setData shuffled`, () => store.setData(shuffled), { n });
-  store.setData(data); let tick = 0;
+  store.setData(data.slice()); let tick = 0;
   await bench('ingestion', `${n} DataStore single bar append`, () => store.append({ ...data.at(-1), time: data.at(-1).time + ++tick*60 }), { n });
   const page = data.slice(0, Math.min(5000,n/2)); const tail = data.slice(page.length);
   await bench('ingestion', `${n} olderCandles page normalization`, () => olderCandles(page, tail[0].time), { n });
@@ -164,6 +164,25 @@ for(const count of [10,100,1000]) {
   }
 }
 
+const BUNDLE_CASES = {
+  full: `import * as chart from './index.js'; globalThis.chart = chart;`,
+  createChart: `import {createChart} from './index.js'; globalThis.chart = createChart;`,
+  createCoreChart: `import {createCoreChart} from './index.js'; globalThis.chart = createCoreChart;`,
+  indicator: `import {smaIndicator} from './indicators/index.js'; globalThis.chart = smaIndicator;`,
+  config: `import * as m from './config.js'; globalThis.chart = m;`,
+  color: `import * as m from './color.js'; globalThis.chart = m;`,
+  dom: `import * as m from './dom.js'; globalThis.chart = m;`,
+  indicators: `import * as m from './indicators/index.js'; globalThis.chart = m;`,
+  drawings: `import * as m from './drawings/index.js'; globalThis.chart = m;`,
+  wasm: `import * as m from './wasm/loader.js'; globalThis.chart = m;`,
+  ui: `import * as m from './ui/index.js'; globalThis.chart = m;`,
+  icons: `import * as m from './ui/icons.js'; globalThis.chart = m;`,
+  react: `import * as m from './react/index.js'; globalThis.chart = m;`,
+  datafeed: `import * as feed from './datafeed/index.js'; globalThis.chart = feed;`,
+  attachDatafeed: `import {attachDatafeed} from './datafeed/index.js'; globalThis.chart = attachDatafeed;`,
+  createCoreDatafeedChart: `import {createCoreDatafeedChart} from './datafeed/index.js'; globalThis.chart = createCoreDatafeedChart;`,
+};
+
 async function bundleCases() {
   const dist = process.env.CHART_BENCH_DIST ? resolve(process.env.CHART_BENCH_DIST) : resolve(root,'packages/chart/dist');
   const walk = async path => { let total=0; for(const entry of await readdir(path,{withFileTypes:true})) total += entry.isDirectory() ? await walk(resolve(path,entry.name)) : (await stat(resolve(path,entry.name))).size; return total; };
@@ -172,16 +191,21 @@ async function bundleCases() {
   report.results.push(totals); console.log('\nbundle (bytes)'); console.table([totals]);
   const executable=resolve(root,'node_modules/.bin/esbuild');
   try { await access(executable); } catch { return skip('esbuild absent at node_modules/.bin/esbuild; bundle cases skipped'); }
-  const cases = { full:`import * as chart from './index.js'; globalThis.chart = chart;`, createChart:`import {createChart} from './index.js'; globalThis.chart = createChart;`, indicator:`import {smaIndicator} from './indicators/index.js'; globalThis.chart = smaIndicator;`, datafeed:`import * as feed from './datafeed/index.js'; globalThis.chart = feed;` };
   const rows=[];
-  for(const [name,input] of Object.entries(cases)) {
+  for(const [name,input] of Object.entries(BUNDLE_CASES)) {
     if(!wanted('bundle',name)) continue;
-    const bytes=execFileSync(executable,['--bundle','--minify','--format=esm','--platform=browser','--target=es2022',`--sourcefile=${resolve(dist,'suite-entry.js')}`],{ cwd:dist,input,maxBuffer:32*1024*1024 });
-    rows.push({ group:'bundle',name,minifiedBytes:bytes.length,gzipBytes:gzipSync(bytes,{level:9}).length });
+    const bytes=execFileSync(executable,['--bundle','--minify','--format=esm','--platform=browser','--target=es2022','--external:react','--external:react/jsx-runtime',`--sourcefile=${resolve(dist,'suite-entry.js')}`],{ cwd:dist,input,maxBuffer:32*1024*1024 });
+    rows.push({
+      group:'bundle',
+      name,
+      minifiedBytes:bytes.length,
+      gzipBytes:gzipSync(bytes,{level:9}).length,
+      brotliBytes:brotliCompressSync(bytes,{params:{[zlibConstants.BROTLI_PARAM_QUALITY]:11}}).length,
+    });
   }
   report.results.push(...rows); console.table(rows);
 }
-if(['full','createChart','indicator','datafeed','dist and embedded wasm'].some(name => wanted('bundle',name))) await bundleCases();
+if([...Object.keys(BUNDLE_CASES),'dist and embedded wasm'].some(name => wanted('bundle',name))) await bundleCases();
 if(args.json) { const path=resolve(args.json); await mkdir(dirname(path),{recursive:true}); await writeFile(path,JSON.stringify(report,null,2)+'\n'); console.log(`JSON: ${path}`); }
 // Retain operation results through the timing loop.
 void sink;

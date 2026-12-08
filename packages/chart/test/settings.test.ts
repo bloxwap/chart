@@ -128,13 +128,14 @@ describe('candle settings', () => {
     for (const [bodyVisible, borderVisible, wickVisible] of [[false, false, false], [true, false, false], [false, false, true], [false, true, false]]) {
       const ctx = new MockContext2D();
       drawCandlesticks(ctx, candle, { from: 0, to: 1 }, time, price, { ...config, bodyVisible, borderVisible, wickVisible, borderUpColor: '#123456' });
-      assert.equal(ctx.countCalls('fillRect'), Number(bodyVisible) + Number(wickVisible));
+      assert.equal(ctx.countCalls('rect'), Number(bodyVisible) + Number(wickVisible) + Number(borderVisible));
+      assert.equal(ctx.countCalls('fill'), Number(bodyVisible || wickVisible));
       assert.equal(ctx.countCalls('stroke'), Number(borderVisible));
       if (borderVisible) assert.equal(ctx.strokeStyle, '#123456');
     }
     price.inverted = true;
     const ctx = new MockContext2D(); drawCandlesticks(ctx, candle, { from: 0, to: 1 }, time, price, config);
-    assert.ok(ctx.calls.filter(([name]) => name === 'fillRect').every((call) => Number(call[4]) > 0));
+    assert.ok(ctx.calls.filter(([name]) => name === 'rect').every((call) => Number(call[4]) > 0));
   });
 
   it('uses previous close even when the previous bar is outside the visible range', () => {

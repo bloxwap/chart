@@ -268,7 +268,7 @@
       datafeed.pushDepth({ firstUpdateId: depth.seq, finalUpdateId: depth.seq, bids, asks }, symbol);
     }
 
-    // Load fonts in parallel with chart boot; repaint once they arrive so canvas labels pick up Geist.
+    // Load fonts in parallel with chart boot; repaint once they arrive so canvas labels pick up the loaded webfonts.
     const fontsReady = Promise.all([document.fonts.load('12px "Geist"'), document.fonts.load('12px "Geist Mono"')]).catch(() => {});
 
     // ---------------- chart + paging datafeed ----------------

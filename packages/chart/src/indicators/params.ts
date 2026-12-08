@@ -4,7 +4,40 @@
  * @module
  */
 
-import type { IndicatorDef } from './types.js';
+import type { IndicatorDef, IndicatorStyleDef } from './types.js';
+
+/** Integer length input definition shared across built-in studies. */
+export function intInput(key: string, label: string, min = 1, max?: number): {
+  readonly key: string;
+  readonly label: string;
+  readonly min: number;
+  readonly max?: number;
+  readonly step: number;
+  readonly integer: boolean;
+} {
+  return max === undefined ? { key, label, min, step: 1, integer: true } : { key, label, min, max, step: 1, integer: true };
+}
+
+/** Style entry shorthand shared across built-in studies. */
+export function styleDef<K extends IndicatorStyleDef['kind']>(
+  key: string,
+  label: string,
+  colorIndex: number,
+  kind: K,
+): { readonly key: string; readonly label: string; readonly colorIndex: number; readonly kind: K };
+export function styleDef(
+  key: string,
+  label: string,
+  colorIndex: number,
+): { readonly key: string; readonly label: string; readonly colorIndex: number };
+export function styleDef(
+  key: string,
+  label: string,
+  colorIndex: number,
+  kind?: IndicatorStyleDef['kind'],
+): IndicatorStyleDef {
+  return kind === undefined ? { key, label, colorIndex } : { key, label, colorIndex, kind };
+}
 
 /** A whole-number length: floored and at least `min`; `fallback` when missing or non-finite. */
 export function lengthParam(params: Record<string, number>, key: string, fallback: number, min = 1): number {

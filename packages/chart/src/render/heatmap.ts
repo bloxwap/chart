@@ -21,7 +21,6 @@ import type { Chart, PanePrimitiveHandle } from '../core/chart.js';
 import type { DepthBook, DepthLevel } from '../core/depth.js';
 import {
   DepthHistory,
-  heatmapIntensity,
   heatPositionAt,
   DEFAULT_HEATMAP_BUCKET_MS,
   DEFAULT_HEATMAP_COLOR_HIGH,
@@ -230,46 +229,63 @@ function resolveHeatmapOptions(o: HeatmapOptions): ResolvedHeatmapOptions {
   };
 }
 
-const gapCache = new WeakMap<HeatmapSnapshot, number>();
+interface SnapshotBands {
+  /** Packed `[bandLow, bandHigh, size]` triples across both sides. */
+  readonly data: Float64Array;
+  readonly minLow: number;
+  readonly maxHigh: number;
+  readonly maxSize: number;
+}
 
-/** Smallest positive gap between adjacent levels of both sides; cached per snapshot. */
-function minGap(snapshot: HeatmapSnapshot): number {
-  const cached = gapCache.get(snapshot);
+const bandCache = new WeakMap<HeatmapSnapshot, SnapshotBands>();
+
+/** Precomputes and caches packed price bands for an immutable snapshot. */
+function snapshotBands(snapshot: HeatmapSnapshot): SnapshotBands {
+  const cached = bandCache.get(snapshot);
   if (cached !== undefined) return cached;
-  let gap = Infinity;
   const bids = snapshot.bids;
+  const asks = snapshot.asks;
+  let gap = Infinity;
   for (let i = 1; i < bids.length; i++) {
     const d = Math.abs(bids[i]![0] - bids[i - 1]![0]);
     if (d > 0 && d < gap) gap = d;
   }
-  const asks = snapshot.asks;
   for (let i = 1; i < asks.length; i++) {
     const d = Math.abs(asks[i]![0] - asks[i - 1]![0]);
     if (d > 0 && d < gap) gap = d;
   }
-  const result = gap === Infinity ? 1 : gap;
-  gapCache.set(snapshot, result);
+  const fallback = gap === Infinity ? 1 : gap;
+  const data = new Float64Array((bids.length + asks.length) * 3);
+  let offset = 0;
+  let minLow = Infinity;
+  let maxHigh = -Infinity;
+  let maxSize = 0;
+  const packSide = (levels: readonly DepthLevel[], outward: 1 | -1): void => {
+    const len = levels.length;
+    for (let i = 0; i < len; i++) {
+      const level = levels[i]!;
+      const price = level[0];
+      const size = level[1];
+      const next = i + 1 < len ? (levels[i + 1]![0] - price) * outward : NaN;
+      const prev = i > 0 ? (price - levels[i - 1]![0]) * outward : NaN;
+      const step = next > 0 ? next : prev > 0 ? prev : fallback;
+      const outer = price + (outward * step) / 2;
+      const inner = i === 0 ? price - (outward * step) / 2 : (levels[i - 1]![0] + price) / 2;
+      const bandLow = inner < outer ? inner : outer;
+      const bandHigh = inner > outer ? inner : outer;
+      data[offset++] = bandLow;
+      data[offset++] = bandHigh;
+      data[offset++] = size;
+      if (bandLow < minLow) minLow = bandLow;
+      if (bandHigh > maxHigh) maxHigh = bandHigh;
+      if (size > maxSize) maxSize = size;
+    }
+  };
+  packSide(bids, -1);
+  packSide(asks, 1);
+  const result: SnapshotBands = { data, minLow, maxHigh, maxSize };
+  bandCache.set(snapshot, result);
   return result;
-}
-
-/** Max size among levels of one side whose price band overlaps `[visLow, visHigh]`. */
-function sideVisibleMax(levels: readonly DepthLevel[], outward: 1 | -1, fallback: number, visLow: number, visHigh: number, max: number): number {
-  const len = levels.length;
-  for (let i = 0; i < len; i++) {
-    const level = levels[i]!;
-    const size = level[1];
-    if (size <= max) continue;
-    const price = level[0];
-    const next = i + 1 < len ? (levels[i + 1]![0] - price) * outward : NaN;
-    const prev = i > 0 ? (price - levels[i - 1]![0]) * outward : NaN;
-    const step = next > 0 ? next : prev > 0 ? prev : fallback;
-    const outer = price + (outward * step) / 2;
-    const inner = i === 0 ? price - (outward * step) / 2 : (levels[i - 1]![0] + price) / 2;
-    const bandHigh = inner > outer ? inner : outer;
-    const bandLow = inner < outer ? inner : outer;
-    if (bandHigh > visLow && bandLow < visHigh) max = size;
-  }
-  return max;
 }
 
 function drawHeatmap(
@@ -353,10 +369,13 @@ function drawHeatmap(
   for (let k = start; k < end; k++) {
     const x = xs[k - start]!;
     if (Number.isNaN(x) || x + columnPx <= 0) continue;
-    const snapshot = history.at(k)!;
-    const fallback = minGap(snapshot);
-    max = sideVisibleMax(snapshot.bids, -1, fallback, visLow, visHigh, max);
-    max = sideVisibleMax(snapshot.asks, 1, fallback, visLow, visHigh, max);
+    const bands = snapshotBands(history.at(k)!);
+    if (bands.maxSize <= max || bands.maxHigh <= visLow || bands.minLow >= visHigh) continue;
+    const data = bands.data;
+    for (let i = 0; i < data.length; i += 3) {
+      const size = data[i + 2]!;
+      if (size > max && data[i + 1]! > visLow && data[i]! < visHigh) max = size;
+    }
   }
   if (max <= 0) return;
   state.visibleMax = max;
@@ -367,7 +386,13 @@ function drawHeatmap(
   const lut = o.lut;
   const lutRGBA = o.lutRGBA;
   const gamma = o.gamma;
+  const isSqrt = gamma === 0.5;
+  const invMax = 1 / max;
   const stepScale = HEATMAP_RAMP_STEPS - 1;
+  const linY = typeof ps.linearTransform === 'function' ? ps.linearTransform() : null;
+  const baseY = linY !== null ? linY.baseY : 0;
+  const scaleMin = linY !== null ? linY.scaleMin : 0;
+  const yPerUnit = linY !== null ? linY.yPerUnit : 0;
   let lastFill: string | undefined;
   let column = -1;
   let lo = rows;
@@ -399,33 +424,6 @@ function drawHeatmap(
     lo = rows;
     hi = -1;
   };
-  const stampSide = (levels: readonly DepthLevel[], outward: 1 | -1, fallback: number): void => {
-    const len = levels.length;
-    for (let i = 0; i < len; i++) {
-      const level = levels[i]!;
-      const price = level[0];
-      const next = i + 1 < len ? (levels[i + 1]![0] - price) * outward : NaN;
-      const prev = i > 0 ? (price - levels[i - 1]![0]) * outward : NaN;
-      const stepVal = next > 0 ? next : prev > 0 ? prev : fallback;
-      const outer = price + (outward * stepVal) / 2;
-      const inner = i === 0 ? price - (outward * stepVal) / 2 : (levels[i - 1]![0] + price) / 2;
-      const bandHigh = inner > outer ? inner : outer;
-      const bandLow = inner < outer ? inner : outer;
-      if (bandHigh <= visLow || bandLow >= visHigh) continue;
-      const step = Math.round(heatmapIntensity(level[1], max, gamma) * stepScale);
-      if (step === 0) continue;
-      const yA = ps.priceToY(bandHigh);
-      const yB = ps.priceToY(bandLow);
-      const yTop = Math.min(yA, yB);
-      const yBottom = Math.max(yA, yB);
-      const r0 = Math.max(0, Math.floor(yTop));
-      let r1 = Math.min(rows, Math.ceil(yBottom));
-      if (r1 <= r0) r1 = r0 + 1;
-      for (let r = r0; r < r1; r++) if (step > grid[r]!) grid[r] = step;
-      if (r0 < lo) lo = r0;
-      if (r1 - 1 > hi) hi = r1 - 1;
-    }
-  };
   for (let k = start; k < end; k++) {
     const x = xs[k - start]!;
     if (Number.isNaN(x) || x + columnPx <= 0) continue;
@@ -434,10 +432,28 @@ function drawHeatmap(
       flush(c);
       column = c;
     }
-    const snapshot = history.at(k)!;
-    const fallback = minGap(snapshot);
-    stampSide(snapshot.bids, -1, fallback);
-    stampSide(snapshot.asks, 1, fallback);
+    const bands = snapshotBands(history.at(k)!);
+    if (bands.maxHigh <= visLow || bands.minLow >= visHigh) continue;
+    const data = bands.data;
+    for (let i = 0; i < data.length; i += 3) {
+      const bandLow = data[i]!;
+      const bandHigh = data[i + 1]!;
+      if (bandHigh <= visLow || bandLow >= visHigh) continue;
+      const size = data[i + 2]!;
+      const ratio = size >= max ? 1 : size * invMax;
+      const step = Math.round((isSqrt ? Math.sqrt(ratio) : ratio ** gamma) * stepScale);
+      if (step === 0) continue;
+      const yA = linY !== null ? baseY + (bandHigh - scaleMin) * yPerUnit : ps.priceToY(bandHigh);
+      const yB = linY !== null ? baseY + (bandLow - scaleMin) * yPerUnit : ps.priceToY(bandLow);
+      const yTop = yA < yB ? yA : yB;
+      const yBottom = yA > yB ? yA : yB;
+      const r0 = Math.max(0, Math.floor(yTop));
+      let r1 = Math.min(rows, Math.ceil(yBottom));
+      if (r1 <= r0) r1 = r0 + 1;
+      for (let r = r0; r < r1; r++) if (step > grid[r]!) grid[r] = step;
+      if (r0 < lo) lo = r0;
+      if (r1 - 1 > hi) hi = r1 - 1;
+    }
   }
   flush(column + Math.max(1, Math.round(columnPx)));
 }
