@@ -8,7 +8,7 @@
 import type { Candle } from '../core/data.js';
 import type { IndicatorDef, IndicatorOutput } from './types.js';
 import type { StudyMeta } from './study-meta.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 /** Running state after some prefix of candles. */
 interface AdxState {
@@ -122,13 +122,13 @@ export const adxMeta: StudyMeta = {
   label: 'Average Directional Index',
   shortName: 'ADX',
   inputs: [
-    { key: 'adxSmoothing', label: 'ADX Smoothing', min: 1, max: 50, step: 1, integer: true },
-    { key: 'diLength', label: 'DI Length', min: 1, max: 2000, step: 1, integer: true },
+    /*#__PURE__*/ intInput('adxSmoothing', 'ADX Smoothing', 1, 50),
+    /*#__PURE__*/ intInput('diLength', 'DI Length', 1, 2000),
   ],
   styles: [
-    { key: 'adx', label: 'ADX', colorIndex: 0, kind: 'line' },
-    { key: 'plusDI', label: '+DI', colorIndex: 1, kind: 'line' },
-    { key: 'minusDI', label: '-DI', colorIndex: 2, kind: 'line' },
+    /*#__PURE__*/ styleDef('adx', 'ADX', 0, 'line'),
+    /*#__PURE__*/ styleDef('plusDI', '+DI', 1, 'line'),
+    /*#__PURE__*/ styleDef('minusDI', '-DI', 2, 'line'),
   ],
 };
 

@@ -6,7 +6,7 @@
 
 import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 /**
  * Classic KDJ. RSV = (close − lowestLow(n)) / (highestHigh(n) − lowestLow(n)) × 100
@@ -83,11 +83,11 @@ export const kdjIndicator: IndicatorDef = {
   defaultParams: { period: 9 },
   defaultColors: ['#2962ff', '#ff6d00', '#ab47bc'],
   defaultPane: 'sub',
-  inputs: [{ key: 'period', label: 'Period', min: 1, step: 1, integer: true }],
+  inputs: [/*#__PURE__*/ intInput('period', 'Period')],
   styles: [
-    { key: 'k', label: 'K', colorIndex: 0 },
-    { key: 'd', label: 'D', colorIndex: 1 },
-    { key: 'j', label: 'J', colorIndex: 2 },
+    /*#__PURE__*/ styleDef('k', 'K', 0),
+    /*#__PURE__*/ styleDef('d', 'D', 1),
+    /*#__PURE__*/ styleDef('j', 'J', 2),
   ],
   update(output, candles, from, params) {
     const period = lengthParam(params, 'period', 9);

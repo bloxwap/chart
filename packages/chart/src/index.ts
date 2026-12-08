@@ -13,8 +13,9 @@
 /** Library version. */
 export const version = '0.5.1';
 
-export { createChart, Chart } from './core/chart.js';
-export { DEFAULT_DRAWING_COLOR, LINE_STYLE_DASH, WEAK_MAGNET_PX, DEFAULT_DOCK_WIDTH } from './core/chart.js';
+export { createChart } from './core/create-chart.js';
+export { createCoreChart, Chart } from './core/chart-core.js';
+export { DEFAULT_DRAWING_COLOR, LINE_STYLE_DASH, WEAK_MAGNET_PX, DEFAULT_DOCK_WIDTH } from './core/chart-core.js';
 export type {
   CreateChartOptions,
   AddIndicatorInput,
@@ -28,7 +29,7 @@ export type {
   CustomPaneAutoscale,
   PaneApi,
   PanePrimitiveHandle,
-} from './core/chart.js';
+} from './core/chart-core.js';
 export type { IndicatorHit } from './core/indicator-hit.js';
 
 export {

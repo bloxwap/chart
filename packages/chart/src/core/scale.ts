@@ -273,6 +273,7 @@ export class PriceScale {
   private scaleSpan = 1;
   private baseY = 0;
   private yPerUnit = 0;
+  private readonly linear = { baseY: 0, scaleMin: 0, yPerUnit: 0 };
 
   /** Pane height in pixels. */
   get height(): number { return this._height; }
@@ -305,7 +306,19 @@ export class PriceScale {
     this.scaleSpan = max - min;
     this.baseY = this._inverted ? this.topPx : this.topPx + this.usable;
     this.yPerUnit = (this._inverted ? this.usable : -this.usable) / this.scaleSpan;
+    this.linear.baseY = this.baseY;
+    this.linear.scaleMin = this.scaleMin;
+    this.linear.yPerUnit = this.yPerUnit;
     this.dirty = false;
+  }
+
+  /**
+   * Cached affine coefficients for `'regular'` mode (`baseY + (p - scaleMin) * yPerUnit`),
+   * or `null` for non-linear scale modes. Reused across calls without allocating.
+   */
+  linearTransform(): { readonly baseY: number; readonly scaleMin: number; readonly yPerUnit: number } | null {
+    if (this.dirty) this.sync();
+    return this._mode === 'regular' ? this.linear : null;
   }
 
   /** Converts raw prices to the selected scale's units. */

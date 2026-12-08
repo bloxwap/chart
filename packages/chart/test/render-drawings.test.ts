@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MockContext2D } from '../dist/dom.js';
 import { crisp, drawDrawings, type DrawingPaint, type ResolvedDrawing } from '../dist/render/drawings.js';
-import { distToSegment, hitTest } from '../dist/drawings/hit.js';
+import { distToSegment, hitTest, primitivesBounds } from '../dist/drawings/hit.js';
 
 const paint: DrawingPaint = {
   sansFamily: 'Sans',
@@ -145,6 +145,7 @@ describe('hitTest', () => {
     const curve = { type: 'bezier' as const, x1: 0, y1: 0, cx1: 0, cy1: 30, cx2: 30, cy2: 30, x2: 30, y2: 0 };
     assert.ok(hitTest(curve, 15, 22.5, 2));
     assert.ok(!hitTest(curve, 15, 10, 2));
+    assert.ok(!hitTest(curve, 100, 100, 2));
     assert.ok(hitTest({ ...curve, fill: true }, 15, 10, 2));
   });
   it('hits text boxes by alignment and baseline', () => {
@@ -155,8 +156,23 @@ describe('hitTest', () => {
     ] as const) {
       assert.ok(hitTest({ type: 'text', text: 'hello', x: 0, y: 0, align, baseline }, x, y, 1), `${align}/${baseline}`);
     }
+    assert.ok(hitTest({ type: 'text', text: 'short\nlonger line\nx', x: 0, y: 0 }, 30, 0, 1));
     assert.ok(hitTest({ type: 'text', text: 'x', x: 0, y: 0, size: 20, pad: 0 }, 5, 0, 0));
     assert.ok(!hitTest({ type: 'text', text: 'x', x: 0, y: 0 }, 100, 100, 1));
+  });
+  it('computes conservative bounds across every primitive type', () => {
+    const bounds = primitivesBounds([
+      { type: 'line', x1: 10, y1: 20, x2: 40, y2: 50, width: 4 },
+      { type: 'rect', x: 0, y: 0, w: 15, h: 10 },
+      { type: 'image', image: { width: 20, height: 20 }, x: 50, y: 5, w: 20, h: 20 },
+      { type: 'path', points: [-5, 10, 30, 60], width: 2 },
+      { type: 'ellipse', cx: 20, cy: 20, rx: 10, ry: 5 },
+      { type: 'bezier', x1: 0, y1: 0, cx1: 0, cy1: 80, cx2: 90, cy2: 80, x2: 90, y2: 0 },
+      { type: 'text', text: 'hi\nthere', x: 10, y: 10 },
+    ]);
+    assert.equal(bounds.minX, -6);
+    assert.equal(bounds.maxX, 90);
+    assert.equal(bounds.maxY, 80);
   });
   it('hits images inside their box', () => {
     const img = { type: 'image' as const, image: { width: 1, height: 1 }, x: 0, y: 0, w: 10, h: 10 };

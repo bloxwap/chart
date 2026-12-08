@@ -1,8 +1,7 @@
 'use client';
 
 import { Tabs } from '@bloxwap/hig/react/navigation';
-import { InstallCommand as HigInstallCommand } from '@bloxwap/hig/react/recipes/install-command';
-import { useClipboard } from '@/lib/clipboard';
+import { CopyButton } from './copy-button';
 
 const managers = [
   { name: 'bun', command: 'bun add @bloxwap/chart' },
@@ -11,16 +10,21 @@ const managers = [
   { name: 'yarn', command: 'yarn add @bloxwap/chart' },
 ];
 
-/**
- * HIG Tabs (arrow/Home/End keys) around one HIG `InstallCommand` recipe per package manager. The recipe entry
- * imports no overlay, so it needs no Radix peer; the command's focusable `pre` is the panel's only tab stop.
- */
+/** HIG Tabs own selection and keyboard behavior; each command keeps its own copy status. */
 export function InstallCommand() {
-  const copy = useClipboard();
-  return <div className="package-install" data-hig-density="compact">
+  return <div className="package-install">
     <Tabs
       label="Package manager"
-      items={managers.map(({ name, command }) => ({ value: name, label: name, content: <HigInstallCommand command={command} onCopy={() => copy(command)} /> }))}
+      defaultValue="bun"
+      items={managers.map(({ name, command }) => ({
+        value: name,
+        label: name,
+        content: <div className="install-command">
+          <span className="install-prompt" aria-hidden="true">$</span>
+          <code>{command}</code>
+          <CopyButton text={command} label="Copy install command" subject="command" />
+        </div>,
+      }))}
     />
     <p className="install-platforms">Bun · Node.js · Browsers · Workers</p>
   </div>;

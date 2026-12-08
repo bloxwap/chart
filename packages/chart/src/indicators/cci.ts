@@ -9,7 +9,7 @@ import type { IndicatorDef, IndicatorLevel } from './types.js';
 import type { StudyMeta } from './study-meta.js';
 import { typicalPrice } from './candle-values.js';
 import { windowSums } from './window-sums.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 /**
  * CCI of the window of `prices` ending at `end` given its mean, or null on a
@@ -37,6 +37,25 @@ function fillCci(candles: readonly Candle[], period: number, values: (number | n
   while (first < candles.length && !(first >= period - 1)) values[first++] = null;
   if (first === candles.length) return;
   const base = first - period + 1;
+  if (first === candles.length - 1) {
+    // Zero-allocation single-bar live update reproducing windowSums' block summation bit-for-bit.
+    const start = first - (first % period);
+    let suffix = 0;
+    for (let j = start - 1; j >= base; j--) suffix += typicalPrice(candles[j]);
+    let prefix = 0;
+    for (let j = start; j <= first; j++) prefix += typicalPrice(candles[j]);
+    const mean = (start > 0 && base < start ? suffix + prefix : prefix) / period;
+    const price = typicalPrice(candles[first]);
+    let deviation = 0;
+    let flat = true;
+    for (let j = base; j <= first; j++) {
+      const p = typicalPrice(candles[j]);
+      deviation += Math.abs(p - mean);
+      if (p !== price) flat = false;
+    }
+    values[first] = flat ? null : (price - mean) / (0.015 * (deviation / period));
+    return;
+  }
   const prices = new Float64Array(candles.length - base);
   for (let k = 0; k < prices.length; k++) prices[k] = typicalPrice(candles[base + k]);
   const sums = windowSums(prices, base, period, first);
@@ -69,11 +88,11 @@ function cciBands(colors: readonly string[]): IndicatorLevel[] {
 export const cciMeta: StudyMeta = {
   label: 'Commodity Channel Index',
   shortName: 'CCI',
-  inputs: [{ key: 'period', label: 'Length', min: 1, max: 2000, step: 1, integer: true }],
+  inputs: [/*#__PURE__*/ intInput('period', 'Length', 1, 2000)],
   styles: [
-    { key: 'cci', label: 'CCI', colorIndex: 0, kind: 'line' },
-    { key: 'upperBand', label: 'Upper band', colorIndex: 1, kind: 'level' },
-    { key: 'lowerBand', label: 'Lower band', colorIndex: 2, kind: 'level' },
+    /*#__PURE__*/ styleDef('cci', 'CCI', 0, 'line'),
+    /*#__PURE__*/ styleDef('upperBand', 'Upper band', 1, 'level'),
+    /*#__PURE__*/ styleDef('lowerBand', 'Lower band', 2, 'level'),
   ],
 };
 

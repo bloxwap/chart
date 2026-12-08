@@ -97,3 +97,6 @@ test('#104 reports bun.lock package counts', (t) => {
 test('Bun trailing comma parsing preserves string contents', () => {
   assert.deepEqual(parseBunLock('{"x": ["literal,}",],}'), { x: ['literal,}'] });
 });
+test('rejects an unknown invariant check name', () => {
+  rejects('nope', root, /unknown invariant check nope/);
+});

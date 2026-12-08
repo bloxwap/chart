@@ -7,7 +7,7 @@
 import type { Candle } from '../core/data.js';
 import { TailState, smallTail } from './tail.js';
 import type { IndicatorDef } from './types.js';
-import { numberParam } from './params.js';
+import { numberParam, styleDef } from './params.js';
 
 const states = new WeakMap<readonly (number | null)[], TailState<number[]>>();
 
@@ -84,7 +84,7 @@ export const psarIndicator: IndicatorDef = {
     { key: 'increment', label: 'Increment', min: 0, step: 0.01 },
     { key: 'max', label: 'Max value', min: 0, step: 0.01 },
   ],
-  styles: [{ key: 'value', label: 'SAR', colorIndex: 0, kind: 'dots' }],
+  styles: [/*#__PURE__*/ styleDef('value', 'SAR', 0, 'dots')],
   update(output, candles, from, params) {
     const out = output.lines[0].values as (number | null)[];
     const checkpoints = states.get(out);

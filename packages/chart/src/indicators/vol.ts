@@ -6,6 +6,7 @@
 
 import type { Candle } from '../core/data.js';
 import { DOWN_COLOR, UP_COLOR, type IndicatorDef } from './types.js';
+import { styleDef } from './params.js';
 
 /** VOL indicator definition (no params; colors = up/down bars, following the candles by default). */
 export const volIndicator: IndicatorDef = {
@@ -17,8 +18,8 @@ export const volIndicator: IndicatorDef = {
   defaultPane: 'sub',
   inputs: [],
   styles: [
-    { key: 'volume', label: 'Growing', colorIndex: 0, kind: 'histogram' },
-    { key: 'volume', label: 'Falling', colorIndex: 1, kind: 'histogram' },
+    /*#__PURE__*/ styleDef('volume', 'Growing', 0, 'histogram'),
+    /*#__PURE__*/ styleDef('volume', 'Falling', 1, 'histogram'),
   ],
   update(output, candles, from) {
     const values = output.bars!.values as number[];

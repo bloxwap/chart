@@ -5,6 +5,7 @@
  */
 
 import type { IndicatorDef } from './types.js';
+import { IndicatorRegistry } from './registry-store.js';
 import { smaIndicator } from './sma.js';
 import { emaIndicator } from './ema.js';
 import { bollIndicator } from './boll.js';
@@ -50,36 +51,7 @@ export const BUILTIN_INDICATORS: readonly IndicatorDef[] = [
   psarIndicator,
 ];
 
-/** A mutable registry of indicator definitions keyed by name. */
-export class IndicatorRegistry {
-  private readonly defs = new Map<string, IndicatorDef>();
-
-  /** Registers (or replaces) a definition. Returns `this` for chaining. */
-  register(def: IndicatorDef): this {
-    this.defs.set(def.name, def);
-    return this;
-  }
-
-  /** Looks up a definition by name. */
-  get(name: string): IndicatorDef | undefined {
-    return this.defs.get(name);
-  }
-
-  /** True when `name` is registered. */
-  has(name: string): boolean {
-    return this.defs.has(name);
-  }
-
-  /** Removes a definition; returns whether it existed. */
-  unregister(name: string): boolean {
-    return this.defs.delete(name);
-  }
-
-  /** All registered names. */
-  names(): string[] {
-    return [...this.defs.keys()];
-  }
-}
+export { IndicatorRegistry };
 
 /**
  * Creates a registry pre-loaded with the built-ins.
