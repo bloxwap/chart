@@ -211,6 +211,19 @@ html > body[data-scroll-locked] {
 }
 /* Same box as the Fumadocs header (max-w --fd-layout-width, 16px padding), so content lines up with the nav. */
 .home { width: 100%; max-width: var(--fd-layout-width, 1400px); padding: var(--hig-space-section) var(--hig-space-lg) 0; margin: 0 auto; }
+.hero--chart { position: relative; isolation: isolate; }
+.hero--chart::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--hig-action) 28%, transparent) 1px, transparent 1.4px) center / 1.5rem 1.5rem,
+    radial-gradient(ellipse at 76% 48%, color-mix(in srgb, var(--hig-action) 16%, transparent), transparent 60%);
+  mask-image: radial-gradient(ellipse 32% 50% at 76% 48%, currentColor 20%, transparent);
+}
+.hero--chart .eyebrow { color: var(--hig-action); letter-spacing: .12em; }
+.hero--chart .eyebrow > .status-dot { box-shadow: 0 0 .6rem var(--hig-action); }
+@media (max-width: 960px) {
+  .hero--chart::before { display: none; }
+}
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--hig-space-section); padding-bottom: var(--hig-space-section); }
 .hero--single { grid-template-columns: minmax(0, 1fr); max-width: 47.5rem; }
 .hero-copy { min-width: 0; }
@@ -219,6 +232,18 @@ html > body[data-scroll-locked] {
 .hero h1 { margin: var(--hig-space-xl) 0 0; font-size: clamp(var(--hig-type-title-size), 4.4vw, var(--hig-type-display-size)); line-height: 1.0833; font-weight: var(--hig-type-display-weight); letter-spacing: -.04em; }
 .hero h1 span { color: var(--color-fd-foreground); }
 .hero-description { max-width: 35rem; margin-top: var(--hig-space-xl); color: var(--color-fd-muted-foreground); line-height: 1.5; font-size: var(--text-lg); }
+.hero.hero--chart h1 {
+  line-height: 1.07;
+  font-size: clamp(2rem, 4.6vw, 4.25rem);
+  font-weight: 760;
+  letter-spacing: -0.02em;
+}
+.hero--chart h1 span { color: var(--hig-action); }
+.hero--chart .hero-description {
+  max-width: 31rem;
+  text-wrap: pretty;
+  color: color-mix(in srgb, var(--hig-text) 35%, var(--hig-muted));
+}
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hig-space-md); margin: var(--hig-space-xxl) 0 var(--hig-space-xl); }
 .package-install { width: fit-content; max-width: 100%; margin-top: var(--hig-space-xxl); }
 .package-install .hig-tab-list {
