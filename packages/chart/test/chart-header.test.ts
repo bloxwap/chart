@@ -1,4 +1,4 @@
-import { after, describe, it } from 'node:test';
+import { after, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window, type Element, type HTMLElement } from 'happy-dom';
 import { MockContext2D, createChart, type Candle, type ChartCanvas, type SeriesType } from '../dist/index.js';
@@ -22,14 +22,30 @@ import {
 } from '../dist/ui/index.js';
 
 const data: Candle[] = Array.from({ length: 40 }, (_, i) => ({ time: 1_700_000_000 + i * 900, open: 100 + i, high: 104 + i, low: 98 + i, close: 102 + i, volume: 10 }));
-const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+const sharedWin = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+const origInnerWidth = Object.getOwnPropertyDescriptor(sharedWin, 'innerWidth');
+const origResizeObserver = Object.getOwnPropertyDescriptor(sharedWin, 'ResizeObserver');
+const activeCleanups: (() => void)[] = [];
+
+function resetSharedWindow(): void {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  sharedWin.document.body.textContent = '';
+  if (origInnerWidth) Object.defineProperty(sharedWin, 'innerWidth', { ...origInnerWidth, configurable: true });
+  else delete (sharedWin as unknown as Record<string, unknown>).innerWidth;
+  if (origResizeObserver) Object.defineProperty(sharedWin, 'ResizeObserver', { ...origResizeObserver, configurable: true });
+  else delete (sharedWin as unknown as Record<string, unknown>).ResizeObserver;
+}
+
+afterEach(resetSharedWindow);
+after(() => {
+  resetSharedWindow();
+  void sharedWin.happyDOM.close();
+});
 
 type Observer = { callback: () => void; targets: unknown[]; disconnected: boolean };
 
 function mount(options: Partial<Omit<ChartHeaderOptions, 'chart' | 'document' | 'container'>> = {}, setup?: (win: Window) => void) {
-  const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
-  windows.push(win);
+  const win = sharedWin;
   const observers: Observer[] = [];
   Object.defineProperty(win, 'ResizeObserver', {
     configurable: true,
@@ -49,8 +65,19 @@ function mount(options: Partial<Omit<ChartHeaderOptions, 'chart' | 'document' | 
   const calls: [string, number][] = [];
   const datafeed = { setSymbol: (symbol: string, ms: number) => { calls.push([symbol, ms]); } };
   const header = createChartHeader({ chart, document: doc as unknown as UIDocument, container: host as unknown as UIElement, ...options });
+  let destroyed = false;
+  const origDestroy = header.destroy.bind(header);
+  header.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origDestroy();
+  };
+  activeCleanups.push(() => {
+    header.destroy();
+    chart.destroy();
+  });
   const root = header.element as unknown as HTMLElement;
-  const q = <T extends Element = HTMLElement>(selector: string) => doc.querySelector(selector) as unknown as T;
+  const q = <T extends Element = HTMLElement>(selector: string) => ((!destroyed ? root.querySelector(selector) : null) ?? doc.querySelector(selector)) as unknown as T;
   const qa = (selector: string) => [...doc.querySelectorAll(selector)] as unknown as HTMLElement[];
   const click = (node: Element, detail = 1) => node.dispatchEvent(new win.MouseEvent('click', { bubbles: true, detail }));
   const key = (node: Element, k: string) => {
@@ -58,17 +85,15 @@ function mount(options: Partial<Omit<ChartHeaderOptions, 'chart' | 'document' | 
     node.dispatchEvent(event);
     return event;
   };
-  const tf = (label: string) => qa('.cts-header-tf').find((b) => b.textContent === label)!;
+  const tf = (label: string) => ([...root.querySelectorAll('.cts-header-tf')] as unknown as HTMLElement[]).find((b) => b.textContent === label)!;
   const item = (label: string) => qa('.cts-item').find((b) => b.textContent?.includes(label))!;
   return { win, doc, chart, host, header, root, calls, datafeed, observers, q, qa, click, key, tf, item };
 }
 
 describe('chart header: layout', () => {
   it('renders symbol, timeframes, chart type, indicators, scale toggles and slots in order', () => {
-    const win = new Window();
-    windows.push(win);
-    const left = [win.document.createElement('button'), win.document.createElement('span')] as unknown as UIElement[];
-    const right = [win.document.createElement('button')] as unknown as UIElement[];
+    const left = [sharedWin.document.createElement('button'), sharedWin.document.createElement('span')] as unknown as UIElement[];
+    const right = [sharedWin.document.createElement('button')] as unknown as UIElement[];
     left[0]!.textContent = 'L1'; left[1]!.textContent = 'L2'; right[0]!.textContent = 'R1';
     let indicators = 0;
     const m = mount({ symbol: 'BTC', onIndicators: () => { indicators++; }, slots: { left, right } });
@@ -117,9 +142,7 @@ describe('chart header: layout', () => {
   });
 
   it('shows a custom symbol label element and swaps it with setSymbol', () => {
-    const win = new Window();
-    windows.push(win);
-    const badge = win.document.createElement('strong');
+    const badge = sharedWin.document.createElement('strong');
     badge.textContent = 'BTC-PERP';
     const m = mount({ symbol: 'BTC', symbolLabel: badge as unknown as UIElement });
     assert.equal(m.q('.cts-header-symbol').firstElementChild?.textContent, 'BTC-PERP');
@@ -692,9 +715,7 @@ describe('chart header: responsive compaction', () => {
   });
 
   it('re-fits when its own content grows or shrinks, with no resize of the bar', () => {
-    const win = new Window();
-    windows.push(win);
-    const slot = win.document.createElement('button') as unknown as UIElement;
+    const slot = sharedWin.document.createElement('button') as unknown as UIElement;
     const m = mount({ symbol: 'BTC', slots: { right: [slot] } });
     const s = sized(m);
     s.resize(760, 740);
@@ -714,6 +735,30 @@ describe('chart header: responsive compaction', () => {
     s.size.expanded = 740;
     s.observer.callback();
     assert.equal(m.header.compact, false, 'slot content shrinking is observed');
+    m.header.destroy();
+  });
+
+  it('moves focus between the selected timeframe and its dropdown at the breakpoint', () => {
+    const m = mount();
+    const s = sized(m);
+    const strip = m.tf('15m');
+    strip.focus();
+    s.resize(420);
+    const dropdown = m.q('.cts-header-tf-menu');
+    assert.ok(m.doc.activeElement === dropdown, 'the hidden strip hands focus to the dropdown');
+    s.resize(760, 760);
+    assert.ok(m.doc.activeElement === strip, 'expanding returns focus to the selected timeframe');
+    m.header.destroy();
+  });
+
+  it('falls back to the first timeframe when expanding with a non-preset interval focused', () => {
+    const m = mount({ intervalMs: 7_200_000 });
+    const s = sized(m);
+    s.resize(420);
+    const dropdown = m.q('.cts-header-tf-menu');
+    dropdown.focus();
+    s.resize(760, 760);
+    assert.ok(m.doc.activeElement === m.tf('1m'));
     m.header.destroy();
   });
 
@@ -738,10 +783,9 @@ describe('chart header: responsive compaction', () => {
 
 describe('Flyouts placement', () => {
   function flyouts(innerWidth?: number) {
-    const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
-    windows.push(win);
-    if (innerWidth === undefined) Object.defineProperty(win, 'innerWidth', { value: undefined });
-    else Object.defineProperty(win, 'innerWidth', { value: innerWidth });
+    const win = sharedWin;
+    if (innerWidth === undefined) Object.defineProperty(win, 'innerWidth', { configurable: true, value: undefined });
+    else Object.defineProperty(win, 'innerWidth', { configurable: true, value: innerWidth });
     const doc = win.document as unknown as UIDocument;
     const portal = win.document.createElement('div');
     win.document.body.append(portal);

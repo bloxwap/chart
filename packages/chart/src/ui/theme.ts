@@ -1,6 +1,7 @@
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
-import { Flyouts, iconButton, menuItem, menuLabel, setButtonIcon } from './menu.js';
+import { Flyouts, iconButton, menuLabel, setButtonIcon } from './menu.js';
+import { menuControls } from './menu-controls.js';
 
 export type ThemeMode = ThemeName | 'system';
 
@@ -36,7 +37,8 @@ export function createThemeControl(options: ThemeControlOptions): ThemeControl {
   const button = locked ? null : iconButton(doc, 'monitor', 'Theme', 20);
   const menu = locked ? null : flyouts.create();
   const items: UIElement[] = [];
-  let detach: (() => void) | undefined;
+  const cleanups: (() => void)[] = [];
+  const { dropdown, radioItem } = menuControls(doc, flyouts, cleanups);
   const apply = (): void => {
     options.onChange(mode === 'system' ? (query?.matches ? 'dark' : 'light') : mode);
     if (button !== null) MODES.forEach(([value, label, icon], i) => {
@@ -52,16 +54,14 @@ export function createThemeControl(options: ThemeControlOptions): ThemeControl {
   if (menu !== null && button !== null) {
     menu.append(menuLabel(doc, 'Theme'));
     for (const [value, label, icon] of MODES) {
-      const item = menuItem(doc, { icon, label, tick: true, onClick: () => {
+      items.push(radioItem(menu, button, label, icon, () => {
         mode = value;
         options.onSelect?.(mode);
         apply();
-        flyouts.close();
-      } });
-      item.setAttribute('role', 'menuitemradio');
-      items.push(item); menu.append(item);
+      }));
     }
-    detach = flyouts.attach(button, menu);
+    dropdown(button, menu, items);
+    cleanups.push(flyouts.hover(button, menu));
   }
   const systemChanged = (): void => { if (mode === 'system') apply(); };
   query?.addEventListener?.('change', systemChanged);
@@ -74,7 +74,8 @@ export function createThemeControl(options: ThemeControlOptions): ThemeControl {
     },
     destroy() {
       query?.removeEventListener?.('change', systemChanged);
-      detach?.();
+      if (flyouts.open === menu) flyouts.close();
+      for (const cleanup of cleanups) cleanup();
       button?.remove(); menu?.remove();
     },
   };

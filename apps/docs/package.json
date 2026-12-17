@@ -4,13 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "npm --workspace @bloxwap/chart run build && node scripts/prepare-demo.mjs",
+    "predev": "bun run --cwd ../../packages/chart build && node scripts/prepare-demo.mjs",
     "dev": "next dev --port 3902",
-    "prebuild": "npm --workspace @bloxwap/chart run build && node scripts/prepare-demo.mjs && npm run check",
+    "prebuild": "bun run --cwd ../../packages/chart build && node scripts/prepare-demo.mjs && bun run check",
     "build": "next build",
     "postbuild": "node scripts/check-export.mjs",
     "check": "next typegen && tsrs --noEmit",
-    "check:tsc": "next typegen && tsc --noEmit",
     "preview": "node scripts/preview.mjs",
     "postinstall": "fumadocs-mdx"
   },

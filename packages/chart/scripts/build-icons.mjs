@@ -8,12 +8,14 @@
  * Validation here: every file must be a single-root <svg> with balanced tags
  * and carry the Lucide baseline attributes.
  */
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const scriptPath = fileURLToPath(import.meta.url);
+const root = join(dirname(scriptPath), '..');
 const here = join(root, 'assets', 'icons');
+const outPath = join(root, 'src', 'ui', 'icons.ts');
 
 const REQUIRED_ATTRS = [
   'viewBox="0 0 24 24"',
@@ -51,6 +53,17 @@ const SVG_CLOSE = '</svg>';
 const files = readdirSync(here)
   .filter((f) => f.endsWith('.svg'))
   .sort();
+
+if (existsSync(outPath)) {
+  const outMtime = statSync(outPath).mtimeMs;
+  const fresh = statSync(scriptPath).mtimeMs <= outMtime
+    && statSync(here).mtimeMs <= outMtime
+    && files.every((file) => statSync(join(here, file)).mtimeMs <= outMtime);
+  if (fresh) {
+    console.log(`src/ui/icons.ts up to date (${files.length} icons)`);
+    process.exit(0);
+  }
+}
 
 const entries = [];
 for (const file of files) {
@@ -93,5 +106,11 @@ export function icon(name: string, size = 20): string {
 }
 `;
 
-writeFileSync(join(root, 'src', 'ui', 'icons.ts'), out);
-console.log(`src/ui/icons.ts regenerated: ${files.length} icons (${files.join(', ')})`);
+if (existsSync(outPath) && readFileSync(outPath, 'utf8') === out) {
+  const now = new Date();
+  utimesSync(outPath, now, now);
+  console.log(`src/ui/icons.ts unchanged (${files.length} icons)`);
+} else {
+  writeFileSync(outPath, out);
+  console.log(`src/ui/icons.ts regenerated: ${files.length} icons (${files.join(', ')})`);
+}

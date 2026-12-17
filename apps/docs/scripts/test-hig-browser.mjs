@@ -36,6 +36,13 @@ try {
   await context.route('**/*', route => route.request().url().startsWith(origin) && (demoAllowed || !route.request().url().includes('/chart-demo/demo/')) ? route.continue() : route.abort());
   await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
   assert.match(page.url(), /\/chart\/$/);
+  assert.equal(await page.locator('main').count(), 1);
+  const skip = page.getByRole('link', { name: 'Skip to main content', exact: true });
+  await skip.focus();
+  assert.ok((await skip.boundingBox()).y >= 0, 'Skip link becomes visible on focus');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'main-content');
+  record('Home has one main landmark and a visible skip link that focuses the main heading');
   await page.getByRole('tab', { name: 'bun', exact: true }).waitFor();
   await page.getByRole('tab', { name: 'bun', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
@@ -128,22 +135,45 @@ try {
   await page.waitForFunction(() => document.querySelector('iframe').contentWindow.__chartStats?.().bars > 0);
   const demo = await page.locator('iframe').evaluate(el => {
     const doc = el.contentDocument;
-    return { stats: el.contentWindow.__chartStats(), light: doc.body.classList.contains('light'), font: getComputedStyle(doc.querySelector('.cts-theme')).getPropertyValue('--cts-font'), panel: getComputedStyle(doc.querySelector('.cts-theme')).getPropertyValue('--cts-panel').trim(), themeButtons: doc.querySelectorAll('button[title^="Theme:"]').length };
+    const canvas = doc.querySelector('#chart');
+    return { stats: el.contentWindow.__chartStats(), light: doc.body.classList.contains('light'), font: getComputedStyle(doc.querySelector('.cts-theme')).getPropertyValue('--cts-font'), panel: getComputedStyle(doc.querySelector('.cts-theme')).getPropertyValue('--cts-panel').trim(), themeButtons: doc.querySelectorAll('button[title^="Theme:"]').length,
+      embedded: new URL(el.src).searchParams.get('embedded'), touchAction: el.contentWindow.getComputedStyle(canvas).touchAction, touchClass: canvas.classList.contains('cts-touch'), chartRole: canvas.getAttribute('role'), chartLabel: canvas.getAttribute('aria-label') };
   });
   assert.equal(demo.stats.symbol, 'Random walk');
   assert.ok(demo.stats.bars > 0);
   assert.equal(demo.stats.duplicates, 0);
   assert.equal(demo.light, false);
   assert.equal(demo.themeButtons, 0);
+  assert.equal(demo.embedded, '1');
+  assert.match(demo.touchAction, /pan-y/);
+  assert.match(demo.touchAction, /pinch-zoom/);
+  assert.equal(demo.touchClass, false);
+  assert.equal(demo.chartRole, 'img');
+  assert.match(demo.chartLabel, /Random walk.*\d+ bars loaded.*Latest close/);
   assert.match(demo.font, /Bloxwap Sans/);
   assert.ok(await sameColor(page.frames().find(f => f !== page.mainFrame()), demo.panel, cssColor('surface')), `demo panel ${demo.panel}`);
+  const fullscreenToggle = page.getByRole('button', { name: 'Fullscreen', exact: true });
+  if (await fullscreenToggle.count()) {
+    await fullscreenToggle.click();
+    await page.waitForFunction(() => document.fullscreenElement?.classList.contains('chart-preview'));
+    const exit = page.locator('.chart-preview').getByRole('button', { name: 'Exit fullscreen', exact: true });
+    await exit.waitFor();
+    assert.equal(await exit.evaluate(el => el === document.activeElement), true, 'Fullscreen moves focus to its Exit control');
+    await exit.click();
+    await page.waitForFunction(() => document.fullscreenElement === null);
+    assert.equal(await fullscreenToggle.evaluate(el => el === document.activeElement), true, 'Fullscreen restores focus to its entering control');
+  }
   await frame.locator('button[title="Settings"]').click();
   await frame.getByRole('dialog', { name: 'Chart settings' }).waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await frame.getByRole('dialog', { name: 'Chart settings' }).isVisible(), false);
   await frame.locator('#chart').hover({ position: { x: 180, y: 160 } });
   await page.mouse.wheel(0, -120);
-  record('Distinctive demo: canvas/worker assets, offline synthetic bars, HIG chrome, locked dark theme, settings/Escape, pointer/wheel');
+  await page.waitForFunction(() => {
+    const status = document.querySelector('iframe')?.contentDocument?.querySelector('#feed-status');
+    return status && !status.classList.contains('shown') && status.textContent === '';
+  });
+  record('Distinctive demo: accessible canvas summary, embedded touch scrolling, fullscreen focus, cleared feed status, offline bars, settings/Escape, pointer/wheel');
   if (evidence) await page.screenshot({ path: `${evidence}/after-playground.png`, fullPage: true });
   await page.getByRole('button', { name: /search/i }).first().click();
   const search = page.getByRole('combobox', { name: 'Search' });
@@ -152,6 +182,8 @@ try {
   await page.keyboard.press('Escape');
   record('Static search index, results and keyboard dismissal');
   await page.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'domcontentloaded' });
+  assert.equal(await page.locator('main').count(), 1);
+  assert.equal(await page.locator('h1#main-content').count(), 1);
   const callout = page.locator('.docs-callout [data-severity="warning"]');
   assert.match(await callout.innerText(), /Developer preview/);
   assert.equal(await callout.getAttribute('role'), null);

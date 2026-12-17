@@ -4,9 +4,31 @@ name: Documentation
 on:
   push:
     branches: [main]
-    paths: ['apps/**', 'packages/**', 'vendor/**', '.npmrc', 'package.json', 'bun.lock', 'bunfig.toml', '.github/workflows/docs.yml']
+    paths:
+      - 'apps/**'
+      - 'packages/chart/src/**'
+      - 'packages/chart/assets/**'
+      - 'packages/chart/scripts/**'
+      - 'packages/chart/package.json'
+      - 'packages/chart/tsconfig.json'
+      - 'docs/hig-adoption/registry-release.json'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bunfig.toml'
+      - '.github/workflows/docs.yml'
   pull_request:
-    paths: ['apps/**', 'packages/**', 'vendor/**', '.npmrc', 'package.json', 'bun.lock', 'bunfig.toml', '.github/workflows/docs.yml']
+    paths:
+      - 'apps/**'
+      - 'packages/chart/src/**'
+      - 'packages/chart/assets/**'
+      - 'packages/chart/scripts/**'
+      - 'packages/chart/package.json'
+      - 'packages/chart/tsconfig.json'
+      - 'docs/hig-adoption/registry-release.json'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bunfig.toml'
+      - '.github/workflows/docs.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +36,7 @@ permissions:
 
 concurrency:
   group: docs-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   security:
@@ -34,16 +56,16 @@ jobs:
     # Security: never run fork PR code on the self-hosted runner.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 20
     env:
       NEXT_PUBLIC_BASE_PATH: /chart
       NEXT_PUBLIC_SITE_URL: https://bloxwap.github.io
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       # Job-level env cannot use the runner context; RUNNER_TEMP is set by the runner.
-      - name: Point temp paths at runner temp
-        run: |
-          echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >> "$GITHUB_ENV"
+      # Leave PLAYWRIGHT_BROWSERS_PATH unset so macOS reuses persistent ~/Library/Caches/ms-playwright.
+      - name: Point TMPDIR at runner temp
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -56,13 +78,39 @@ jobs:
         with:
           bun-version: '1.4.2'
       - run: bun install --frozen-lockfile
-      # Hermetic Chrome for Testing into $PLAYWRIGHT_BROWSERS_PATH. `install chrome`
-      # is the system Google Chrome channel and needs sudo on macOS.
-      - name: Install Playwright Chrome for Testing
-        run: bunx playwright-core install chrome-for-testing --no-shell
-      - run: bun run docs:build
-      - run: bun run docs:check
-      - run: bun run lint
+      # docs:build already runs apps/docs prebuild (chart build + icon lint + prepare-demo + docs:check)
+      # and postbuild (check-export). Run HIG token verification and the cached Playwright Chrome
+      # check in parallel with docs:build; `install chrome` uses sudo and fails on Mac minis.
+      - name: Build docs, check HIG tokens, and ensure Playwright Chrome
+        run: |
+          rc=0
+          log_dir="$RUNNER_TEMP/docs-checks"
+          rm -rf "$log_dir"
+          mkdir -p "$log_dir"
+
+          node apps/docs/scripts/hig-tokens.mjs --check >"$log_dir/hig-tokens.log" 2>&1 &
+          p_hig=$!
+
+          (
+            CHROME_BIN=$(node --input-type=module -e "import { chromium } from 'playwright-core'; console.log(chromium.executablePath({ channel: 'chromium' }));")
+            if [ ! -x "$CHROME_BIN" ]; then
+              bunx playwright-core install chrome-for-testing --no-shell
+            else
+              echo "Reusing cached Chrome for Testing: $CHROME_BIN"
+            fi
+          ) >"$log_dir/playwright.log" 2>&1 &
+          p_pw=$!
+
+          bun run docs:build || rc=1
+
+          wait "$p_hig" || rc=1
+          wait "$p_pw" || rc=1
+
+          echo "=== hig-tokens ==="
+          cat "$log_dir/hig-tokens.log"
+          echo "=== playwright ==="
+          cat "$log_dir/playwright.log"
+          exit "$rc"
       - run: bun run docs:test
       # Deploy only runs on main; skip the Pages artifact on PRs after validating the export.
       - name: Check GNU tar

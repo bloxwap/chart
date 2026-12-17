@@ -140,6 +140,7 @@ interface Control extends UITextInput { checked: boolean; disabled: boolean }
 /** A focusable control as returned by `querySelectorAll`. */
 interface Item extends UIElement { disabled?: boolean; click(): void; closest(selectors: string): unknown }
 interface DialogRoot extends UIElement { querySelectorAll(selectors: string): ArrayLike<Item> }
+interface InertElement extends UIElement { hasAttribute(name: string): boolean }
 interface SearchGroup { element: UIElement; rows: { element: UIElement; fields: string[] }[] }
 
 /** `'smoothK'` → `'Smooth K'`, `'my-study'` → `'My study'`. */
@@ -259,6 +260,7 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
   let view: 'picker' | 'settings' | null = null;
   let fromPicker = false;
   let returnFocus: unknown = null;
+  let inertSiblings: { element: InertElement; wasInert: boolean }[] = [];
   let groups: SearchGroup[] = [];
   let active: SearchGroup = { element: el(doc, 'section'), rows: [] };
   let editing = '';
@@ -733,6 +735,13 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
     root.style.display = 'flex';
     root.removeAttribute('hidden');
     root.setAttribute('aria-modal', 'true');
+    const body = doc.body as UIElement & { readonly children: ArrayLike<InertElement> };
+    const dialogRoot: UIElement = root;
+    inertSiblings = Array.from(body.children).filter((element) => element !== dialogRoot).map((element) => {
+      const wasInert = element.hasAttribute('inert');
+      element.setAttribute('inert', '');
+      return { element, wasInert };
+    });
   }
 
   function openPicker(): void {
@@ -761,6 +770,11 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
     root.style.display = 'none';
     root.setAttribute('hidden', '');
     root.removeAttribute('aria-modal');
+    for (const { element, wasInert } of inertSiblings) {
+      if (wasInert) element.setAttribute('inert', '');
+      else element.removeAttribute('inert');
+    }
+    inertSiblings = [];
     const target = returnFocus as { focus?: unknown } | null | undefined;
     returnFocus = null;
     if (typeof target?.focus === 'function') (target as { focus(): void }).focus();

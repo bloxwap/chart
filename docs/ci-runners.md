@@ -6,13 +6,13 @@ Except for the npm publish job in `.github/workflows/publish_npm.yml`, every Git
 runs-on: [self-hosted, macOS, ARM64]
 ```
 
-These jobs stay queued until a runner with all three labels is online. Mac mini jobs do not call `apt`, `sudo`, or `playwright install --with-deps` (that flag installs Linux packages). Shell used by CI is POSIX / BSD-portable, and Mac jobs write scratch files under `$RUNNER_TEMP` (`TMPDIR` and Playwright's browser path are exported from `$RUNNER_TEMP` in a setup step; GitHub Actions does not allow the `runner` context in job-level `env`).
+These jobs stay queued until a runner with all three labels is online. Mac mini jobs do not call `apt`, `sudo`, or `playwright install --with-deps` (that flag installs Linux packages). Shell used by CI is POSIX / BSD-portable, and Mac jobs point `TMPDIR` at `$RUNNER_TEMP` in a setup step (GitHub Actions does not allow the `runner` context in job-level `env`). Playwright leaves `PLAYWRIGHT_BROWSERS_PATH` unset so macOS reuses persistent `~/Library/Caches/ms-playwright` across runs.
 
 `actions/setup-node` sets `package-manager-cache: false` and does not set `cache:`. The minis already keep `~/.npm` on disk across jobs, so GitHub's remote dependency cache is extra upload/download (a ~1.4 GB archive at 0.4–1 MB/s) with no install-time benefit.
 
 ## npm release exception and setup
 
-Only `publish` in `.github/workflows/publish_npm.yml` runs on GitHub-hosted `ubuntu-24.04`: [npm trusted publishing requires GitHub-hosted runners](https://docs.npmjs.com/trusted-publishers/). Its prerequisite security scan and release preparation run on the minis. The `prepare` job validates the version/tag, installs with `bun install --frozen-lockfile`, builds and runs the full Node/Happy DOM suite once, and uploads the tested npm tarball. Packing skips lifecycle scripts to avoid a second build. The hosted job only sets up Node 24 (which includes an OIDC-capable npm), downloads that tarball, and publishes it with lifecycle scripts disabled and provenance enabled. It needs no checkout, dependency install, browser, or Python. It retains only `contents: read` and `id-token: write` permissions and the `npm-release` environment. Dependency caching is disabled for releases; local publish hooks remain unchanged.
+Only `publish` in `.github/workflows/publish_npm.yml` runs on GitHub-hosted `ubuntu-24.04`: [npm trusted publishing requires GitHub-hosted runners](https://docs.npmjs.com/trusted-publishers/). Its prerequisite security scan (`security`) and release preparation (`prepare`) run in parallel on the minis, and `publish` gates on both (`needs: [security, prepare]`). The `prepare` job validates the version/tag, installs with `bun install --frozen-lockfile --ignore-scripts` (skipping `apps/docs` `fumadocs-mdx` postinstall), builds and runs the full Node/Happy DOM suite once via `bun run test`, records the tarball SHA-256 digest, and uploads the tested npm tarball. Packing skips lifecycle scripts to avoid a second build. The hosted job only sets up Node 24 (which includes an OIDC-capable npm), downloads that tarball, verifies its SHA-256 digest against `prepare`, and publishes it with lifecycle scripts disabled and provenance enabled. It needs no checkout, dependency install, browser, or Python. It retains only `contents: read` and `id-token: write` permissions and the `npm-release` environment. Dependency caching is disabled for releases (`no-cache: true` on `setup-bun`, `package-manager-cache: false` on `setup-node`); local publish hooks remain unchanged.
 
 Before releasing, configure GitHub **Settings → Environments → npm-release** with required reviewers. Merely naming the environment in YAML does not configure an approval gate. Keep the existing org/repository `NPM_TOKEN` available during the transition; it is exposed as `NODE_AUTH_TOKEN` only on the publish step. npm tries OIDC first and falls back to this token while no trusted publisher is configured, so releases do not require npmjs.com setup first. `npm publish --provenance` attaches provenance even during token fallback.
 
@@ -22,12 +22,13 @@ In the npmjs.com settings for `@bloxwap/chart`, add a GitHub Actions Trusted Pub
 
 | Workflow | Job | Runner | What it runs |
 | --- | --- | --- | --- |
-| [`.github/workflows/tests.yml`](../.github/workflows/tests.yml) | `test` | Mac mini | Library coverage, package invariants, tsc fallback, and package `exports` imports |
-| [`.github/workflows/coverage.yml`](../.github/workflows/coverage.yml) | `coverage` | Mac mini | LCOV report and Codecov upload |
-| [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) | `build` | Mac mini | Docs export, typecheck, lint, Playwright Chrome checks; Pages artifact on `main` only (PRs still build and validate) |
-| [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) | `deploy` | Mac mini | `configure-pages` + `deploy-pages` on `main` |
-| [`.github/workflows/publish_npm.yml`](../.github/workflows/publish_npm.yml) | `prepare` | Mac mini | Version/tag check, install, build, test, and upload npm tarball |
-| [`.github/workflows/publish_npm.yml`](../.github/workflows/publish_npm.yml) | `publish` | GitHub-hosted Ubuntu 24.04 | Approved `npm-release`; download tested tarball and publish with provenance (OIDC; transitional token fallback) |
+| [`.github/workflows/tests.yml`](../.github/workflows/tests.yml) | `test` | Mac mini | Inlined PR path filter, single build, parallel coverage gate (or LCOV + non-blocking Codecov upload on `push: [main]`), package invariants, lint, and package `exports` imports |
+| [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) | `security` | Mac mini | Release security scan on `main` / `workflow_dispatch` (parallel with `build`) |
+| [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) | `build` | Mac mini | Parallel docs export (includes typecheck and icon lint), HIG token check, cached Playwright Chrome check, then Playwright Chrome checks; Pages artifact on `main` only (PRs still build and validate) |
+| [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) | `deploy` | Mac mini | `configure-pages` + `deploy-pages` on `main` (`needs: [build, security]`) |
+| [`.github/workflows/publish_npm.yml`](../.github/workflows/publish_npm.yml) | `security` | Mac mini | Release security scan (parallel with `prepare`) |
+| [`.github/workflows/publish_npm.yml`](../.github/workflows/publish_npm.yml) | `prepare` | Mac mini | Version/tag check, `--ignore-scripts` install, `bun run test`, SHA-256 digest, and upload npm tarball (parallel with `security`) |
+| [`.github/workflows/publish_npm.yml`](../.github/workflows/publish_npm.yml) | `publish` | GitHub-hosted Ubuntu 24.04 | Approved `npm-release` (`needs: [security, prepare]`); download tested tarball, verify SHA-256, and publish with provenance (OIDC; transitional token fallback) |
 
 ## Prerequisites on each Mac mini
 
@@ -45,13 +46,13 @@ Node.js 24 is **not** a machine prerequisite. `actions/setup-node` downloads the
 
 ### Playwright (docs job)
 
-`npm run docs:test` launches Playwright's hermetic Chrome for Testing (`channel: 'chromium'`, which is Google Chrome for Testing on macOS — not `chrome-headless-shell`). The docs workflow installs it with:
+`bun run docs:test` launches Playwright's hermetic Chrome for Testing (`channel: 'chromium'`, which is Google Chrome for Testing on macOS — not `chrome-headless-shell`). The docs workflow leaves `PLAYWRIGHT_BROWSERS_PATH` unset so macOS reuses persistent `~/Library/Caches/ms-playwright`, checking whether `chromium.executablePath({ channel: 'chromium' })` is already on disk before running:
 
 ```sh
-npx playwright-core install chrome-for-testing --no-shell
+bunx playwright-core install chrome-for-testing --no-shell
 ```
 
-Browsers go to `$RUNNER_TEMP/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`). There is no `--with-deps` and no `apt`/`sudo`. Do not use `npx playwright-core install chrome`: that installs system Google Chrome via a sudo script (`reinstall_chrome_stable_mac.sh`) and fails on a passwordless Mac mini.
+There is no `--with-deps` and no `apt`/`sudo`. Do not use `bunx playwright-core install chrome`: that installs system Google Chrome via a sudo script (`reinstall_chrome_stable_mac.sh`) and fails on a passwordless Mac mini.
 
 ### Not required
 
@@ -71,31 +72,23 @@ Browsers go to `$RUNNER_TEMP/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`). There 
 
 ## Package invariant gates
 
-After the coverage build, the test job runs `bun run check:invariants` and
-`bun run typecheck:tsc`. Locally, run `npm run build` followed by
-`npm run check:invariants` (Node 24 and Bun required). The aggregate command also
-runs 19 gate regression tests using isolated broken fixtures; these do not change
-library coverage. Individual checks are available:
+After building once, the test job runs `node scripts/check-invariants.mjs` in parallel with coverage, lint, and package `exports` imports. Locally, run `bun run build` followed by `bun run check:invariants` (Node 24 and Bun required). Individual checks are available:
 
-- `npm run check:dependencies`: rejects runtime dependencies and non-relative
+- `bun run check:dependencies`: rejects runtime dependencies and non-relative
   imports/re-exports in built JavaScript, except `react` and `react/jsx-runtime`
   under `dist/react/`. React remains an optional peer and a development dependency
   for adapter tests. Computed or escaped module specifiers require review and fail
   the static gate.
-- `npm run check:tree-shaking`: bundles package-name fixtures with `bun build
+- `bun run check:tree-shaking`: bundles package-name fixtures with `bun build
   --minify`, checks `sideEffects:false`, excludes the embedded WASM payload from
   `parseColor` and `smaValues`, and requires it in `createChart`. Byte budgets are
   2,400 / 800 / 240,000 respectively (measured baseline: 1,762 / 556 / 176,960 with
   Bun 1.4.4; CI uses 1.4.2). Review intentional growth before adjusting budgets.
   This is a bundle regression gate, not proof that every module has no side effects.
-- `npm run check:tsrs`: requires identical exact workspace compiler pins and
-  matching `tsrs` / `@tsrs/*` locked versions. Renovate groups those updates;
-  the separate `typecheck:tsc` CI step exercises the fallback compiler.
-- `npm run check:lockfiles`: compares package names and sets of resolved versions
-  in `bun.lock` and `package-lock.json`, excluding workspace links. Update both
-  lockfiles together. This compares versions, not hoisting layout or integrity hashes.
+- `bun run check:tsrs`: requires identical exact workspace compiler pins and
+  matching `tsrs` / `@tsrs/*` locked versions. Renovate groups those updates.
 
 To exercise a check against a fixture, use
-`node scripts/check-invariants.mjs <dependencies|tree-shaking|tsrs|lockfiles|all> <repo-root>`.
+`node scripts/check-invariants.mjs <dependencies|tree-shaking|tsrs|all> <repo-root>`.
 Temporary bundle and test directories are created inside that root and removed
 on completion. No additional dependencies are needed.

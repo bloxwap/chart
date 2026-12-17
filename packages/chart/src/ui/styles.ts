@@ -14,8 +14,8 @@ export const STYLE_MARKER = 'data-chart-ts-ui';
 
 /** The complete toolbar stylesheet. */
 export const TOOLBAR_CSS = `
-.cts-theme { box-sizing: border-box; --cts-bg: #0a0a0a; --cts-panel: #171717; --cts-panel-raised: #262626; --cts-edge: #262626; --cts-idle: #a1a1a1; --cts-muted: #737373; --cts-hover: #fafafa; --cts-accent: #2962ff; --cts-accent-soft: rgba(41, 98, 255, 0.18); --cts-on-accent: #ffffff; --cts-favorite: #f7b500; --cts-overlay: rgba(23, 23, 23, 0.9); --cts-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); --cts-radius-sm: 4px; --cts-radius-md: 8px; --cts-ease: cubic-bezier(0.2, 0.8, 0.2, 1); --cts-font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif; --cts-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace; font: 13px/1.4 var(--cts-font); color: var(--cts-idle); -webkit-font-smoothing: antialiased; }
-.cts-theme.cts-light { --cts-bg: #f5f7fa; --cts-panel: #ffffff; --cts-panel-raised: #f0f3fa; --cts-edge: #d8dee6; --cts-idle: #5a6472; --cts-muted: #8a93a3; --cts-hover: #131722; --cts-accent-soft: rgba(41, 98, 255, 0.12); --cts-overlay: rgba(255, 255, 255, 0.94); --cts-shadow: 0 8px 24px rgba(15, 23, 42, 0.15); }
+.cts-theme { box-sizing: border-box; --cts-bg: #0a0a0a; --cts-panel: #171717; --cts-panel-raised: #262626; --cts-edge: #262626; --cts-idle: #a1a1a1; --cts-muted: #949494; --cts-hover: #fafafa; --cts-accent: #2962ff; --cts-accent-soft: rgba(41, 98, 255, 0.18); --cts-on-accent: #ffffff; --cts-favorite: #f7b500; --cts-overlay: rgba(23, 23, 23, 0.9); --cts-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); --cts-radius-sm: 4px; --cts-radius-md: 8px; --cts-ease: cubic-bezier(0.2, 0.8, 0.2, 1); --cts-font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif; --cts-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace; font: 13px/1.4 var(--cts-font); color: var(--cts-idle); -webkit-font-smoothing: antialiased; }
+.cts-theme.cts-light { --cts-bg: #f5f7fa; --cts-panel: #ffffff; --cts-panel-raised: #f0f3fa; --cts-edge: #d8dee6; --cts-idle: #5a6472; --cts-muted: #637085; --cts-hover: #131722; --cts-accent-soft: rgba(41, 98, 255, 0.12); --cts-overlay: rgba(255, 255, 255, 0.94); --cts-shadow: 0 8px 24px rgba(15, 23, 42, 0.15); }
 .cts-theme *, .cts-theme *::before, .cts-theme *::after { box-sizing: border-box; }
 .cts-theme svg { display: block; flex: none; }
 .cts-theme button { font: inherit; } 
@@ -98,7 +98,7 @@ export const TOOLBAR_CSS = `
 .cts-btn.cts-open { background: var(--cts-accent-soft); color: var(--cts-hover); }
 .cts-btn.cts-on { color: var(--cts-accent); }
 .cts-btn.cts-armed { background: var(--cts-accent); color: var(--cts-on-accent); }
-.cts-btn:focus-visible, .cts-item:focus-visible, .cts-more:focus-visible { outline: 2px solid var(--cts-accent); outline-offset: 1px; }
+.cts-btn:focus-visible, .cts-item:focus-visible, .cts-more:focus-visible, .cts-fav:focus-visible { outline: 2px solid var(--cts-accent); outline-offset: 1px; }
 .cts-btn-label { font: 500 12px/1 var(--cts-mono); } 
 .cts-rail > .cts-btn, .cts-rail-scroll > .cts-btn, .cts-rail-footer > .cts-btn { left: -4px; }
 .cts-caret, .cts-more { color: var(--cts-muted); opacity: 0.6; transition: opacity 150ms var(--cts-ease), color 150ms var(--cts-ease); }
@@ -106,6 +106,8 @@ export const TOOLBAR_CSS = `
 .cts-btn:hover .cts-caret, .cts-btn.cts-open .cts-caret { color: var(--cts-idle); opacity: 0.9; }
 .cts-group { position: relative; flex: none; width: 44px; height: 36px; }
 .cts-more { position: absolute; right: 0; top: 0; z-index: 1; display: flex; align-items: center; justify-content: center; width: 8px; height: 36px; padding: 0; border: none; background: transparent; cursor: pointer; }
+.cts-more::before { content: ''; position: absolute; inset: 0 -8px; }
+.cts-more .cts-caret { position: static; transform: none; width: 8px; height: auto; }
 .cts-group:hover .cts-more, .cts-more.cts-open { color: var(--cts-idle); opacity: 0.9; } 
 .cts-menu { position: fixed; z-index: 1200; min-width: min(232px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; background: var(--cts-panel); border: 1px solid var(--cts-edge); border-radius: var(--cts-radius-md); box-shadow: var(--cts-shadow); padding: 4px; display: none; animation: cts-fade-in 140ms var(--cts-ease); }
 .cts-menu.cts-open { display: block; }
@@ -119,8 +121,10 @@ export const TOOLBAR_CSS = `
 .cts-item-meta { font: 11px/1 var(--cts-mono); color: var(--cts-muted); }
 .cts-tick { opacity: 0; color: var(--cts-accent); }
 .cts-item.cts-active .cts-tick { opacity: 1; }
-.cts-fav { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: -4px; color: var(--cts-muted); border-radius: var(--cts-radius-sm); opacity: 0; transition: opacity 120ms var(--cts-ease), color 120ms var(--cts-ease); }
-.cts-item:hover .cts-fav, .cts-fav.cts-on { opacity: 1; }
+.cts-tool-row { display: flex; align-items: center; }
+.cts-tool-row > .cts-item { flex: 1; width: auto; min-width: 0; }
+.cts-fav { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; margin-right: -4px; padding: 0; border: 0; background: transparent; color: var(--cts-muted); border-radius: var(--cts-radius-sm); opacity: 0; cursor: pointer; transition: opacity 120ms var(--cts-ease), color 120ms var(--cts-ease); }
+.cts-tool-row:hover .cts-fav, .cts-tool-row:focus-within .cts-fav, .cts-fav.cts-on { opacity: 1; }
 .cts-fav:hover { color: var(--cts-hover); }
 .cts-fav.cts-on { color: var(--cts-favorite); } 
 .cts-context-menu { border: 0; }
@@ -179,7 +183,9 @@ export const TOOLBAR_CSS = `
 .cts-over-drawing { cursor: pointer; }
 .cts-dragging { cursor: grabbing; } 
 .cts-touch { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+@media (pointer: coarse) { .cts-more::before { inset: -4px -8px; } .cts-fav::before { content: ''; position: absolute; inset: -4px; } }
 @media (prefers-reduced-motion: reduce) { .cts-menu, .cts-panel, .cts-toast { animation: none; }  .cts-style-bar, .cts-style-scroll-track, .cts-rail-scroll-button, .cts-hint { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { .cts-panel { background: var(--cts-panel); backdrop-filter: none; } }
 `;
 
 /** Injects {@link TOOLBAR_CSS} into `doc` once; returns the `<style>` element. */

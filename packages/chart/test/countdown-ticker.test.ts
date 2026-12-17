@@ -126,14 +126,34 @@ describe('startCountdownTicker', () => {
 describe('startCountdownTicker with a DOM window', () => {
   const win = new Window();
   after(() => { void win.happyDOM.close(); });
-  it('accepts the page window as its timer source', async () => {
-    let refreshes = 0, now = 999; // 1 ms to the next second, then 200 ms
-    const ticker = startCountdownTicker({ window: win as unknown as CountdownTickerOptions['window'],
-      chart: { now: () => now, refreshOverlay: () => { refreshes++; now = 800; }, isDestroyed: () => false } });
-    await new Promise((resolve) => win.setTimeout(resolve, 60));
-    assert.equal(refreshes, 1);
-    ticker.stop();
-    await new Promise((resolve) => win.setTimeout(resolve, 300));
-    assert.equal(refreshes, 1);
+  it('accepts the page window as its timer source', () => {
+    const timers = fakeTimers();
+    const origSet = win.setTimeout;
+    const origClear = win.clearTimeout;
+    let boundOk = true;
+    (win as unknown as CountdownTickerOptions['window']).setTimeout = function (this: unknown, handler: () => void, delay?: number) {
+      boundOk &&= this === win;
+      return timers.window.setTimeout(handler, delay);
+    };
+    (win as unknown as CountdownTickerOptions['window']).clearTimeout = function (this: unknown, id: number | undefined) {
+      boundOk &&= this === win;
+      return timers.window.clearTimeout(id);
+    };
+    try {
+      let refreshes = 0, now = 999; // 1 ms to the next second, then 200 ms
+      const ticker = startCountdownTicker({ window: win as unknown as CountdownTickerOptions['window'],
+        chart: { now: () => now, refreshOverlay: () => { refreshes++; now = 800; }, isDestroyed: () => false } });
+      assert.deepEqual(timers.delays, [1]);
+      timers.fire();
+      assert.equal(refreshes, 1);
+      assert.deepEqual(timers.delays, [1, 200]);
+      ticker.stop();
+      assert.equal(timers.pending.size, 0);
+      assert.equal(refreshes, 1);
+      assert.equal(boundOk, true);
+    } finally {
+      win.setTimeout = origSet;
+      win.clearTimeout = origClear;
+    }
   });
 });

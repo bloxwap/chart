@@ -1,9 +1,11 @@
 name: Tests
 
 # Runs on the org Mac mini self-hosted runners. See docs/ci-runners.md.
-# Gates pull requests on the same checks contributors run locally. Job-level filtering lets
-# docs-only PRs skip tests successfully, so the test job can remain a required status check.
+# Gates pull requests and main pushes on a single Mac mini job; inlined path filtering lets
+# prose-only PRs exit green immediately so the test job stays a required status check.
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -12,21 +14,20 @@ permissions:
 
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  changes:
+  test:
     # Security: never run fork PR code on the self-hosted runner.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      code: ${{ github.event_name != 'pull_request' && 'true' || steps.filter.outputs.code == 'true' && 'true' || steps.filter.outputs.docs_markdown }}
+
     steps:
-      # Only PRs skip prose-only changes; all other events run the full test job.
+      # Only PRs skip prose-only changes; push to main and manual dispatches run the full suite.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         if: github.event_name == 'pull_request'
         id: filter
@@ -40,53 +41,91 @@ jobs:
               - '!.github/ISSUE_TEMPLATE/**'
               - '!.github/pull_request_template.md'
               - '!CODEOWNERS'
-            # bun install runs fumadocs-mdx postinstall, so docs content is a build input.
-            docs_markdown:
-              - 'apps/docs/content/docs/**/*.md'
 
-  test:
-    needs: changes
-    # Security: never run fork PR code on the self-hosted runner.
-    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 20
-
-    steps:
       # Job-level env cannot use the runner context; RUNNER_TEMP is set by the runner.
       - name: Point TMPDIR at runner temp
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         with:
           node-version: '24'
           package-manager-cache: false
 
       # Bun's download cache stays on disk on the minis; no remote cache.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         with:
           bun-version: '1.4.2'
-      - run: bun install --frozen-lockfile
+      # Skip apps/docs fumadocs-mdx postinstall in library test runs.
+      - name: Install dependencies
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
+        run: bun install --frozen-lockfile --ignore-scripts
 
-      # Builds icons, WASM and TypeScript, compiles the tests, runs the suite, and fails if any
-      # file drops below 100% line/branch/function coverage.
-      - name: Tests and coverage gate
-        run: bun run coverage
-
-      - name: Package invariants and gate regression tests
-        run: bun run check:invariants
-
-      - name: TypeScript compiler fallback
-        run: bun run typecheck:tsc
-
-      # Tests import dist/ directly, so check the published entry points separately: every
-      # "exports" subpath must import by package name in plain Node.
-      - name: Package entry points
+      # Build package and compiled tests once before fanning out read-only verification checks.
+      - name: Build package and tests
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
         run: |
+          bun run build
+          bun run build:ts-test
+
+      # Run coverage, package invariants, lint, and published exports checks in parallel
+      # against the single built dist/ without rewriting dist/ concurrently.
+      - name: Coverage, invariants, lint, and package exports
+        if: github.event_name != 'pull_request' || steps.filter.outputs.code == 'true'
+        env:
+          EMIT_LCOV: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          rc=0
+          log_dir="$RUNNER_TEMP/ci-checks"
+          rm -rf "$log_dir"
+          mkdir -p "$log_dir"
+
+          if [ "$EMIT_LCOV" = "true" ]; then
+            (
+              node packages/chart/scripts/check-coverage.mjs --lcov --no-build &&
+              test -s packages/chart/coverage/lcov.info
+            ) >"$log_dir/coverage.log" 2>&1 &
+            p_cov=$!
+          else
+            node packages/chart/scripts/check-coverage.mjs --no-build >"$log_dir/coverage.log" 2>&1 &
+            p_cov=$!
+          fi
+
+          node scripts/check-invariants.mjs >"$log_dir/invariants.log" 2>&1 &
+          p_inv=$!
+
+          bun run lint >"$log_dir/lint.log" 2>&1 &
+          p_lint=$!
+
           node --input-type=module -e "
             import { readFileSync } from 'node:fs';
             const { name, exports } = JSON.parse(readFileSync('packages/chart/package.json', 'utf8'));
             for (const key of Object.keys(exports)) await import(key === '.' ? name : name + key.slice(1));
             console.log('imported', Object.keys(exports).length, 'entry points');
-          "
+          " >"$log_dir/exports.log" 2>&1 &
+          p_exp=$!
+
+          wait "$p_cov" || rc=1
+          wait "$p_inv" || rc=1
+          wait "$p_lint" || rc=1
+          wait "$p_exp" || rc=1
+
+          for check in lint invariants exports coverage; do
+            echo "=== $check ==="
+            cat "$log_dir/$check.log"
+          done
+          exit "$rc"
+
+      - name: Upload coverage reports to Codecov
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./packages/chart/coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: false

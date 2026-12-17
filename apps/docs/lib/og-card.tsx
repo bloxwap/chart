@@ -12,7 +12,7 @@ import { socialImageSize } from './social';
 // bottom (the Bloxwap brand palette).
 const ink = hig.colors.text.srgb; // --foreground
 const muted = hig.colors.muted.srgb; // --muted-foreground
-const bar: [color: string, share: number][] = [[hig.colors.action.srgb, 62], [hig.colors.info.srgb, 14], ['#b300ff', 10], ['#ff479c', 8], ['#fffb38', 6]];
+const bar: [color: string, share: number][] = [[hig.colors.action.srgb, 62], [hig.colors.info.srgb, 14], ['#b300ff', 10], [hig.colors.negative.srgb, 8], [hig.colors.warning.srgb, 6]];
 // OG fonts use the canonical Latin subset with manifest hash checks (hig#99/#115).
 const assets = Promise.all([
   readOgFont('BloxwapSans-Bold.ttf'),
