@@ -1,4 +1,4 @@
-import { after, describe, it } from 'node:test';
+import { after, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window, type HTMLElement, type HTMLInputElement, type HTMLSelectElement } from 'happy-dom';
 import { createChart, MockContext2D, type Candle, type ChartCanvas, type ChartConfig, type DeepPartial } from '../dist/index.js';
@@ -29,8 +29,20 @@ import {
   type UIDocument,
 } from '../dist/ui/index.js';
 
-const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+const sharedWin = new Window({ url: 'http://localhost/' });
+const activeCleanups: (() => void)[] = [];
+
+function resetSharedWindow(): void {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  sharedWin.document.body.textContent = '';
+  delete (sharedWin.document as unknown as Record<string, unknown>).activeElement;
+}
+
+afterEach(resetSharedWindow);
+after(() => {
+  resetSharedWindow();
+  void sharedWin.happyDOM.close();
+});
 
 function walk(n: number, seed = 7): Candle[] {
   let s = seed;
@@ -55,13 +67,24 @@ class Recorder extends MockContext2D {
   strokes: { style: string; width: number }[] = [];
   fills: string[] = [];
   rects: string[] = [];
+  private pendingRects = 0;
+  beginPath(): void {
+    super.beginPath();
+    this.pendingRects = 0;
+  }
+  rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pendingRects++;
+  }
   stroke(): void {
     super.stroke();
     this.strokes.push({ style: String(this.strokeStyle), width: this.lineWidth });
   }
   fill(): void {
     super.fill();
-    this.fills.push(String(this.fillStyle));
+    const style = String(this.fillStyle);
+    this.fills.push(style);
+    for (let i = 0; i < this.pendingRects; i++) this.rects.push(style);
   }
   fillRect(x: number, y: number, w: number, h: number): void {
     super.fillRect(x, y, w, h);
@@ -85,9 +108,9 @@ interface MountOptions extends Partial<Omit<IndicatorsDialogOptions, 'chart' | '
 }
 
 function mount(options: MountOptions = {}) {
+  resetSharedWindow();
   const { callbacks = true, config = {}, register = [], ...rest } = options;
-  const win = new Window({ url: 'http://localhost/' });
-  windows.push(win);
+  const win = sharedWin;
   const doc = win.document;
   const trigger = doc.createElement('button');
   doc.body.append(trigger);
@@ -110,6 +133,17 @@ function mount(options: MountOptions = {}) {
   const dialog = createIndicatorsDialog({
     chart, document: doc as unknown as UIDocument, ...rest,
     ...(callbacks ? { onChange: () => { changes++; }, onOpen: () => { opens++; } } : {}),
+  });
+  let destroyed = false;
+  const origDestroy = dialog.destroy.bind(dialog);
+  dialog.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origDestroy();
+  };
+  activeCleanups.push(() => {
+    dialog.destroy();
+    chart.destroy();
   });
   const root = dialog.element as unknown as HTMLElement;
   const visible = (node: { closest(selector: string): unknown }): boolean => node.closest('[hidden]') === null;
@@ -508,7 +542,9 @@ describe('indicators dialog: keyboard and focus', () => {
   it('keeps keys from the chart and closes on Escape from anywhere in the page', () => {
     const m = mount();
     let reached = 0;
-    m.doc.addEventListener('keydown', () => { reached++; });
+    const onDocKey = () => { reached++; };
+    m.doc.addEventListener('keydown', onDocKey);
+    activeCleanups.push(() => m.doc.removeEventListener('keydown', onDocKey));
     m.dialog.openPicker();
     m.key(m.searchInput, 'a');
     assert.equal(reached, 0, 'keys typed in the dialog stay in it');
@@ -997,16 +1033,36 @@ describe('indicators dialog: review hardening', () => {
     assert.equal(m.dialog.view, 'picker');
   });
 
-  it('is aria-modal only while open', () => {
+  it('is aria-modal only while open and makes the background inert', () => {
     const m = mount();
+    const outside = m.doc.createElement('div');
+    const alreadyInert = m.doc.createElement('div');
+    alreadyInert.setAttribute('inert', '');
+    m.doc.body.append(outside, alreadyInert);
     assert.equal(m.root.getAttribute('aria-modal'), null);
+    assert.equal(m.trigger.hasAttribute('inert'), false);
     m.dialog.openPicker();
     assert.equal(m.root.getAttribute('aria-modal'), 'true');
+    assert.equal(m.root.hasAttribute('inert'), false);
+    assert.equal(m.trigger.hasAttribute('inert'), true);
+    assert.equal(outside.hasAttribute('inert'), true);
     const id = m.chart.addIndicator({ name: 'rsi' });
     m.dialog.openSettings(id);
     assert.equal(m.root.getAttribute('aria-modal'), 'true');
     m.dialog.close();
     assert.equal(m.root.getAttribute('aria-modal'), null);
+    assert.equal(m.trigger.hasAttribute('inert'), false);
+    assert.equal(outside.hasAttribute('inert'), false);
+    assert.equal(alreadyInert.hasAttribute('inert'), true, 'pre-existing inert state is preserved');
+  });
+
+  it('keeps catalog dataset buttons out of the menu role model', () => {
+    const m = mount();
+    m.dialog.openPicker();
+    const option = m.one('[data-indicator="rsi"]');
+    assert.equal(option.getAttribute('role'), null);
+    assert.equal(option.closest('[role="menu"]'), null);
+    m.dialog.destroy();
   });
 
   it('show/hide in the picker follows the live config, and removing a gone study changes nothing', () => {

@@ -7,7 +7,7 @@
 import type { Candle } from '../core/data.js';
 import { TailState, TailSeries, smallTail, setSeriesValue, type MutableSeries } from './tail.js';
 import type { IndicatorDef } from './types.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 const averages = new WeakMap<MutableSeries, TailState<number[]>>();
 
@@ -108,8 +108,8 @@ export const rsiIndicator: IndicatorDef = {
   defaultParams: { period: 14 },
   defaultColors: ['#7e57c2'],
   defaultPane: 'sub',
-  inputs: [{ key: 'period', label: 'RSI length', min: 1, step: 1, integer: true }],
-  styles: [{ key: 'value', label: 'RSI', colorIndex: 0 }],
+  inputs: [/*#__PURE__*/ intInput('period', 'RSI length')],
+  styles: [/*#__PURE__*/ styleDef('value', 'RSI', 0)],
   update(output, candles, from, params) {
     if (!smallTail(candles.length, from)) return undefined;
     return updateRsi(output.lines[0].values as (number | null)[], candles, from,

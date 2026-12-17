@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { HomeLayout } from 'fumadocs-ui/layouts/home';
-import { baseOptions } from '@/lib/layout.shared';
+import { HomeLayout } from '@/components/home-layout';
 import { InstallCommand } from '@/components/install-command';
 import { SiteFooter } from '@/components/site-footer';
 import { assetUrl, repository } from '@/lib/site';
@@ -26,14 +25,14 @@ const GUIDES: [string, string, string, string][] = [
 
 const RESOURCES: [string, string, string, string][] = [
   ['/llms.txt', '01', 'llms.txt', 'Agent-oriented index of the library and every docs page.'],
-  ['/openapi.json', '02', 'openapi.json', 'OpenAPI 3.1 spec of this site’s machine-readable endpoints.'],
+  ['/openapi.json', '02', 'openapi.json', 'OpenAPI 3.1 spec of this site\'s machine-readable endpoints.'],
   ['/search.json', '03', 'search.json', 'Full-text search index over all documentation.'],
   ['/sitemap.xml', '04', 'sitemap.xml', 'Every public page, with last modification dates.'],
 ];
 
 export default function Developers() {
-  return <HomeLayout {...baseOptions()}>
-    <main className="home">
+  return <HomeLayout>
+    <main id="main-content" className="home" tabIndex={-1}>
       <section className="hero hero--single">
         <div className="hero-copy">
           <p className="eyebrow"><span className="status-dot" /> DEVELOPER PORTAL</p>

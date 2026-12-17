@@ -63,27 +63,27 @@ function normalizedRow(candle: Candle): Candle | null {
  * row winning, and sorts ascending. Returns fresh candles.
  */
 export function normalizeCandles(candles: readonly Candle[]): Candle[] {
-  let increasing = true;
+  const len = candles.length;
+  const rows = new Array<Candle>(len);
+  let write = 0;
   let prev = -Infinity;
-  for (const candle of candles) {
-    if (!(candle.time > prev)) {
-      increasing = false;
-      break;
+  for (let i = 0; i < len; i++) {
+    const row = normalizedRow(candles[i]!);
+    if (row === null) continue;
+    if (row.time > prev) {
+      prev = row.time;
+      rows[write++] = row;
+      continue;
     }
-    prev = candle.time;
-  }
-  if (increasing) {
-    const rows: Candle[] = [];
-    for (const candle of candles) {
-      const row = normalizedRow(candle);
-      if (row !== null) rows.push(row);
+    const byTime = new Map<number, Candle>();
+    for (let j = 0; j < write; j++) byTime.set(rows[j]!.time, rows[j]!);
+    byTime.set(row.time, row);
+    for (let k = i + 1; k < len; k++) {
+      const next = normalizedRow(candles[k]!);
+      if (next !== null) byTime.set(next.time, next);
     }
-    return rows;
+    return [...byTime.values()].sort((a, b) => a.time - b.time);
   }
-  const byTime = new Map<number, Candle>();
-  for (const candle of candles) {
-    const row = normalizedRow(candle);
-    if (row !== null) byTime.set(row.time, row);
-  }
-  return [...byTime.values()].sort((a, b) => a.time - b.time);
+  rows.length = write;
+  return rows;
 }

@@ -38,9 +38,22 @@ describe('createChart', () => {
     assert.ok(canvas.context.calls.length > 10);
     chart.destroy();
   });
-  it('renders scalar-first, then re-renders when wasm arrives', async () => {
+  it('skips redundant re-render on wasm ready when no indicator uses wasm, and re-renders when one does', async () => {
+    const plainDoc = new MockDocument();
+    const plain = createChart({ document: plainDoc, config: { data: candles(30) } });
+    const plainBefore = plainDoc.created[0]?.context.calls.length ?? 0;
+    await plain.ready;
+    assert.equal(plainDoc.created[0]?.context.calls.length ?? 0, plainBefore);
+    plain.destroy();
+
     const doc = new MockDocument();
-    const chart = createChart({ document: doc, config: { data: candles(30) } });
+    const chart = createChart({
+      document: doc,
+      config: {
+        data: candles(30),
+        indicators: [{ id: 'sma-1', name: 'sma', params: { period: 5 }, colors: ['#2962ff'], pane: 'main', visible: true }],
+      },
+    });
     const before = doc.created[0]?.context.calls.length ?? 0;
     await chart.ready;
     const after = doc.created[0]?.context.calls.length ?? 0;

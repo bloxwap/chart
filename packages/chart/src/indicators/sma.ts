@@ -8,7 +8,7 @@ import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
 import { TailState, smallTail } from './tail.js';
 import type { WasmKernels } from '../wasm/loader.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 const wasmStates = new WeakMap<readonly (number | null)[], TailState<number>>();
 
@@ -79,8 +79,8 @@ export const smaIndicator: IndicatorDef = {
   defaultParams: { period: 20 },
   defaultColors: ['#2962ff'],
   defaultPane: 'main',
-  inputs: [{ key: 'period', label: 'Length', min: 1, step: 1, integer: true }],
-  styles: [{ key: 'value', label: 'MA', colorIndex: 0 }],
+  inputs: [/*#__PURE__*/ intInput('period', 'Length')],
+  styles: [/*#__PURE__*/ styleDef('value', 'MA', 0)],
   update(output, candles, from, params, _colors, kernels) {
     if (!smallTail(candles.length, from)) return undefined;
     const period = lengthParam(params, 'period', 20);

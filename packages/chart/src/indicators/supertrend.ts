@@ -9,7 +9,7 @@ import { TailState, smallTail } from './tail.js';
 import type { Candle } from '../core/data.js';
 import { DOWN_COLOR, UP_COLOR, type IndicatorDef } from './types.js';
 import { atrValues } from './atr.js';
-import { lengthParam, numberParam } from './params.js';
+import { lengthParam, numberParam, intInput, styleDef } from './params.js';
 
 const states = new WeakMap<readonly (number | null)[], TailState<number[]>>();
 
@@ -72,12 +72,12 @@ export const supertrendIndicator: IndicatorDef = {
   defaultColors: [UP_COLOR, DOWN_COLOR],
   defaultPane: 'main',
   inputs: [
-    { key: 'period', label: 'ATR length', min: 1, step: 1, integer: true },
+    /*#__PURE__*/ intInput('period', 'ATR length'),
     { key: 'multiplier', label: 'Factor', min: 0.01, step: 0.01 },
   ],
   styles: [
-    { key: 'supertrend', label: 'Up trend', colorIndex: 0 },
-    { key: 'supertrend', label: 'Down trend', colorIndex: 1 },
+    /*#__PURE__*/ styleDef('supertrend', 'Up trend', 0),
+    /*#__PURE__*/ styleDef('supertrend', 'Down trend', 1),
   ],
   update(output, candles, from, params, colors) {
     const values = output.lines[0].values as (number | null)[];

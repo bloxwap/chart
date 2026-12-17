@@ -10,7 +10,7 @@ import type { IndicatorDef, IndicatorLevel } from './types.js';
 import type { StudyMeta } from './study-meta.js';
 import { candleVolume, typicalPrice } from './candle-values.js';
 import { windowSums } from './window-sums.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 /**
  * Writes MFI from index `from`. A flow is `volume · tp`, positive when tp
@@ -21,7 +21,29 @@ import { lengthParam } from './params.js';
  * window without any flow.
  */
 function fillMfi(candles: readonly Candle[], period: number, values: (number | null)[], from: number): void {
+  if (from >= candles.length) return;
   const base = Math.max(0, from - period + 1);
+  if (from === candles.length - 1) {
+    // Zero-allocation single-bar live update reproducing windowSums' block summation bit-for-bit.
+    const start = from - (from % period);
+    const sumRange = (a: number, b: number, step: number): [number, number] => {
+      let pos = 0, neg = 0;
+      for (let j = a; step > 0 ? j <= b : j >= b; j += step) {
+        const price = typicalPrice(candles[j]);
+        const flow = candleVolume(candles[j]) * price;
+        const prev = j > 0 ? typicalPrice(candles[j - 1]) : NaN;
+        if (price > prev) pos += flow;
+        else if (price < prev) neg += flow;
+        else if (j === 0) { pos += flow; neg += flow; }
+      }
+      return [pos, neg];
+    };
+    const [posPre, negPre] = sumRange(start, from, 1);
+    const [posSuf, negSuf] = start > 0 && base < start ? sumRange(start - 1, base, -1) : [0, 0];
+    const positive = posSuf + posPre, negative = negSuf + negPre;
+    values[from] = negative === 0 ? 100 : 100 - 100 / (1 + positive / negative);
+    return;
+  }
   const up = new Float64Array(candles.length - base);
   const down = new Float64Array(candles.length - base);
   let previous = base > 0 ? typicalPrice(candles[base - 1]) : NaN;
@@ -67,11 +89,11 @@ function mfiBands(colors: readonly string[]): IndicatorLevel[] {
 export const mfiMeta: StudyMeta = {
   label: 'Money Flow Index',
   shortName: 'MFI',
-  inputs: [{ key: 'period', label: 'Length', min: 1, max: 2000, step: 1, integer: true }],
+  inputs: [/*#__PURE__*/ intInput('period', 'Length', 1, 2000)],
   styles: [
-    { key: 'mfi', label: 'MFI', colorIndex: 0, kind: 'line' },
-    { key: 'upperBand', label: 'Overbought', colorIndex: 1, kind: 'level' },
-    { key: 'lowerBand', label: 'Oversold', colorIndex: 2, kind: 'level' },
+    /*#__PURE__*/ styleDef('mfi', 'MFI', 0, 'line'),
+    /*#__PURE__*/ styleDef('upperBand', 'Overbought', 1, 'level'),
+    /*#__PURE__*/ styleDef('lowerBand', 'Oversold', 2, 'level'),
   ],
 };
 

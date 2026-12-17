@@ -12,7 +12,7 @@ import type { IndicatorDef, IndicatorLevel } from './types.js';
 import type { WasmKernels } from '../wasm/loader.js';
 import { smallTail, TailSeries, TAIL_HISTORY_MARGIN, setSeriesValue, type MutableSeries } from './tail.js';
 import { rollingCandleExtremes, rollingExtremes, smaSparseValues, updateSparse } from './rolling.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 const rawStates = new WeakMap<readonly (number | null)[], TailSeries>();
 
@@ -73,15 +73,15 @@ export const stochIndicator: IndicatorDef = {
   defaultColors: ['#2962ff', '#ff6d00', '#787b86', '#787b86'],
   defaultPane: 'sub',
   inputs: [
-    { key: 'period', label: '%K length', min: 1, step: 1, integer: true },
-    { key: 'smoothK', label: '%K smoothing', min: 1, step: 1, integer: true },
-    { key: 'smoothD', label: '%D smoothing', min: 1, step: 1, integer: true },
+    /*#__PURE__*/ intInput('period', '%K length'),
+    /*#__PURE__*/ intInput('smoothK', '%K smoothing'),
+    /*#__PURE__*/ intInput('smoothD', '%D smoothing'),
   ],
   styles: [
-    { key: 'k', label: '%K', colorIndex: 0 },
-    { key: 'd', label: '%D', colorIndex: 1 },
-    { key: 'upperBand', label: 'Upper band', colorIndex: 2, kind: 'level' },
-    { key: 'lowerBand', label: 'Lower band', colorIndex: 3, kind: 'level' },
+    /*#__PURE__*/ styleDef('k', '%K', 0),
+    /*#__PURE__*/ styleDef('d', '%D', 1),
+    /*#__PURE__*/ styleDef('upperBand', 'Upper band', 2, 'level'),
+    /*#__PURE__*/ styleDef('lowerBand', 'Lower band', 3, 'level'),
   ],
   update(output, candles, from, params) {
     const period = lengthParam(params, 'period', 14);

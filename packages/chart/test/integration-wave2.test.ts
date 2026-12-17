@@ -137,6 +137,7 @@ type Text = Extract<Op, { kind: 'text' }>;
 /** A MockContext2D that records paint ops with the style in effect, in canvas CSS coordinates. */
 class Rec extends MockContext2D {
   readonly ops: Op[] = [];
+  private pendingRects: [number, number, number, number][] = [];
   private tx = 0;
   private ty = 0;
   private readonly stack: { tx: number; ty: number; fill: string | object; stroke: string | object; alpha: number }[] = [];
@@ -158,6 +159,14 @@ class Rec extends MockContext2D {
     this.tx += x;
     this.ty += y;
   }
+  override beginPath(): void {
+    super.beginPath();
+    this.pendingRects = [];
+  }
+  override rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pendingRects.push([x + this.tx, y + this.ty, w, h]);
+  }
   override stroke(): void {
     super.stroke();
     this.ops.push({ kind: 'paint', color: String(this.strokeStyle) });
@@ -165,6 +174,9 @@ class Rec extends MockContext2D {
   override fill(): void {
     super.fill();
     this.ops.push({ kind: 'paint', color: String(this.fillStyle) });
+    for (const [x, y, w, h] of this.pendingRects) {
+      this.ops.push({ kind: 'rect', color: String(this.fillStyle), alpha: this.globalAlpha, x, y, w, h });
+    }
   }
   override fillRect(x: number, y: number, w: number, h: number): void {
     super.fillRect(x, y, w, h);
@@ -377,7 +389,7 @@ type Mounted = ReturnType<typeof mount>;
  */
 function volumeFollowsHeikinAshi(m: Mounted, alpha: number, up: string, down: string): number {
   const ha = heikinAshi(DATA);
-  const columns = m.ctx.rects().filter((r) => r.alpha === alpha);
+  const columns = m.ctx.rects().filter((r) => r.alpha === alpha).sort((a, b) => a.x - b.x);
   const { from, to } = m.chart.scale.visibleRange();
   assert.equal(columns.length, to - from, 'one column per visible bar');
   for (const [k, column] of columns.entries()) {

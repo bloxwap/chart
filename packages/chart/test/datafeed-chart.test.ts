@@ -7,6 +7,7 @@ import {
   RETRY_BACKOFF_MS,
   attachDatafeed,
   bucketStartMs,
+  createCoreDatafeedChart,
   createDatafeedChart,
   createLiveBarFolder,
   type Candle,
@@ -810,5 +811,22 @@ describe('state, errors and teardown', () => {
     assert.equal(hl.requests.length, 0);
     datafeed.destroy();
     chart.destroy();
+  });
+
+  it('createCoreDatafeedChart creates a lean chart without built-in indicators/drawings', async () => {
+    const hl = new FakeHyperliquid(() => START);
+    const df = createCoreDatafeedChart({
+      container: new MockCanvas(600, 300),
+      config: { wasm: false },
+      fetchBars: hl.fetchBars,
+      now: () => START,
+      symbol: 'BTC',
+      intervalMs: M15,
+    });
+    assert.deepEqual(df.chart.indicators.names(), []);
+    assert.deepEqual(df.chart.drawings.names(), []);
+    await idle();
+    assert.equal(df.chart.dataLength, 500);
+    df.destroy();
   });
 });

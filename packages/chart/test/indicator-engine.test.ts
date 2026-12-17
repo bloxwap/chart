@@ -46,6 +46,7 @@ class StyleRecorder extends MockContext2D {
   texts: { text: string; style: unknown }[] = [];
   private dash: readonly number[] = [];
   private start: number[] | undefined;
+  private pendingRects = 0;
   setLineDash(segments: number[]): void {
     super.setLineDash(segments);
     this.dash = segments;
@@ -53,6 +54,11 @@ class StyleRecorder extends MockContext2D {
   beginPath(): void {
     super.beginPath();
     this.start = undefined;
+    this.pendingRects = 0;
+  }
+  rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pendingRects++;
   }
   moveTo(x: number, y: number): void {
     super.moveTo(x, y);
@@ -70,6 +76,7 @@ class StyleRecorder extends MockContext2D {
   fill(): void {
     super.fill();
     this.fills.push(this.fillStyle);
+    for (let i = 0; i < this.pendingRects; i++) this.rects.push(this.fillStyle);
   }
   fillText(text: string, x: number, y: number): void {
     super.fillText(text, x, y);
@@ -208,6 +215,20 @@ describe('line styles', () => {
     const plain = paint({ pane: 'main', lines: [lineOf('d', [10, 20], { style: 'dots' })] }, 2);
     assert.deepEqual(coords(plain, 'ellipse').map((c) => c[2]), [2, 2]);
     assert.deepEqual(plain.fills, ['#123456']);
+    // Logarithmic price scale + continuous time slots hit the non-linear fallbacks for lines and dots.
+    const ctxNL = new StyleRecorder();
+    const tsNL = new TimeScale(10, 100);
+    tsNL.setSlots([0, 3, 4]);
+    const psNL = new PriceScale();
+    psNL.height = 100;
+    psNL.mode = 'logarithmic';
+    psNL.setRange(1, 100);
+    drawIndicator(ctxNL, {
+      pane: 'main',
+      lines: [lineOf('l', [10, 20, 40]), lineOf('d', [10, 20, 40], { style: 'dots' })],
+    }, { from: 0, to: 3 }, tsNL, psNL, 3);
+    assert.equal(ctxNL.countCalls('lineTo'), 2);
+    assert.equal(ctxNL.countCalls('ellipse'), 3);
   });
   it('breaks the path where per-index colors change and colors missing entries with the base color', () => {
     const ctx = paint({ pane: 'main', lines: [lineOf('st', [null, 10, 20, 30, 40, 50], {

@@ -10,13 +10,7 @@ import type { Candle } from '../core/data.js';
 import { TailState } from './tail.js';
 import type { WasmKernels } from '../wasm/loader.js';
 
-/**
- * Sliding-window maximum of the last `period` values (floored). NaN before
- * `period - 1`, for windows containing NaN, and everywhere when `period` is
- * below 1 or above the length. O(length) for any period; identical to the
- * WASM `rollingMax` kernel on f32 inputs.
- */
-export function rollingMaxValues(values: ArrayLike<number>, period: number): Float64Array {
+function rollingExtremeValues(values: ArrayLike<number>, period: number, isMax: boolean): Float64Array {
   const length = values.length;
   const out = new Float64Array(length);
   const window = Math.floor(period);
@@ -26,7 +20,7 @@ export function rollingMaxValues(values: ArrayLike<number>, period: number): Flo
   let acc = values[window - 1];
   suffix[window - 1] = acc;
   for (let i = window - 2; i >= 0; i--) {
-    acc = Math.max(acc, values[i]);
+    acc = isMax ? Math.max(acc, values[i]) : Math.min(acc, values[i]);
     suffix[i] = acc;
   }
   out.fill(NaN, 0, window - 1);
@@ -36,18 +30,18 @@ export function rollingMaxValues(values: ArrayLike<number>, period: number): Flo
     let prefix = values[start];
     const limit = Math.min(end, start + window - 1);
     for (let i = start; i < limit; i++) {
-      if (i > start) prefix = Math.max(prefix, values[i]);
-      out[i] = Math.max(suffix[i - start + 1], prefix);
+      if (i > start) prefix = isMax ? Math.max(prefix, values[i]) : Math.min(prefix, values[i]);
+      out[i] = isMax ? Math.max(suffix[i - start + 1], prefix) : Math.min(suffix[i - start + 1], prefix);
     }
     if (end === start + window) {
       const last = end - 1;
-      prefix = window === 1 ? values[last] : Math.max(prefix, values[last]);
+      prefix = window === 1 ? values[last] : isMax ? Math.max(prefix, values[last]) : Math.min(prefix, values[last]);
       out[last] = prefix;
       if (end < length) {
         acc = values[last];
         suffix[window - 1] = acc;
         for (let k = window - 2; k >= 0; k--) {
-          acc = Math.max(acc, values[start + k]);
+          acc = isMax ? Math.max(acc, values[start + k]) : Math.min(acc, values[start + k]);
           suffix[k] = acc;
         }
       }
@@ -56,45 +50,19 @@ export function rollingMaxValues(values: ArrayLike<number>, period: number): Flo
   return out;
 }
 
+/**
+ * Sliding-window maximum of the last `period` values (floored). NaN before
+ * `period - 1`, for windows containing NaN, and everywhere when `period` is
+ * below 1 or above the length. O(length) for any period; identical to the
+ * WASM `rollingMax` kernel on f32 inputs.
+ */
+export function rollingMaxValues(values: ArrayLike<number>, period: number): Float64Array {
+  return rollingExtremeValues(values, period, true);
+}
+
 /** Sliding-window minimum; semantics as {@link rollingMaxValues}. */
 export function rollingMinValues(values: ArrayLike<number>, period: number): Float64Array {
-  const length = values.length;
-  const out = new Float64Array(length);
-  const window = Math.floor(period);
-  if (!(window >= 1 && window <= length)) return out.fill(NaN);
-  // Block prefix/suffix extremes using an O(window) L1-resident suffix buffer.
-  const suffix = new Float64Array(window);
-  let acc = values[window - 1];
-  suffix[window - 1] = acc;
-  for (let i = window - 2; i >= 0; i--) {
-    acc = Math.min(acc, values[i]);
-    suffix[i] = acc;
-  }
-  out.fill(NaN, 0, window - 1);
-  out[window - 1] = suffix[0];
-  for (let start = window; start < length; start += window) {
-    const end = Math.min(start + window, length);
-    let prefix = values[start];
-    const limit = Math.min(end, start + window - 1);
-    for (let i = start; i < limit; i++) {
-      if (i > start) prefix = Math.min(prefix, values[i]);
-      out[i] = Math.min(suffix[i - start + 1], prefix);
-    }
-    if (end === start + window) {
-      const last = end - 1;
-      prefix = window === 1 ? values[last] : Math.min(prefix, values[last]);
-      out[last] = prefix;
-      if (end < length) {
-        acc = values[last];
-        suffix[window - 1] = acc;
-        for (let k = window - 2; k >= 0; k--) {
-          acc = Math.min(acc, values[start + k]);
-          suffix[k] = acc;
-        }
-      }
-    }
-  }
-  return out;
+  return rollingExtremeValues(values, period, false);
 }
 
 /** Exact price extremes without materializing high/low columns. */
@@ -170,8 +138,8 @@ export function rollingExtremes(
   kernels: WasmKernels | null,
 ): { max: ArrayLike<number>; min: ArrayLike<number> } {
   if (kernels === null) return { max: rollingMaxValues(high, period), min: rollingMinValues(low, period) };
-  const hi32 = new Float32Array(high);
-  const lo32 = low === high ? hi32 : new Float32Array(low);
+  const hi32 = high instanceof Float32Array ? high : new Float32Array(high);
+  const lo32 = low === high ? hi32 : low instanceof Float32Array ? low : new Float32Array(low);
   return {
     max: kernels.rollingMax(hi32, period),
     min: kernels.rollingMin(lo32, period),

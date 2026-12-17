@@ -44,6 +44,8 @@ const html = (await readFile(demo, 'utf8'))
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
     .cts-theme.cts-theme { --cts-font: ${SANS}; --cts-mono: ${MONO}; }`)
   .replace(/@font-face \{[^}]+\}/g, '')
+  .replace('../assets/fonts/Geist-Regular.woff2', '../assets/bloxwap-font/fonts/BloxwapSans/BloxwapSans-Variable.woff2')
+  .replace('../assets/fonts/GeistMono-Regular.woff2', '../assets/bloxwap-font/fonts/BloxwapMono/BloxwapMono-Variable.woff2')
   .replaceAll("'Geist'", "'Bloxwap Sans'")
   .replaceAll('12px "Geist"', '12px "Bloxwap Sans"')
   .replaceAll('12px "Geist Mono"', '12px "Bloxwap Mono"')

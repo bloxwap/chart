@@ -395,7 +395,9 @@ describe('live candle animation', () => {
     assert.ok(visual.low > target.low && visual.low < previous.low);
     assert.ok(visual.high < target.high && visual.high > previous.high);
     const ps = view().panes[0].priceScale;
-    const body = canvas.context.callsNamed('fillRect').at(-1)!;
+    const bodyWidth = Math.max(1, Math.floor(view().timeScale.barSpacing * 0.7));
+    const lastBodyX = Math.round(x) - Math.floor(bodyWidth / 2);
+    const body = canvas.context.callsNamed('rect').filter((c) => c[1] === lastBodyX && c[3] === bodyWidth).at(-1)!;
     close(body[2] as number, Math.min(ps.priceToY(visual.open), ps.priceToY(visual.close)));
     close(body[4] as number, Math.max(1, Math.abs(ps.priceToY(visual.open) - ps.priceToY(visual.close))));
     frames.settle();

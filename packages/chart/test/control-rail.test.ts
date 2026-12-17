@@ -1,4 +1,4 @@
-import { after, describe, it } from 'node:test';
+import { after, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window, type Element, type HTMLElement } from 'happy-dom';
 import { MockContext2D, createChart, type Candle, type ChartCanvas } from '../dist/index.js';
@@ -17,19 +17,66 @@ import {
   type UIElement,
 } from '../dist/ui/index.js';
 
+class FakeTimers {
+  time = 0;
+  private seq = 0;
+  private readonly queue = new Map<number, { at: number; fn: () => void }>();
+  setTimeout = (fn: () => void, ms = 0): number => {
+    const id = ++this.seq;
+    this.queue.set(id, { at: this.time + Math.max(0, ms), fn });
+    return id;
+  };
+  clearTimeout = (id: number | undefined): void => {
+    if (id !== undefined) this.queue.delete(id);
+  };
+  tick(ms: number): void {
+    this.time += ms;
+    for (const [id, t] of [...this.queue]) if (t.at <= this.time && this.queue.delete(id)) t.fn();
+  }
+  clear(): void {
+    this.queue.clear();
+  }
+}
+
 const data: Candle[] = Array.from({ length: 40 }, (_, i) => ({ time: 1_700_000_000 + i * 900, open: 100 + i, high: 104 + i, low: 98 + i, close: 102 + i, volume: 10 }));
-const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+const sharedWin = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+const sharedTimers = new FakeTimers();
+Object.assign(sharedWin, { setTimeout: sharedTimers.setTimeout, clearTimeout: sharedTimers.clearTimeout });
+const activeCleanups: (() => void)[] = [];
+
+function resetSharedWindow(): void {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  sharedTimers.clear();
+  sharedWin.document.body.textContent = '';
+}
+
+afterEach(resetSharedWindow);
+after(() => {
+  resetSharedWindow();
+  void sharedWin.happyDOM.close();
+});
 
 function mount(options: Partial<Omit<ControlRailOptions, 'chart' | 'document' | 'container'>> = {}) {
-  const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
-  windows.push(win);
+  resetSharedWindow();
+  const win = sharedWin;
+  const timers = sharedTimers;
   const doc = win.document;
   const canvas: ChartCanvas = { width: 640, height: 400, getContext: () => new MockContext2D() };
   const chart = createChart({ container: canvas, config: { wasm: false, data } });
   const host = doc.createElement('div');
   doc.body.append(host);
   const rail = createControlRail({ chart, document: doc as unknown as UIDocument, container: host as unknown as UIElement, ...options });
+  let destroyed = false;
+  const origDestroy = rail.destroy.bind(rail);
+  rail.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origDestroy();
+  };
+  activeCleanups.push(() => {
+    rail.destroy();
+    chart.destroy();
+  });
   const root = rail.element as unknown as HTMLElement;
   const q = <T extends Element = HTMLElement>(selector: string) => doc.querySelector(selector) as unknown as T;
   const qa = (selector: string) => [...doc.querySelectorAll(selector)] as unknown as HTMLElement[];
@@ -42,7 +89,7 @@ function mount(options: Partial<Omit<ControlRailOptions, 'chart' | 'document' | 
   const menus = () => qa('.cts-control-rail-menu');
   const item = (menu: HTMLElement, label: string) => [...menu.querySelectorAll('.cts-item')].find((b) => b.textContent === label) as unknown as HTMLElement;
   const tfBtn = () => q('.cts-control-rail .cts-rail-scroll > .cts-btn');
-  return { win, doc, chart, host, rail, root, q, qa, click, key, menus, item, tfBtn };
+  return { win, timers, doc, chart, host, rail, root, q, qa, click, key, menus, item, tfBtn };
 }
 
 type State = { symbol: string | null; intervalMs: number | null };
@@ -60,10 +107,8 @@ function feed(initial: State, subscribe = true) {
 
 describe('control rail: layout', () => {
   it('stacks timeframe, chart type, indicators, scale toggles and slots in a nav rail', () => {
-    const win = new Window();
-    windows.push(win);
-    const top = [win.document.createElement('button')] as unknown as UIElement[];
-    const bottom = [win.document.createElement('button'), win.document.createElement('button')] as unknown as UIElement[];
+    const top = [sharedWin.document.createElement('button')] as unknown as UIElement[];
+    const bottom = [sharedWin.document.createElement('button'), sharedWin.document.createElement('button')] as unknown as UIElement[];
     let indicators = 0;
     const m = mount({ onIndicators: () => { indicators++; }, slots: { top, bottom } });
     assert.equal(m.root.parentElement, m.host as unknown as HTMLElement, 'appended to the container');
@@ -275,8 +320,8 @@ describe('control rail: flyouts and theme', () => {
   });
 
   it('shares the toolbar flyouts, one menu open at a time, and leaves them usable after destroy', () => {
-    const win = new Window({ url: 'http://localhost/' });
-    windows.push(win);
+    resetSharedWindow();
+    const win = sharedWin;
     const doc = win.document;
     const canvas: ChartCanvas = { width: 640, height: 400, getContext: () => new MockContext2D() };
     const chart = createChart({ container: canvas, config: { wasm: false, data } });
@@ -309,10 +354,10 @@ describe('control rail: flyouts and theme', () => {
     toolbar.destroy();
   });
 
-  it('opens a menu on mouse hover, like the drawing rail', async () => {
+  it('opens a menu on mouse hover, like the drawing rail', () => {
     const m = mount();
     m.tfBtn().dispatchEvent(new m.win.PointerEvent('pointerenter', { pointerType: 'mouse' }));
-    await new Promise((resolve) => setTimeout(resolve, HOVER_OPEN_MS + 40));
+    m.timers.tick(HOVER_OPEN_MS + 40);
     assert.ok(m.menus()[0]!.classList.contains('cts-open'));
     m.rail.destroy();
   });

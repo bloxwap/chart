@@ -29,7 +29,8 @@ import { CHART_THEMES, type ThemeName } from '../themes.js';
 import { DrawingController, ZOOM_TOOL, type CursorMode } from './controller.js';
 import { targetWithin, type UIDocument, type UIElement, type UIEvent, type UIFileInput, type UIStorage, type UITextInput } from './host.js';
 import { icon } from './icons.js';
-import { DISCLOSURE_SVG, Flyouts, el, iconButton, menuItem, menuLabel, menuSeparator, requireWindow, setButtonIcon } from './menu.js';
+import { Flyouts, el, iconButton, menuItem, menuLabel, menuSeparator, requireWindow, setButtonIcon } from './menu.js';
+import { menuControls } from './menu-controls.js';
 import { injectStyles } from './styles.js';
 import { SmoothScroll } from '../core/scroll.js';
 import { SmoothZoom, type FrameScheduler } from '../core/zoom.js';
@@ -227,21 +228,19 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
   // ------------------------------------------------------------ rail
 
   const groupButtons = new Map<string, UIElement>();
-  const toolItems = new Map<string, UIElement[]>();
+  const toolItems = new Map<string, { item: UIElement; favorite: UIElement }[]>();
+  const { dropdown } = menuControls(doc, flyouts, cleanups);
   const divider = (): void => railScroll.append(el(doc, 'div', 'cts-rail-divider'));
 
   /** Main button (runs `onMain`) + gutter chevron (opens `menu`); hover opens too. */
-  const railGroup = (id: string, title: string, iconName: string, menu: UIElement, onMain: () => void): UIElement => {
+  const railGroup = (id: string, title: string, iconName: string, menu: UIElement, onMain: () => void,
+    items: readonly UIElement[] | (() => readonly UIElement[])): UIElement => {
     const group = el(doc, 'div', 'cts-group');
     const main = iconButton(doc, iconName, title);
-    const more = el(doc, 'button', 'cts-more', DISCLOSURE_SVG);
+    const more = el(doc, 'button', 'cts-more');
     more.title = `More: ${title.toLowerCase()}`;
     more.setAttribute('type', 'button');
-    more.setAttribute('aria-haspopup', 'menu');
-    more.addEventListener('click', (e) => {
-      e.stopPropagation();
-      flyouts.toggle(menu, group, more);
-    });
+    dropdown(more, menu, items, group);
     main.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       flyouts.toggle(menu, group, more);
@@ -250,7 +249,7 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
       flyouts.close();
       onMain();
     });
-    flyouts.hover(group, menu, group, more);
+    cleanups.push(flyouts.hover(group, menu, group, more));
     group.append(main, more);
     railScroll.append(group);
     groupButtons.set(id, main);
@@ -280,11 +279,13 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     cursorItems.set(c.name, item);
     cursorMenu.append(item);
   }
-  railGroup('cursors', 'Cursor', 'cursor-cross', cursorMenu, () => controller.setCursor(controller.cursor));
+  railGroup('cursors', 'Cursor', 'cursor-cross', cursorMenu, () => controller.setCursor(controller.cursor), [...cursorItems.values()]);
 
   // Drawing tool groups, straight from the catalog.
   const favorites = new Set<string>(readFavorites());
-  const toolItem = (name: string): UIElement => {
+  const toolItem = (name: string): { row: UIElement; controls: UIElement[] } => {
+    const row = el(doc, 'div', 'cts-tool-row');
+    row.setAttribute('role', 'none');
     const item = menuItem(doc, {
       icon: name,
       label: controller.label(name),
@@ -293,24 +294,31 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
         flyouts.close();
       },
     });
-    const fav = el(doc, 'span', 'cts-fav');
-    fav.addEventListener('click', (e) => {
+    const favorite = el(doc, 'button', 'cts-fav');
+    favorite.setAttribute('type', 'button');
+    favorite.setAttribute('role', 'menuitemcheckbox');
+    favorite.addEventListener('click', (e) => {
       e.stopPropagation();
       toggleFavorite(name);
     });
-    item.append(fav);
-    toolItems.set(name, [...(toolItems.get(name) ?? []), item]);
-    return item;
+    row.append(item, favorite);
+    toolItems.set(name, [...(toolItems.get(name) ?? []), { item, favorite }]);
+    return { row, controls: [item, favorite] };
   };
   for (const group of TOOL_GROUPS) {
     if (group.id === 'icons') continue;
     const menu = flyouts.create();
+    const items: UIElement[] = [];
     group.sections.forEach((section, i) => {
       if (i > 0) menu.append(menuSeparator(doc));
       menu.append(menuLabel(doc, section.title));
-      for (const tool of section.tools) menu.append(toolItem(tool.name));
+      for (const tool of section.tools) {
+        const { row, controls } = toolItem(tool.name);
+        menu.append(row);
+        items.push(...controls);
+      }
     });
-    railGroup(group.id, group.label, GROUP_ICONS[group.id]!, menu, () => controller.arm(controller.lastTool(group.id)!));
+    railGroup(group.id, group.label, GROUP_ICONS[group.id]!, menu, () => controller.arm(controller.lastTool(group.id)!), items);
   }
 
   // Icons: emoji / sticker / icon picker.
@@ -320,41 +328,47 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
   picker.append(tabs, grid);
   let pickerTab = GLYPH_SETS[0]!;
   let lastGlyph = { tool: 'emoji', text: '😀' };
+  let pickerItems: UIElement[] = [];
   const renderPicker = (): void => {
-    tabs.replaceChildren(
-      ...GLYPH_SETS.map((set) => {
-        const tab = el(doc, 'button', `cts-tab${set === pickerTab ? ' cts-active' : ''}`);
-        tab.textContent = set.label;
-        tab.addEventListener('click', () => {
-          pickerTab = set;
-          renderPicker();
-        });
-        return tab;
-      }),
-    );
-    grid.replaceChildren(
-      ...pickerTab.items.map((ch) => {
-        const b = el(doc, 'button', 'cts-glyph');
-        b.textContent = ch;
-        b.title = `Place ${ch}`;
-        b.addEventListener('click', () => {
-          lastGlyph = { tool: pickerTab.tool, text: ch };
-          controller.arm(pickerTab.tool, { text: ch });
-          flyouts.close();
-        });
-        return b;
-      }),
-    );
+    const tabItems = GLYPH_SETS.map((set) => {
+      const tab = el(doc, 'button', `cts-tab${set === pickerTab ? ' cts-active' : ''}`);
+      tab.textContent = set.label;
+      tab.setAttribute('type', 'button');
+      tab.setAttribute('role', 'menuitemradio');
+      tab.setAttribute('aria-checked', String(set === pickerTab));
+      tab.addEventListener('click', () => {
+        const refocus = picker.contains(doc.activeElement);
+        pickerTab = set;
+        renderPicker();
+        if (refocus) pickerItems[GLYPH_SETS.indexOf(set)].focus();
+      });
+      return tab;
+    });
+    tabs.replaceChildren(...tabItems);
+    const glyphItems = pickerTab.items.map((ch) => {
+      const b = el(doc, 'button', 'cts-glyph');
+      b.textContent = ch;
+      b.title = `Place ${ch}`;
+      b.setAttribute('type', 'button');
+      b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', () => {
+        lastGlyph = { tool: pickerTab.tool, text: ch };
+        controller.arm(pickerTab.tool, { text: ch });
+        flyouts.close();
+      });
+      return b;
+    });
+    grid.replaceChildren(...glyphItems);
+    pickerItems = [...tabItems, ...glyphItems];
   };
   renderPicker();
-  railGroup('icons', 'Icons', 'emoji', picker, () => controller.arm(lastGlyph.tool, { text: lastGlyph.text }));
+  railGroup('icons', 'Icons', 'emoji', picker, () => controller.arm(lastGlyph.tool, { text: lastGlyph.text }), () => pickerItems);
 
   divider();
 
   const measureBtn = railButton('ruler', 'Measure (date and price range)', () => controller.arm('date-price-range'));
   const zoomMenu = flyouts.create();
-  zoomMenu.append(
-    menuLabel(doc, 'Zoom'),
+  const zoomItems = [
     menuItem(doc, { icon: 'zoom-in', label: 'Zoom in (drag a range)', onClick: () => { controller.arm(ZOOM_TOOL); flyouts.close(); } }),
     menuItem(doc, {
       icon: 'zoom-out',
@@ -376,8 +390,9 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
         flyouts.close();
       },
     }),
-  );
-  railGroup('zoom', 'Zoom in', 'zoom-in', zoomMenu, () => controller.arm(ZOOM_TOOL));
+  ];
+  zoomMenu.append(menuLabel(doc, 'Zoom'), ...zoomItems);
+  railGroup('zoom', 'Zoom in', 'zoom-in', zoomMenu, () => controller.arm(ZOOM_TOOL), zoomItems);
 
   divider();
 
@@ -388,7 +403,7 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
   magnetMenu.append(menuLabel(doc, 'Snap points to bar OHLC'), weakItem, strongItem);
   let lastMagnet: 'weak' | 'strong' = 'weak';
   const magnetBtn = railGroup('magnet', 'Magnet mode', 'magnet', magnetMenu, () =>
-    controller.setMagnet(controller.magnet === 'off' ? lastMagnet : 'off'),
+    controller.setMagnet(controller.magnet === 'off' ? lastMagnet : 'off'), [weakItem, strongItem],
   );
   const stayBtn = railButton('pencil-lock', 'Stay in drawing mode', () => controller.setStay(!controller.stay));
   const lockBtn = railButton('unlock', 'Lock all drawings', () => controller.setLocked(!controller.locked));
@@ -406,13 +421,13 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     },
   });
   hideMenu.append(menuLabel(doc, 'Visibility'), hideDrawings, hideIndicators, hideAll);
-  const hideBtn = railGroup('hide', 'Hide all drawings', 'eye', hideMenu, () => controller.setHidden(!controller.drawingsHidden, controller.indicatorsHidden));
+  const hideBtn = railGroup('hide', 'Hide all drawings', 'eye', hideMenu, () => controller.setHidden(!controller.drawingsHidden, controller.indicatorsHidden),
+    [hideDrawings, hideIndicators, hideAll]);
 
   divider();
 
   const removeMenu = flyouts.create();
-  removeMenu.append(
-    menuLabel(doc, 'Remove'),
+  const removeItems = [
     menuItem(doc, { icon: 'trash', label: 'Remove drawings', onClick: () => { controller.removeDrawings(); flyouts.close(); } }),
     menuItem(doc, { icon: 'trash', label: 'Remove indicators', onClick: () => { controller.removeIndicators(); flyouts.close(); } }),
     menuItem(doc, {
@@ -424,8 +439,9 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
         flyouts.close();
       },
     }),
-  );
-  railGroup('remove', 'Remove drawings', 'trash', removeMenu, () => controller.removeDrawings());
+  ];
+  removeMenu.append(menuLabel(doc, 'Remove'), ...removeItems);
+  railGroup('remove', 'Remove drawings', 'trash', removeMenu, () => controller.removeDrawings(), removeItems);
 
   divider();
   const favBtn = railButton('star', 'Show favorite tools', () => {
@@ -553,13 +569,14 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
       return b;
     });
     favBar.replaceChildren(grip, ...buttons);
-    for (const [name, items] of toolItems) {
-      for (const item of items) {
-        const fav = item.querySelector('.cts-fav') as UIElement;
+    for (const [name, entries] of toolItems) {
+      for (const { favorite } of entries) {
         const on = favorites.has(name);
-        fav.classList.toggle('cts-on', on);
-        fav.innerHTML = icon(on ? 'star-filled' : 'star', 16);
-        fav.title = on ? 'Remove from favorites' : 'Add to favorites';
+        favorite.classList.toggle('cts-on', on);
+        favorite.innerHTML = icon(on ? 'star-filled' : 'star', 16);
+        favorite.title = `${on ? 'Remove' : 'Add'} ${controller.label(name)} ${on ? 'from' : 'to'} favorites`;
+        favorite.setAttribute('aria-label', favorite.title);
+        favorite.setAttribute('aria-checked', String(on));
       }
     }
     sync();
@@ -730,6 +747,9 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     toastEl?.remove();
     win.clearTimeout(toastTimer);
     const t = el(doc, 'div', 'cts-toast');
+    t.setAttribute('role', 'status');
+    t.setAttribute('aria-live', 'polite');
+    t.setAttribute('aria-atomic', 'true');
     t.textContent = text;
     overlayRoot.append(t);
     toastEl = t;
@@ -814,7 +834,7 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     cursorBtn.title = `Cursor: ${CURSOR_MODES.find((c) => c.name === controller.cursor)!.label}`;
     for (const [name, item] of cursorItems) item.classList.toggle('cts-active', name === controller.cursor);
     measureBtn.classList.toggle('cts-armed', measuring);
-    for (const [name, items] of toolItems) for (const item of items) item.classList.toggle('cts-active', name === tool);
+    for (const [name, entries] of toolItems) for (const { item } of entries) item.classList.toggle('cts-active', name === tool);
     for (const [name, b] of favButtons) b.classList.toggle('cts-armed', name === tool);
 
     if (controller.magnet !== 'off') lastMagnet = controller.magnet;

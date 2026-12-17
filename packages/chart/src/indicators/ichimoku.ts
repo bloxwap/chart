@@ -11,7 +11,7 @@
 import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
 import { rollingCandleExtremes } from './rolling.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 /** Ichimoku line values aligned to their source bars (apply the offsets when plotting). */
 export interface IchimokuValues {
@@ -75,19 +75,19 @@ export const ichimokuIndicator: IndicatorDef = {
   defaultColors: ['#2962ff', '#b71c1c', '#43a047', '#a5d6a7', '#ef9a9a', 'rgba(67, 160, 71, 0.1)', 'rgba(244, 67, 54, 0.1)'],
   defaultPane: 'main',
   inputs: [
-    { key: 'conversion', label: 'Conversion line length', min: 1, step: 1, integer: true },
-    { key: 'base', label: 'Base line length', min: 1, step: 1, integer: true },
-    { key: 'span', label: 'Leading span B length', min: 1, step: 1, integer: true },
-    { key: 'displacement', label: 'Lagging span', min: 1, step: 1, integer: true },
+    /*#__PURE__*/ intInput('conversion', 'Conversion line length'),
+    /*#__PURE__*/ intInput('base', 'Base line length'),
+    /*#__PURE__*/ intInput('span', 'Leading span B length'),
+    /*#__PURE__*/ intInput('displacement', 'Lagging span'),
   ],
   styles: [
-    { key: 'tenkan', label: 'Conversion line', colorIndex: 0 },
-    { key: 'kijun', label: 'Base line', colorIndex: 1 },
-    { key: 'chikou', label: 'Lagging span', colorIndex: 2 },
-    { key: 'senkouA', label: 'Leading span A', colorIndex: 3 },
-    { key: 'senkouB', label: 'Leading span B', colorIndex: 4 },
-    { key: 'kumo', label: 'Kumo bullish', colorIndex: 5, kind: 'fill' },
-    { key: 'kumo', label: 'Kumo bearish', colorIndex: 6, kind: 'fill' },
+    /*#__PURE__*/ styleDef('tenkan', 'Conversion line', 0),
+    /*#__PURE__*/ styleDef('kijun', 'Base line', 1),
+    /*#__PURE__*/ styleDef('chikou', 'Lagging span', 2),
+    /*#__PURE__*/ styleDef('senkouA', 'Leading span A', 3),
+    /*#__PURE__*/ styleDef('senkouB', 'Leading span B', 4),
+    /*#__PURE__*/ styleDef('kumo', 'Kumo bullish', 5, 'fill'),
+    /*#__PURE__*/ styleDef('kumo', 'Kumo bearish', 6, 'fill'),
   ],
   update(output, candles, from, params) {
     const [conversion, base, span] = lengths(params);

@@ -18,6 +18,7 @@
 import type { Candle } from '../core/data.js';
 import { candleDelta, candleDeltas, type FootprintSource } from '../core/footprint.js';
 import { DOWN_COLOR, UP_COLOR, type IndicatorDef } from './types.js';
+import { styleDef } from './params.js';
 
 /**
  * The Delta indicator definition over `source` (name `'delta'`, sub pane, no
@@ -34,8 +35,8 @@ export function createDeltaIndicator(source: FootprintSource): IndicatorDef {
     defaultPane: 'sub',
     inputs: [],
     styles: [
-      { key: 'delta', label: 'Buying', colorIndex: 0, kind: 'histogram' },
-      { key: 'delta', label: 'Selling', colorIndex: 1, kind: 'histogram' },
+      /*#__PURE__*/ styleDef('delta', 'Buying', 0, 'histogram'),
+      /*#__PURE__*/ styleDef('delta', 'Selling', 1, 'histogram'),
     ],
     update(output, candles: readonly Candle[], from: number) {
       const values = output.bars!.values as number[];

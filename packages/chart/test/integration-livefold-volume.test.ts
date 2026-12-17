@@ -13,9 +13,22 @@ import { MockContext2D, type ChartCanvas } from '../dist/dom.js';
 
 interface Rect { x: number; y: number; w: number; h: number; fill: unknown; alpha: number }
 
-/** Records each fillRect with the fill style and alpha in effect. */
+/** Records each filled rect (fillRect and batched beginPath/rect/fill) with the fill style and alpha in effect. */
 class RectRecorder extends MockContext2D {
   readonly rects: Rect[] = [];
+  private pending: { x: number; y: number; w: number; h: number }[] = [];
+  override beginPath(): void {
+    super.beginPath();
+    this.pending = [];
+  }
+  override rect(x: number, y: number, w: number, h: number): void {
+    super.rect(x, y, w, h);
+    this.pending.push({ x, y, w, h });
+  }
+  override fill(): void {
+    super.fill();
+    for (const r of this.pending) this.rects.push({ ...r, fill: this.fillStyle, alpha: this.globalAlpha });
+  }
   override fillRect(x: number, y: number, w: number, h: number): void {
     super.fillRect(x, y, w, h);
     this.rects.push({ x, y, w, h, fill: this.fillStyle, alpha: this.globalAlpha });
@@ -57,7 +70,7 @@ function overlayBars(ctx: RectRecorder): Rect[] {
     assert.ok([r.x, r.y, r.w, r.h].every(Number.isFinite), 'overlay rects are finite');
     assert.ok(r.h >= 1);
   }
-  return bars;
+  return bars.sort((a, b) => a.x - b.x);
 }
 
 /** Runs `action` and returns the overlay bars of the frame(s) it drew. */

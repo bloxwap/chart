@@ -94,6 +94,16 @@ function strokeLine(
   let color = line.color;
   let lastY = 0;
   const end = Math.min(to, values.length + offset);
+  const last = length - 1;
+  const linearX = timeScale.slots === null;
+  const tsWidth = timeScale.width;
+  const spacing = timeScale.barSpacing;
+  const halfSpacing = spacing / 2;
+  const scroll = timeScale.scrollOffset;
+  const linY = priceScale.linearTransform();
+  const baseY = linY !== null ? linY.baseY : 0;
+  const scaleMin = linY !== null ? linY.scaleMin : 0;
+  const yPerUnit = linY !== null ? linY.yPerUnit : 0;
   for (let p = Math.max(from, offset); p < end; p++) {
     const v = values[p - offset];
     if (v === null || Number.isNaN(v)) {
@@ -112,8 +122,8 @@ function strokeLine(
         pen = false;
       }
     }
-    const x = timeScale.indexToX(p, length);
-    const y = priceScale.priceToY(v);
+    const x = linearX ? tsWidth - (last - p - scroll) * spacing - halfSpacing : timeScale.indexToX(p, length);
+    const y = linY !== null ? baseY + (v - scaleMin) * yPerUnit : priceScale.priceToY(v);
     if (pen) {
       if (step) ctx.lineTo(x, lastY);
       ctx.lineTo(x, y);
@@ -139,6 +149,16 @@ function fillDots(
   let color: string | null = null;
   ctx.beginPath();
   const end = Math.min(to, values.length + offset);
+  const last = length - 1;
+  const linearX = timeScale.slots === null;
+  const tsWidth = timeScale.width;
+  const spacing = timeScale.barSpacing;
+  const halfSpacing = spacing / 2;
+  const scroll = timeScale.scrollOffset;
+  const linY = priceScale.linearTransform();
+  const baseY = linY !== null ? linY.baseY : 0;
+  const scaleMin = linY !== null ? linY.scaleMin : 0;
+  const yPerUnit = linY !== null ? linY.yPerUnit : 0;
   for (let p = Math.max(from, offset); p < end; p++) {
     const v = values[p - offset];
     if (!isValue(v)) continue;
@@ -150,8 +170,8 @@ function fillDots(
       }
       ctx.fillStyle = color = next;
     }
-    const x = timeScale.indexToX(p, length);
-    const y = priceScale.priceToY(v);
+    const x = linearX ? tsWidth - (last - p - scroll) * spacing - halfSpacing : timeScale.indexToX(p, length);
+    const y = linY !== null ? baseY + (v - scaleMin) * yPerUnit : priceScale.priceToY(v);
     ctx.moveTo(x + radius, y);
     ctx.ellipse(x, y, radius, radius, 0, 0, Math.PI * 2);
   }

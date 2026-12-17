@@ -8,7 +8,7 @@ import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
 import { smallTail } from './tail.js';
 import { smaCandleValues, updateSma } from './sma.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 /**
  * Population standard deviation in O(length) time and O(period) scratch space.
@@ -133,13 +133,13 @@ export const bollIndicator: IndicatorDef = {
   defaultColors: ['#2962ff', '#ab47bc', '#ab47bc'],
   defaultPane: 'main',
   inputs: [
-    { key: 'period', label: 'Length', min: 1, step: 1, integer: true },
+    /*#__PURE__*/ intInput('period', 'Length'),
     { key: 'mult', label: 'StdDev', min: 0.001, max: 50, step: 0.1 },
   ],
   styles: [
-    { key: 'mid', label: 'Basis', colorIndex: 0 },
-    { key: 'upper', label: 'Upper', colorIndex: 1 },
-    { key: 'lower', label: 'Lower', colorIndex: 2 },
+    /*#__PURE__*/ styleDef('mid', 'Basis', 0),
+    /*#__PURE__*/ styleDef('upper', 'Upper', 1),
+    /*#__PURE__*/ styleDef('lower', 'Lower', 2),
   ],
   update(output, candles, from, params) {
     const period = lengthParam(params, 'period', 20);

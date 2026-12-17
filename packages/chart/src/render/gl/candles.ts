@@ -44,23 +44,36 @@ export function packCandleQuads(
   const wickDown = glColor(config.wickDownColor !== '' ? config.wickDownColor : config.downColor);
   if (up === null || down === null || wickUp === null || wickDown === null) return false;
   const bodyWidth = Math.max(1, Math.floor(timeScale.barSpacing * 0.7));
+  const half = Math.floor(bodyWidth / 2);
+  const len = candles.length;
+  const last = len - 1;
+  const { wickVisible, bodyVisible, colorByPreviousClose } = config;
+  const linearX = timeScale.slots === null;
+  const tsWidth = timeScale.width;
+  const spacing = timeScale.barSpacing;
+  const halfSpacing = spacing / 2;
+  const scroll = timeScale.scrollOffset;
+  const linY = priceScale.linearTransform();
+  const baseY = linY !== null ? linY.baseY : 0;
+  const scaleMin = linY !== null ? linY.scaleMin : 0;
+  const yPerUnit = linY !== null ? linY.yPerUnit : 0;
   for (let i = range.from; i < range.to; i++) {
-    const c = (i === candles.length - 1 ? liveCandle : undefined) ?? candles[i];
-    const rising = c.close >= (config.colorByPreviousClose && i > 0 ? candles[i - 1].close : c.open);
+    const c = (i === last ? liveCandle : undefined) ?? candles[i];
+    const rising = c.close >= (colorByPreviousClose && i > 0 ? candles[i - 1].close : c.open);
     const body = rising ? up : down;
     const wick = rising ? wickUp : wickDown;
-    const x = Math.round(timeScale.indexToX(i, candles.length));
-    const yHigh = priceScale.priceToY(c.high);
-    const yLow = priceScale.priceToY(c.low);
-    const yOpen = priceScale.priceToY(c.open);
-    const yClose = priceScale.priceToY(c.close);
-    if (config.wickVisible) {
-      sink.quad(x, Math.min(yHigh, yLow), 1, Math.max(1, Math.abs(yLow - yHigh)), wick[0], wick[1], wick[2], wick[3]);
+    const x = Math.round(linearX ? tsWidth - (last - i - scroll) * spacing - halfSpacing : timeScale.indexToX(i, len));
+    if (wickVisible) {
+      const yHigh = linY !== null ? baseY + (c.high - scaleMin) * yPerUnit : priceScale.priceToY(c.high);
+      const yLow = linY !== null ? baseY + (c.low - scaleMin) * yPerUnit : priceScale.priceToY(c.low);
+      sink.quad(x, yHigh < yLow ? yHigh : yLow, 1, Math.max(1, Math.abs(yLow - yHigh)), wick[0], wick[1], wick[2], wick[3]);
     }
-    if (config.bodyVisible) {
-      const bodyTop = Math.min(yOpen, yClose);
+    if (bodyVisible) {
+      const yOpen = linY !== null ? baseY + (c.open - scaleMin) * yPerUnit : priceScale.priceToY(c.open);
+      const yClose = linY !== null ? baseY + (c.close - scaleMin) * yPerUnit : priceScale.priceToY(c.close);
+      const bodyTop = yOpen < yClose ? yOpen : yClose;
       const height = Math.max(1, Math.abs(yClose - yOpen));
-      sink.quad(x - Math.floor(bodyWidth / 2), bodyTop, bodyWidth, height, body[0], body[1], body[2], body[3]);
+      sink.quad(x - half, bodyTop, bodyWidth, height, body[0], body[1], body[2], body[3]);
     }
   }
   return true;

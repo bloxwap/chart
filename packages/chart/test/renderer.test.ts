@@ -103,7 +103,8 @@ describe('renderChart layers', () => {
   it('draws background, watermark, grid, series, indicators, axes', () => {
     const ctx = new MockContext2D();
     renderChart(ctx, makeView({ indicators: [lineOutput], subIndicators: [barOutput] }));
-    assert.ok(ctx.countCalls('fillRect') > 10);
+    assert.ok(ctx.countCalls('fillRect') + ctx.countCalls('rect') > 10);
+    assert.ok(ctx.countCalls('fill') >= 2);
     assert.ok(ctx.countCalls('fillText') > 4); // watermark + axis labels
     assert.ok(ctx.countCalls('stroke') > 4); // grid + series + indicator lines
     assert.ok(ctx.countCalls('save') >= 4);

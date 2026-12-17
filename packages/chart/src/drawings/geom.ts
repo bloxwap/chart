@@ -108,6 +108,24 @@ export function text(value: string, at: Pt, style: TextStyle = {}): DrawPrimitiv
   return { type: 'text', text: value, x: at.x, y: at.y, ...style };
 }
 
+/** A rectangle primitive. */
+export function rect(x: number, y: number, w: number, h: number, style?: PrimitiveStyle): Extract<DrawPrimitive, { type: 'rect' }> {
+  return { type: 'rect', x, y, w, h, ...style };
+}
+
+/** An ellipse (or circle/arc) primitive. */
+export function ellipse(
+  cx: number, cy: number, rx: number, ry: number,
+  style?: PrimitiveStyle & { rotation?: number; start?: number; end?: number },
+): DrawPrimitive {
+  return { type: 'ellipse', cx, cy, rx, ry, ...style };
+}
+
+/** A closed, stroke-free translucent polygon fill. */
+export function fillPoly(pts: readonly Pt[], fillAlpha: number, fill: string | true = true): DrawPrimitive {
+  return poly(pts, { closed: true, fill, fillAlpha, noStroke: true });
+}
+
 /**
  * Whether the horizontal span `x0`–`x1` (either order) overlaps a plot
  * `width` px wide: the {@link TextStyle.inside} test for a labelled shape.

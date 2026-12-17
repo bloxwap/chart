@@ -7,7 +7,7 @@
 import type { Candle } from '../core/data.js';
 import { DOWN_COLOR, UP_COLOR, type IndicatorDef, type IndicatorOutput } from './types.js';
 import { TailState, smallTail } from './tail.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 const states = new WeakMap<IndicatorOutput, TailState<number[]>>();
 
@@ -20,15 +20,15 @@ export const macdIndicator: IndicatorDef = {
   defaultColors: ['#2962ff', '#ff6d00', UP_COLOR, DOWN_COLOR],
   defaultPane: 'sub',
   inputs: [
-    { key: 'fast', label: 'Fast length', min: 1, step: 1, integer: true },
-    { key: 'slow', label: 'Slow length', min: 1, step: 1, integer: true },
-    { key: 'signal', label: 'Signal smoothing', min: 1, step: 1, integer: true },
+    /*#__PURE__*/ intInput('fast', 'Fast length'),
+    /*#__PURE__*/ intInput('slow', 'Slow length'),
+    /*#__PURE__*/ intInput('signal', 'Signal smoothing'),
   ],
   styles: [
-    { key: 'dif', label: 'MACD', colorIndex: 0 },
-    { key: 'dea', label: 'Signal', colorIndex: 1 },
-    { key: 'hist', label: 'Histogram positive', colorIndex: 2, kind: 'histogram' },
-    { key: 'hist', label: 'Histogram negative', colorIndex: 3, kind: 'histogram' },
+    /*#__PURE__*/ styleDef('dif', 'MACD', 0),
+    /*#__PURE__*/ styleDef('dea', 'Signal', 1),
+    /*#__PURE__*/ styleDef('hist', 'Histogram positive', 2, 'histogram'),
+    /*#__PURE__*/ styleDef('hist', 'Histogram negative', 3, 'histogram'),
   ],
   update(output, candles, from, params) {
     const state = states.get(output);

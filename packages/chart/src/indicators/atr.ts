@@ -7,7 +7,7 @@
 
 import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 /**
  * True range per bar: `high − low` on the first bar, then
@@ -73,8 +73,8 @@ export const atrIndicator: IndicatorDef = {
   defaultParams: { period: 14 },
   defaultColors: ['#b71c1c'],
   defaultPane: 'sub',
-  inputs: [{ key: 'period', label: 'Length', min: 1, step: 1, integer: true }],
-  styles: [{ key: 'value', label: 'ATR', colorIndex: 0 }],
+  inputs: [/*#__PURE__*/ intInput('period', 'Length')],
+  styles: [/*#__PURE__*/ styleDef('value', 'ATR', 0)],
   update(output, candles, from, params) {
     const period = lengthParam(params, 'period', 14);
     // The recurrence continues from the cached value before `from`.

@@ -284,6 +284,19 @@ describe('integration: continuous axis x Heikin Ashi, volume overlay and markers
     const data = leadGap(60, 20);
     const rects: { x: number; w: number; alpha: number }[] = [];
     class Recorder extends MockContext2D {
+      private pending: { x: number; w: number }[] = [];
+      override beginPath(): void {
+        super.beginPath();
+        this.pending = [];
+      }
+      override rect(x: number, y: number, w: number, h: number): void {
+        super.rect(x, y, w, h);
+        this.pending.push({ x, w });
+      }
+      override fill(): void {
+        super.fill();
+        for (const r of this.pending) rects.push({ ...r, alpha: this.globalAlpha });
+      }
       override fillRect(x: number, y: number, w: number, h: number): void {
         super.fillRect(x, y, w, h);
         rects.push({ x, w, alpha: this.globalAlpha });
@@ -294,7 +307,7 @@ describe('integration: continuous axis x Heikin Ashi, volume overlay and markers
     const chart = createChart({ container: canvas, config: { wasm: false, data, timeScale: { continuous: true }, volume: { overlay: true, opacity: 0.25 } } });
     rects.length = 0;
     chart.updateConfig({});
-    const columns = rects.filter((r) => r.alpha === 0.25);
+    const columns = rects.filter((r) => r.alpha === 0.25).sort((a, b) => a.x - b.x);
     const { from, to } = chart.scale.visibleRange();
     assert.equal(columns.length, to - from);
     const half = Math.floor(columns[0]!.w / 2);

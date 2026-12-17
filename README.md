@@ -1,24 +1,22 @@
-<h1 align="center">Chart</h1>
+<h1 align="center">Bloxwap Chart SDK</h1>
+
+<p align="center"><strong>Zero-dependency, WASM + SIMD-accelerated financial charts in TypeScript. <a href="https://bloxwap.github.io/chart/">Try the docs and demo</a>.</strong></p>
 
 <p align="center">
-  <strong>Zero-dependency, WASM + SIMD-accelerated
-    <a href="https://bloxwap.github.io/chart/">financial charts</a> in TypeScript</strong>
-</p>
-
-<p align="center">
-  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img src="https://img.shields.io/npm/v/@bloxwap/chart?style=flat-square" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img src="https://img.shields.io/npm/dm/@bloxwap/chart?style=flat-square" alt="npm downloads"></a>
-  <a href="https://codecov.io/gh/bloxwap/chart"><img src="https://img.shields.io/codecov/c/github/bloxwap/chart?style=flat-square" alt="Codecov"></a>
-  <a href="https://bundlejs.com/?q=@bloxwap/chart"><img src="https://img.shields.io/bundlejs/size/@bloxwap/chart?style=flat-square" alt="bundle size"></a>
+  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img alt="npm version" src="https://img.shields.io/npm/v/@bloxwap/chart?style=flat-square&amp;color=blue"></a>
+  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img alt="npm downloads" src="https://img.shields.io/npm/dm/@bloxwap/chart?style=flat-square&amp;color=blue"></a>
+  <a href="https://codecov.io/gh/bloxwap/chart"><img alt="Codecov coverage" src="https://img.shields.io/codecov/c/github/bloxwap/chart?branch=main&amp;style=flat-square"></a>
+  <a href="https://bundlejs.com/?q=@bloxwap/chart"><img alt="Bundle size" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdeno.bundlejs.com%2F%3Fq%3D%40bloxwap%2Fchart&amp;query=%24.size.compressedSize&amp;label=minzipped+size&amp;style=flat-square&amp;color=blue"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/npm/l/@bloxwap/chart?style=flat-square&amp;color=blue"></a>
 </p>
 
 ## Features
 
-- **Zero runtime dependencies.** Pure ESM, `sideEffects: false`, tree-shakable.
+- **Zero runtime dependencies.** Pure ESM, `sideEffects: false`, and tree-shakable.
 - **WASM + SIMD kernels.** Hot math paths with automatic scalar-JS fallback.
 - **Cross-environment.** Injected DOM means the library never touches global `document`/`window`; it runs in browsers, workers, SSR, and tests.
 - **One consolidated config.** A single `ChartConfig` describes data, panes, series, indicators, drawings, axes, crosshair, grid, theme, and watermark.
-- **20 indicators.** Moving averages, Bollinger Bands, VWAP, Ichimoku, Supertrend, MACD, RSI, Stochastic, ADX, volume and more, with per-plot styling, an indicator dialog, and a registry for custom ones.
+- **20 indicators.** Moving averages, Bollinger Bands, VWAP, Ichimoku, Supertrend, MACD, RSI, Stochastic, ADX, volume, and more, with per-plot styling, an indicator dialog, and a registry for custom ones.
 - **Paging datafeed.** `@bloxwap/chart/datafeed` pages history in as the user scrolls and folds live ticks into bars, replacing a TradingView UDF datafeed.
 - **TradingView parity.** Header bar, context menus, touch gestures, price lines and markers, Heikin Ashi and hollow candles, and brand presets. See the [migration guide](https://bloxwap.github.io/chart/docs/guides/tradingview-migration/).
 - **89 drawing tools.** TradingView-style groups: lines, channels, pitchforks, Fibonacci, Gann, harmonic patterns, Elliott waves, shapes, and annotations.
@@ -30,6 +28,8 @@
 ```sh
 npm install @bloxwap/chart
 ```
+
+React 18 or newer is an optional peer dependency required only when importing `@bloxwap/chart/react`.
 
 ## Release status
 
@@ -66,28 +66,30 @@ For custom indicators and drawings, icons, the settings card, and performance tu
 
 ## Documentation
 
-Guides, API reference, and the complete chart controls: **https://bloxwap.github.io/chart/**
+- [Documentation](https://bloxwap.github.io/chart/docs/) — guides, API reference, and configuration details
+- [Interactive playground](https://bloxwap.github.io/chart/) — live chart demo with full controls
+- [TradingView migration guide](https://bloxwap.github.io/chart/docs/guides/tradingview-migration/) — mapping from TradingView Charting Library APIs
+- [Package README](packages/chart/README.md) — entry points, UI components, icons, settings, drawing tools, and performance APIs
+- [Performance measurements](packages/chart/PERFORMANCE.md) — benchmark results and browser profiling instructions
 
 ## Development
 
-The repository uses npm workspaces with two root lockfiles: `bun.lock` for CI and `package-lock.json` for npm releases. `npm run check:lockfiles` checks that their package versions agree. Each workspace declares its own dependencies; the chart package has no runtime dependencies.
+The repository is a Bun workspace with one install and one root `bun.lock`; `bun run check:lockfiles` validates its package entries. Each workspace declares its own dependencies, and the chart package has no runtime dependencies. Requires Node.js 24 or newer and Bun.
 
 ```sh
 bun install --frozen-lockfile
-npm test            # build and run the library tests
-npm run coverage    # tests with 100% line, branch, and function coverage enforcement
-npm run bench       # calculation and rendering benchmarks
-npm run demo        # interactive playground at http://localhost:8641/demo/ (requires Bun)
-npm run docs:dev    # docs dev server at http://localhost:3902
-npm run docs:check  # check documentation types
-npm run docs:build  # export the docs and validate local links and assets
-npm run docs:preview # serve the exported site locally
-npm run pack:chart  # build and package the library into packages/chart/*.tgz
+bun run test          # build and run the library tests
+bun run coverage      # tests with 100% line, branch, and function coverage enforcement
+bun run bench         # calculation and rendering benchmarks
+bun run demo          # interactive playground at http://localhost:8641/demo/
+bun run docs:dev      # docs dev server at http://localhost:3902
+bun run docs:check    # check documentation types
+bun run docs:build    # export the docs and validate local links and assets
+bun run docs:preview  # serve the exported site locally
+bun run pack:chart    # build and package the library into packages/chart/*.tgz
 ```
 
-Requires Node.js 24 or newer.
-
-## Repository layout
+### Repository layout
 
 | Workspace | Purpose |
 | --- | --- |
@@ -95,16 +97,16 @@ Requires Node.js 24 or newer.
 | [`apps/docs`](apps/docs) | Fumadocs documentation and GitHub Pages site |
 | [`apps/playground`](apps/playground) | Full interactive chart demo, also embedded in the docs |
 
-## GitHub Pages
+### GitHub Pages
 
 The [documentation workflow](.github/workflows/docs.yml) validates pull requests and deploys pushes to `main`. To check the project path locally:
 
 ```sh
-NEXT_PUBLIC_BASE_PATH=/chart npm run docs:build
-npm run docs:preview
+NEXT_PUBLIC_BASE_PATH=/chart bun run docs:build
+bun run docs:preview
 ```
 
-The static preview opens at http://localhost:3902/chart/. Stop the docs dev server first, or use `PORT=3902 npm run docs:preview` to preview alongside it. See [the docs development guide](apps/docs/README.md) for editing and deployment details.
+The static preview opens at `http://localhost:3902/chart/`. Stop the docs dev server first, or run `PORT=3912 bun run docs:preview` to preview alongside it at `http://localhost:3912/chart/`. See the [docs development guide](apps/docs/README.md) for editing and deployment details.
 
 ## License
 

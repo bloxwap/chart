@@ -359,6 +359,20 @@ describe('createHeatmapPrimitive', () => {
     assert.equal(fills.length, 1);
     assert.deepEqual(fills[0]!.slice(1), [583, 200, 1, 1]);
   });
+
+  it('skips snapshots outside the visible price window and supports inverted price scales', () => {
+    const data = candles(10);
+    const target = fakeTarget(data);
+    target.priceScale.inverted = true;
+    const history = new DepthHistory({ bucketMs: 1_000, maxBuckets: 32, maxLevels: 16 });
+    history.record(book(data[0]!.time * 1000, { bids: [[500, 10]], asks: [[501, 10]] })); // far above visible 95..105
+    history.record(book(data[1]!.time * 1000, { bids: [[99, 5]], asks: [[101, 5]] })); // visible
+    const ctx = new MockContext2D();
+    createHeatmapPrimitive(() => null, { history }).draw(ctx, target);
+    const fills = ctx.callsNamed('fillRect');
+    assert.ok(fills.length > 0);
+    assert.ok(fills.every((c) => (c[4] as number) > 0));
+  });
 });
 
 describe('attachHeatmap', () => {

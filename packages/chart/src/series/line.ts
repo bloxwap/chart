@@ -12,17 +12,12 @@ export const drawLine: SeriesDrawFn = (ctx, candles, range, timeScale, priceScal
   ctx.strokeStyle = config.lineColor;
   ctx.lineWidth = config.lineWidth;
   ctx.beginPath();
-  let started = false;
   for (let i = range.from; i < range.to; i++) {
     const c = (i === candles.length - 1 ? liveCandle : undefined) ?? candles[i];
     const x = timeScale.indexToX(i, candles.length);
     const y = priceScale.priceToY(c.close);
-    if (started) {
-      ctx.lineTo(x, y);
-    } else {
-      ctx.moveTo(x, y);
-      started = true;
-    }
+    if (i > range.from) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
   }
   ctx.stroke();
 };

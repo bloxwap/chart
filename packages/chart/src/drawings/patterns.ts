@@ -5,9 +5,9 @@
  */
 
 import type { DrawingPoint } from '../config.js';
-import { defineDrawing } from './define.js';
+import { drawing } from './define.js';
 import type { DrawingDef, DrawPrimitive } from './types.js';
-import { extendedLine, mid, poly, ratio, seg, text, type FullView, type Pt } from './geom.js';
+import { extendedLine, mid, poly, ratio, seg, text, type FullView, type Pt, fillPoly } from './geom.js';
 
 /**
  * Label above a peak and below a trough. A point is a peak when it sits
@@ -52,14 +52,11 @@ function ratioLink(a: Pt, b: Pt, label: string): DrawPrimitive[] {
  * the Cypher measures C against XA and D against XC instead.
  */
 function harmonic(name: string, cypher: boolean): DrawingDef {
-  return defineDrawing({
-    name,
-    minPoints: 5,
-    build: (p, _v, pts) => {
+  return /*#__PURE__*/ drawing(name, 5, (p, _v, pts) => {
       const [x, a, b, c, d] = p;
       return [
-        poly([x!, a!, b!], { closed: true, fill: true, fillAlpha: 0.15, noStroke: true }),
-        poly([b!, c!, d!], { closed: true, fill: true, fillAlpha: 0.15, noStroke: true }),
+        fillPoly([x!, a!, b!], 0.15),
+        fillPoly([b!, c!, d!], 0.15),
         poly(p.slice(0, 5)),
         ...ratioLink(x!, b!, priceRatio(pts, 2, 1, 1, 0)),
         ...ratioLink(a!, c!, cypher ? priceRatio(pts, 3, 0, 1, 0) : priceRatio(pts, 3, 2, 2, 1)),
@@ -67,8 +64,7 @@ function harmonic(name: string, cypher: boolean): DrawingDef {
         ...ratioLink(x!, d!, cypher ? priceRatio(pts, 4, 3, 3, 0) : priceRatio(pts, 4, 1, 1, 0)),
         ...['X', 'A', 'B', 'C', 'D'].map((l, i) => pivotLabel(p, i, l)),
       ];
-    },
-  });
+    });
 }
 
 /** XABCD harmonic pattern (5 points). */
@@ -77,10 +73,7 @@ export const xabcdDrawing = harmonic('xabcd', false);
 export const cypherDrawing = harmonic('cypher', true);
 
 /** ABCD pattern (4 points). */
-export const abcdDrawing = defineDrawing({
-  name: 'abcd',
-  minPoints: 4,
-  build: (p, _v, pts) => {
+export const abcdDrawing = /*#__PURE__*/ drawing('abcd', 4, (p, _v, pts) => {
     const [a, b, c, d] = p;
     return [
       poly(p.slice(0, 4)),
@@ -88,62 +81,45 @@ export const abcdDrawing = defineDrawing({
       ...ratioLink(b!, d!, priceRatio(pts, 3, 2, 2, 1)),
       ...['A', 'B', 'C', 'D'].map((l, i) => pivotLabel(p, i, l)),
     ];
-  },
-});
+  });
 
 /** Triangle pattern (4 points): zigzag with converging a–c and b–d sides. */
-export const trianglePatternDrawing = defineDrawing({
-  name: 'triangle-pattern',
-  minPoints: 4,
-  build: (p, v) => {
+export const trianglePatternDrawing = /*#__PURE__*/ drawing('triangle-pattern', 4, (p, v) => {
     const [a, b, c, d] = p;
     return [
-      poly([a!, b!, d!, c!], { closed: true, fill: true, fillAlpha: 0.12, noStroke: true }),
+      fillPoly([a!, b!, d!, c!], 0.12),
       poly(p.slice(0, 4)),
       extendedLine(a!, c!, v, false, true, { dash: [4, 4] }),
       extendedLine(b!, d!, v, false, true, { dash: [4, 4] }),
       ...['A', 'B', 'C', 'D'].map((l, i) => pivotLabel(p, i, l)),
     ];
-  },
-});
+  });
 
 /** Three drives pattern (7 points). */
-export const threeDrivesDrawing = defineDrawing({
-  name: 'three-drives',
-  minPoints: 7,
-  build: (p, _v, pts) => [
+export const threeDrivesDrawing = /*#__PURE__*/ drawing('three-drives', 7, (p, _v, pts) => [
     poly(p.slice(0, 7)),
     ...ratioLink(p[1]!, p[3]!, priceRatio(pts, 3, 2, 2, 1)),
     ...ratioLink(p[3]!, p[5]!, priceRatio(pts, 5, 4, 4, 3)),
     ...['', 'Drive 1', 'A', 'Drive 2', 'B', 'Drive 3', ''].map((l, i) => pivotLabel(p, i, l)),
-  ],
-});
+  ]);
 
 /** Head and shoulders (7 points): three humps, neckline through the troughs. */
-export const headShouldersDrawing = defineDrawing({
-  name: 'head-shoulders',
-  minPoints: 7,
-  build: (p, v) => [
-    poly([p[0]!, p[1]!, p[2]!], { closed: true, fill: true, fillAlpha: 0.12, noStroke: true }),
-    poly([p[2]!, p[3]!, p[4]!], { closed: true, fill: true, fillAlpha: 0.18, noStroke: true }),
-    poly([p[4]!, p[5]!, p[6]!], { closed: true, fill: true, fillAlpha: 0.12, noStroke: true }),
+export const headShouldersDrawing = /*#__PURE__*/ drawing('head-shoulders', 7, (p, v) => [
+    fillPoly([p[0]!, p[1]!, p[2]!], 0.12),
+    fillPoly([p[2]!, p[3]!, p[4]!], 0.18),
+    fillPoly([p[4]!, p[5]!, p[6]!], 0.12),
     poly(p.slice(0, 7)),
     extendedLine(p[2]!, p[4]!, v, true, true, { dash: [6, 4] }),
     pivotLabel(p, 1, 'Left Shoulder'),
     pivotLabel(p, 3, 'Head'),
     pivotLabel(p, 5, 'Right Shoulder'),
-  ],
-});
+  ]);
 
 function elliott(name: string, labels: readonly string[]): DrawingDef {
-  return defineDrawing({
-    name,
-    minPoints: labels.length,
-    build: (p) => [
+  return /*#__PURE__*/ drawing(name, labels.length, (p) => [
       poly(p.slice(0, labels.length)),
       ...labels.flatMap((l, i) => (l === '' ? [] : [pivotLabel(p, i, l, { circled: true })])),
-    ],
-  });
+    ]);
 }
 
 /** Elliott impulse wave (12345), 6 points. */
@@ -170,24 +146,17 @@ function visibleCycles(v: FullView, originX: number, periodPx: number): number[]
 }
 
 /** Cyclic lines (2 points): verticals repeating every a→b span across the plot. */
-export const cyclicLinesDrawing = defineDrawing({
-  name: 'cyclic-lines',
-  minPoints: 2,
-  build: ([a, b], v) => {
+export const cyclicLinesDrawing = /*#__PURE__*/ drawing('cyclic-lines', 2, ([a, b], v) => {
     const period = Math.abs(b!.x - a!.x);
     if (period < 1) return [seg({ x: a!.x, y: 0 }, { x: a!.x, y: v.height })];
     return visibleCycles(v, a!.x, period).map((k) => {
       const x = a!.x + k * period;
       return seg({ x, y: 0 }, { x, y: v.height }, k === 0 || k === 1 ? {} : { dash: [4, 4] });
     });
-  },
-});
+  });
 
 /** Time cycles (2 points): repeating half-ellipses of diameter a→b. */
-export const timeCyclesDrawing = defineDrawing({
-  name: 'time-cycles',
-  minPoints: 2,
-  build: ([a, b], v) => {
+export const timeCyclesDrawing = /*#__PURE__*/ drawing('time-cycles', 2, ([a, b], v) => {
     const d = Math.abs(b!.x - a!.x);
     if (d < 1) return [seg(a!, b!)];
     const ry = Math.abs(b!.y - a!.y) || d / 2;
@@ -202,14 +171,10 @@ export const timeCyclesDrawing = defineDrawing({
       end: up ? Math.PI * 2 : Math.PI,
       ...(k === 0 ? { fill: true as const, fillAlpha: 0.1 } : {}),
     }));
-  },
-});
+  });
 
 /** Sine line (2 points): a at a crest/trough, b half a period later. */
-export const sineLineDrawing = defineDrawing({
-  name: 'sine-line',
-  minPoints: 2,
-  build: ([a, b], v) => {
+export const sineLineDrawing = /*#__PURE__*/ drawing('sine-line', 2, ([a, b], v) => {
     const half = b!.x - a!.x;
     if (Math.abs(half) < 1) return [seg(a!, b!)];
     const amp = (b!.y - a!.y) / 2;
@@ -219,8 +184,7 @@ export const sineLineDrawing = defineDrawing({
       pts.push({ x, y: cy - amp * Math.cos((Math.PI * (x - a!.x)) / half) });
     }
     return [poly(pts)];
-  },
-});
+  });
 
 /** All pattern, Elliott and cycle tools, in toolbar order. */
 export const PATTERN_DRAWINGS = [

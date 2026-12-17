@@ -42,22 +42,21 @@ export type { FetchBars, FetchBarsRequest, LoadHistoryOptions, PageWindow } from
 export type { AbortControllerLike, AbortSignalLike, DatafeedSignal } from './abort.js';
 export {
   attachDatafeed,
-  createDatafeedChart,
   datafeedFootprintSource,
   DEFAULT_INITIAL_BARS,
   DEFAULT_PAGE_BARS,
   MIN_LAZY_LOAD_THRESHOLD,
   RETRY_BACKOFF_MS,
   MAX_RETRY_BACKOFF_MS,
-} from './datafeed-chart.js';
+} from './attach-datafeed.js';
 export type {
   Datafeed,
-  DatafeedChart,
-  DatafeedChartOptions,
   DatafeedDepthRequest,
   DatafeedFetchDepthSnapshot,
   DatafeedFetchGap,
   DatafeedGapRequest,
   DatafeedOptions,
   DatafeedState,
-} from './datafeed-chart.js';
+} from './attach-datafeed.js';
+export { createDatafeedChart, createCoreDatafeedChart } from './datafeed-chart.js';
+export type { DatafeedChart, DatafeedChartOptions } from './datafeed-chart.js';

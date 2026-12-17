@@ -66,10 +66,10 @@ for (const file of files) {
     const imagePath = route === '/' ? '/og/home.png' : route === '/docs/' ? '/og/docs/index.png' : `/og${route.slice(0, -1)}.png`;
     const absolute = (path) => new URL(`${basePath}${path}`, siteUrl).href;
     for (const [key, expected] of Object.entries({
-      'og:type': 'website', 'og:site_name': '@bloxwap/chart', 'og:url': absolute(route),
+      'og:type': 'website', 'og:site_name': 'Bloxwap Chart SDK', 'og:url': absolute(route),
       'og:image': absolute(imagePath), 'og:image:type': 'image/png',
       'og:image:width': '1200', 'og:image:height': '630',
-      'twitter:card': 'summary_large_image', 'twitter:image': absolute(imagePath),
+      'twitter:card': 'summary_large_image', 'twitter:site': '@bloxwap', 'twitter:image': absolute(imagePath),
     })) {
       if (meta.get(key) !== expected) failures.push(`${name}: expected ${key} = ${expected}, got ${meta.get(key)}`);
     }

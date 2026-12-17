@@ -1,4 +1,4 @@
-import { describe, it, after } from 'node:test';
+import { describe, it, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { createChart, type Chart, type FrameScheduler } from '../dist/index.js';
@@ -26,12 +26,6 @@ import {
   type UIElement,
 } from '../dist/ui/index.js';
 
-const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
-});
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const close = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);
 
 function candles(n: number): Candle[] {
@@ -41,11 +35,14 @@ function candles(n: number): Candle[] {
   });
 }
 
+const CANDLES_2000 = candles(2000);
+
 /** Controllable window timers: nothing fires until `tick`. */
 class FakeTimers {
   time = 0;
   private seq = 0;
   private readonly queue = new Map<number, { at: number; fn: () => void }>();
+  private readonly rafs = new Map<number, (time: number) => void>();
   setTimeout = (fn: () => void, ms = 0): number => {
     const id = ++this.seq;
     this.queue.set(id, { at: this.time + ms, fn });
@@ -56,6 +53,14 @@ class FakeTimers {
   };
   setInterval = (): number => 0;
   clearInterval = (): void => {};
+  requestAnimationFrame = (cb: (time: number) => void): number => {
+    const id = ++this.seq;
+    this.rafs.set(id, cb);
+    return id;
+  };
+  cancelAnimationFrame = (id: number): void => {
+    this.rafs.delete(id);
+  };
   get pending(): number {
     return this.queue.size;
   }
@@ -63,7 +68,43 @@ class FakeTimers {
     this.time += ms;
     for (const [id, t] of [...this.queue]) if (t.at <= this.time && this.queue.delete(id)) t.fn();
   }
+  tickRaf(ms = 16): void {
+    this.time += ms;
+    for (const [id, cb] of [...this.rafs]) if (this.rafs.delete(id)) cb(this.time);
+  }
+  clear(): void {
+    this.queue.clear();
+    this.rafs.clear();
+  }
 }
+
+const sharedWin = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+const origMatchMedia = Object.getOwnPropertyDescriptor(sharedWin, 'matchMedia');
+const sharedTimers = new FakeTimers();
+let activeCleanup: (() => void) | null = null;
+
+function resetSharedWindow(): void {
+  activeCleanup?.();
+  activeCleanup = null;
+  sharedTimers.clear();
+  sharedWin.document.body.textContent = '';
+  if (origMatchMedia) Object.defineProperty(sharedWin, 'matchMedia', { ...origMatchMedia, configurable: true });
+  else delete (sharedWin as unknown as Record<string, unknown>).matchMedia;
+  Object.assign(sharedWin, {
+    setTimeout: sharedTimers.setTimeout,
+    clearTimeout: sharedTimers.clearTimeout,
+    setInterval: sharedTimers.setInterval,
+    clearInterval: sharedTimers.clearInterval,
+    requestAnimationFrame: sharedTimers.requestAnimationFrame,
+    cancelAnimationFrame: sharedTimers.cancelAnimationFrame,
+  });
+}
+
+afterEach(resetSharedWindow);
+after(() => {
+  resetSharedWindow();
+  void sharedWin.happyDOM.close();
+});
 
 class TestFrames implements FrameScheduler {
   time = 0;
@@ -343,15 +384,14 @@ describe('GestureRecognizer', () => {
 type StageOptions = Partial<Omit<TouchGesturesOptions, 'chart' | 'canvas' | 'document'>>;
 
 function stage(options: StageOptions = {}, setup: { before?: (win: Window) => void; nativeFrames?: boolean; bars?: number } = {}) {
-  const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
-  windows.push(win);
-  const timers = new FakeTimers();
-  Object.assign(win, { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout });
+  resetSharedWindow();
+  const win = sharedWin;
+  const timers = sharedTimers;
   setup.before?.(win);
   const doc = win.document;
   const canvas = doc.createElement('div');
   doc.body.append(canvas);
-  const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: candles(setup.bars ?? 2000) } });
+  const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: setup.bars === undefined ? CANDLES_2000 : candles(setup.bars) } });
   const frames = new TestFrames();
   const gestures = attachTouchGestures({
     chart,
@@ -360,6 +400,17 @@ function stage(options: StageOptions = {}, setup: { before?: (win: Window) => vo
     ...(setup.nativeFrames === true ? {} : { scheduler: frames }),
     ...options,
   });
+  let destroyed = false;
+  const origDestroy = gestures.destroy.bind(gestures);
+  gestures.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origDestroy();
+  };
+  activeCleanup = () => {
+    gestures.destroy();
+    chart.destroy();
+  };
   const finger = (type: string, id: number, x: number, y: number, init: Record<string, unknown> = {}) => {
     const event = new win.PointerEvent(type, { pointerId: id, clientX: x, clientY: y, button: 0, pointerType: 'touch', bubbles: true, cancelable: true, ...init });
     canvas.dispatchEvent(event);
@@ -566,15 +617,14 @@ describe('attachTouchGestures', () => {
     assert.equal(crosshair(shown.chart).active, false, 'a long-press crosshair hides');
   });
 
-  it('runs on the window frame clock by default', async () => {
+  it('runs on the window frame clock by default', () => {
     const s = stage({}, { nativeFrames: true });
     const anchor = s.chart.scale.xToIndex(300);
     s.finger('pointerdown', 1, 300, 200);
     s.finger('pointermove', 1, 360, 200);
     const panned = () => Math.abs(s.chart.scale.xToIndex(360) - anchor) < 1e-6;
     assert.equal(panned(), false, 'the move waits for the frame');
-    // The window frame is asynchronous; under load (coverage runs) it can land after any fixed sleep.
-    for (let waited = 0; waited < 2000 && !panned(); waited += 10) await sleep(10);
+    s.timers.tickRaf(16);
     close(s.chart.scale.xToIndex(360), anchor);
     s.gestures.destroy();
   });
@@ -583,10 +633,9 @@ describe('attachTouchGestures', () => {
 // ------------------------------------------------------------------ drawing toolbar
 
 function mount(extra: Partial<Omit<DrawingToolbarOptions, 'chart' | 'document' | 'canvas' | 'rail' | 'overlay'>> = {}, chartConfig: Record<string, unknown> = {}) {
-  const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
-  windows.push(win);
-  const timers = new FakeTimers();
-  Object.assign(win, { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout, setInterval: timers.setInterval, clearInterval: timers.clearInterval });
+  resetSharedWindow();
+  const win = sharedWin;
+  const timers = sharedTimers;
   const doc = win.document;
   const rail = doc.createElement('div');
   const stageEl = doc.createElement('div');
@@ -594,7 +643,7 @@ function mount(extra: Partial<Omit<DrawingToolbarOptions, 'chart' | 'document' |
   Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 500 } });
   stageEl.append(canvas);
   doc.body.append(rail, stageEl);
-  const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: candles(2000), ...chartConfig } });
+  const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: CANDLES_2000, ...chartConfig } });
   const frames = new TestFrames();
   const tb = createDrawingToolbar({
     chart,
@@ -605,6 +654,17 @@ function mount(extra: Partial<Omit<DrawingToolbarOptions, 'chart' | 'document' |
     scheduler: frames,
     ...extra,
   });
+  let destroyed = false;
+  const origDestroy = tb.destroy.bind(tb);
+  tb.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origDestroy();
+  };
+  activeCleanup = () => {
+    tb.destroy();
+    chart.destroy();
+  };
   const pointer = (type: string, id: number, x: number, y: number, init: Record<string, unknown> = {}) => {
     const event = new win.PointerEvent(type, { pointerId: id, clientX: x, clientY: y, button: 0, pointerType: 'touch', bubbles: true, cancelable: true, ...init });
     canvas.dispatchEvent(event);

@@ -17,12 +17,28 @@ import {
   updateHeikinAshi,
 } from '../dist/series/index.js';
 
-/** Records the fill style in effect for every fillRect. */
+/** Records the fill style in effect for every fillRect and batched beginPath/rect/fill. */
 class StyleContext extends MockContext2D {
   readonly fills: { style: string; rect: [number, number, number, number] }[] = [];
+  private pending: [number, number, number, number][] = [];
+  override beginPath(): void {
+    this.pending = [];
+    super.beginPath();
+  }
+  override rect(x: number, y: number, w: number, h: number): void {
+    this.pending.push([x, y, w, h]);
+    super.rect(x, y, w, h);
+  }
+  override fill(): void {
+    for (const rect of this.pending) this.fills.push({ style: this.fillStyle, rect });
+    super.fill();
+  }
   override fillRect(x: number, y: number, w: number, h: number): void {
     this.fills.push({ style: this.fillStyle, rect: [x, y, w, h] });
     super.fillRect(x, y, w, h);
+  }
+  byBar(): { style: string; rect: [number, number, number, number] }[] {
+    return [...this.fills].sort((a, b) => (a.rect[0] + a.rect[2] / 2) - (b.rect[0] + b.rect[2] / 2) || a.rect[2] - b.rect[2]);
   }
 }
 
@@ -245,11 +261,11 @@ describe('drawHeikinAshi', () => {
     const config = cfg({ colorByPreviousClose: true, wickUpColor: '#0f0', wickDownColor: '#f00' });
     const ctx = new StyleContext();
     drawHeikinAshi(ctx, bars, { from: 0, to: 3 }, ts, ps, config);
-    assert.deepEqual(ctx.fills.map((f) => f.style), ['#0f0', '#0a0', '#0f0', '#0a0', '#f00', '#a00']);
+    assert.deepEqual(ctx.byBar().map((f) => f.style), ['#0f0', '#0a0', '#0f0', '#0a0', '#f00', '#a00']);
     assert.equal(config.colorByPreviousClose, true, 'caller config untouched');
     const plain = new StyleContext();
     drawCandlesticks(plain, bars, { from: 0, to: 3 }, ts, ps, config);
-    assert.equal(plain.fills[3]!.style, '#a00', 'plain candles would color bar 1 down');
+    assert.equal(plain.byBar()[3]!.style, '#a00', 'plain candles would color bar 1 down');
   });
 
   it('draws the transformed live bar in place of the last one', () => {
@@ -275,9 +291,9 @@ describe('heikin-ashi chart', () => {
     const bodyOf = (c: Candle, i: number) => {
       const x = Math.round(v.timeScale.indexToX(i, data.length));
       const yo = ps.priceToY(c.open), yc = ps.priceToY(c.close);
-      return ['fillRect', x - Math.floor(bodyWidth / 2), Math.min(yo, yc), bodyWidth, Math.max(1, Math.abs(yc - yo))];
+      return ['rect', x - Math.floor(bodyWidth / 2), Math.min(yo, yc), bodyWidth, Math.max(1, Math.abs(yc - yo))];
     };
-    const rects = canvas.context.callsNamed('fillRect');
+    const rects = canvas.context.callsNamed('rect');
     const ha = v.displayCandles!;
     for (const i of [0, 30, 59]) {
       assert.ok(rects.some((r) => JSON.stringify(r) === JSON.stringify(bodyOf(ha[i]!, i))), `HA body ${i}`);

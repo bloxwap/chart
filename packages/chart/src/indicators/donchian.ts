@@ -9,7 +9,7 @@
 import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
 import { rollingCandleExtremes } from './rolling.js';
-import { lengthParam } from './params.js';
+import { lengthParam, intInput, styleDef } from './params.js';
 
 /**
  * Upper (highest high), lower (lowest low) and basis (their mean) over
@@ -63,12 +63,12 @@ export const donchianIndicator: IndicatorDef = {
   defaultParams: { period: 20 },
   defaultColors: ['#ff6d00', '#2962ff', '#2962ff', 'rgba(33, 150, 243, 0.1)'],
   defaultPane: 'main',
-  inputs: [{ key: 'period', label: 'Length', min: 1, step: 1, integer: true }],
+  inputs: [/*#__PURE__*/ intInput('period', 'Length')],
   styles: [
-    { key: 'basis', label: 'Basis', colorIndex: 0 },
-    { key: 'upper', label: 'Upper', colorIndex: 1 },
-    { key: 'lower', label: 'Lower', colorIndex: 2 },
-    { key: 'background', label: 'Background', colorIndex: 3, kind: 'fill' },
+    /*#__PURE__*/ styleDef('basis', 'Basis', 0),
+    /*#__PURE__*/ styleDef('upper', 'Upper', 1),
+    /*#__PURE__*/ styleDef('lower', 'Lower', 2),
+    /*#__PURE__*/ styleDef('background', 'Background', 3, 'fill'),
   ],
   update(output, candles, from, params) {
     const period = lengthParam(params, 'period', 20);

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createChart } from '../dist/index.js';
+import { createChart, createCoreChart, createSeriesRegistry, DataStore } from '../dist/index.js';
 import { MockDocument, type ChartCanvas } from '../dist/dom.js';
 import type { Candle } from '../dist/core/data.js';
 
@@ -46,5 +46,29 @@ describe('Chart coverage: render branch gaps', () => {
     assert.ok(Number.isNaN(chart.scale.yToPrice(10)));
     assert.ok(Number.isNaN(chart.scale.priceToY(100)));
     chart.destroy();
+  });
+  it('createCoreChart starts with empty registries and createChart forwards custom series registries', () => {
+    const core = createCoreChart({ document: new MockDocument(), config: { wasm: false, data: candles(10) } });
+    assert.deepEqual(core.indicators.names(), []);
+    assert.deepEqual(core.drawings.names(), []);
+    core.destroy();
+
+    const series = createSeriesRegistry();
+    const custom = createChart({
+      document: new MockDocument(),
+      registries: { series },
+      config: { wasm: false, data: candles(10) },
+    });
+    assert.ok(custom.indicators.names().length > 0);
+    custom.destroy();
+  });
+  it('DataStore.setData uses copy-on-write so append never mutates caller arrays', () => {
+    const input = candles(5);
+    const store = new DataStore();
+    store.setData(input);
+    const next = { time: input[4]!.time + 3600, open: 100, high: 105, low: 95, close: 102, volume: 500 };
+    store.append(next);
+    assert.equal(input.length, 5);
+    assert.equal(store.length, 6);
   });
 });

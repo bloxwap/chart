@@ -5,9 +5,9 @@
  * @module
  */
 
-import { defineDrawing } from './define.js';
+import { drawing } from './define.js';
 import type { DrawingDef, DrawPrimitive } from './types.js';
-import { clampIndex, extendedLine, levelColor, mid, poly, seg, type FullView, type Pt } from './geom.js';
+import { clampIndex, extendedLine, levelColor, mid, poly, seg, type FullView, type Pt, fillPoly } from './geom.js';
 
 /** Vertical offset of `c` from the line through `a` and `b`, measured at `c.x`. */
 export function offsetFromLine(a: Pt, b: Pt, c: Pt): number {
@@ -17,21 +17,17 @@ export function offsetFromLine(a: Pt, b: Pt, c: Pt): number {
 }
 
 /** Parallel channel: base line a–b plus a copy offset through c, filled between. */
-export const parallelChannelDrawing = defineDrawing({
-  name: 'parallel-channel',
-  minPoints: 3,
-  build: ([a, b, c]) => {
+export const parallelChannelDrawing = /*#__PURE__*/ drawing('parallel-channel', 3, ([a, b, c]) => {
     const off = offsetFromLine(a!, b!, c!);
     const a2 = { x: a!.x, y: a!.y + off };
     const b2 = { x: b!.x, y: b!.y + off };
     return [
-      poly([a!, b!, b2, a2], { closed: true, fill: true, fillAlpha: 0.1, noStroke: true }),
+      fillPoly([a!, b!, b2, a2], 0.1),
       seg(a!, b!),
       seg(a2, b2),
       seg(mid(a!, a2), mid(b!, b2), { dash: [4, 4], alpha: 0.6 }),
     ];
-  },
-});
+  });
 
 /** Least-squares fit of closes over `[i0, i1]`: `close ≈ intercept + slope·(i − i0)`. */
 export function regression(
@@ -65,10 +61,7 @@ export function regression(
 }
 
 /** Regression trend: linear fit of closes with ±2σ deviation bands. */
-export const regressionTrendDrawing = defineDrawing({
-  name: 'regression-trend',
-  minPoints: 2,
-  build: ([a, b], v, pts) => {
+export const regressionTrendDrawing = /*#__PURE__*/ drawing('regression-trend', 2, ([a, b], v, pts) => {
     const i0 = Math.min(pts[0]!.index, pts[1]!.index);
     const i1 = Math.max(pts[0]!.index, pts[1]!.index);
     const fit = regression(v, i0, i1);
@@ -82,43 +75,34 @@ export const regressionTrendDrawing = defineDrawing({
     const up = [at(from, 2), at(to, 2)];
     const dn = [at(from, -2), at(to, -2)];
     return [
-      poly([up[0]!, up[1]!, dn[1]!, dn[0]!], { closed: true, fill: true, fillAlpha: 0.08, noStroke: true }),
+      fillPoly([up[0]!, up[1]!, dn[1]!, dn[0]!], 0.08),
       seg(at(from, 0), at(to, 0), { width: 2 }),
       seg(up[0]!, up[1]!, { dash: [6, 4] }),
       seg(dn[0]!, dn[1]!, { dash: [6, 4] }),
     ];
-  },
-});
+  });
 
 /** Flat top/bottom: a sloped line a–b and a flat line at c's price over the same span. */
-export const flatTopBottomDrawing = defineDrawing({
-  name: 'flat-top-bottom',
-  minPoints: 3,
-  build: ([a, b, c]) => {
+export const flatTopBottomDrawing = /*#__PURE__*/ drawing('flat-top-bottom', 3, ([a, b, c]) => {
     const fa = { x: a!.x, y: c!.y };
     const fb = { x: b!.x, y: c!.y };
     return [
-      poly([a!, b!, fb, fa], { closed: true, fill: true, fillAlpha: 0.1, noStroke: true }),
+      fillPoly([a!, b!, fb, fa], 0.1),
       seg(a!, b!),
       seg(fa, fb),
     ];
-  },
-});
+  });
 
 /** Disjoint channel: line a–b and a mirror-slope line starting at c. */
-export const disjointChannelDrawing = defineDrawing({
-  name: 'disjoint-channel',
-  minPoints: 3,
-  build: ([a, b, c]) => {
+export const disjointChannelDrawing = /*#__PURE__*/ drawing('disjoint-channel', 3, ([a, b, c]) => {
     const c2 = { x: b!.x, y: c!.y - (b!.y - a!.y) };
     const c1 = { x: a!.x, y: c!.y };
     return [
-      poly([a!, b!, c2, c1], { closed: true, fill: true, fillAlpha: 0.1, noStroke: true }),
+      fillPoly([a!, b!, c2, c1], 0.1),
       seg(a!, b!),
       seg(c1, c2),
     ];
-  },
-});
+  });
 
 /** Where each pitchfork variant puts its median-line origin. */
 export type PitchforkKind = 'standard' | 'schiff' | 'modified-schiff' | 'inside';
@@ -153,15 +137,12 @@ function pitchfork(kind: PitchforkKind): (p: Pt[], v: FullView) => DrawPrimitive
       const e0 = ends[i]!;
       const e1 = ends[i + 1]!;
       out.push(
-        poly(
-          [
+        fillPoly([
             { x: e0.x1, y: e0.y1 },
             { x: e0.x2, y: e0.y2 },
             { x: e1.x2, y: e1.y2 },
             { x: e1.x1, y: e1.y1 },
-          ],
-          { closed: true, fill: levelColor(i + 1), fillAlpha: 0.08, noStroke: true },
-        ),
+          ], 0.08, levelColor(i + 1)),
       );
     }
     out.push(seg(o, m, { dash: [4, 4] }), seg(a!, b!, { alpha: 0.6 }), seg(b!, c!));
@@ -171,7 +152,7 @@ function pitchfork(kind: PitchforkKind): (p: Pt[], v: FullView) => DrawPrimitive
 }
 
 function pitchforkDef(name: string, kind: PitchforkKind): DrawingDef {
-  return defineDrawing({ name, minPoints: 3, build: pitchfork(kind) });
+  return /*#__PURE__*/ drawing(name, 3, pitchfork(kind));
 }
 
 /** Andrews' pitchfork. */

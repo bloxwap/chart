@@ -8,6 +8,7 @@ import type { Candle } from '../core/data.js';
 import type { IndicatorDef } from './types.js';
 import type { StudyMeta } from './study-meta.js';
 import { candleVolume } from './candle-values.js';
+import { styleDef } from './params.js';
 
 /** Continues the running total from `values[from − 1]` (0 at the first candle). */
 function fillObv(candles: readonly Candle[], values: (number | null)[], from: number): void {
@@ -37,7 +38,7 @@ export const obvMeta: StudyMeta = {
   label: 'On Balance Volume',
   shortName: 'OBV',
   inputs: [],
-  styles: [{ key: 'obv', label: 'OBV', colorIndex: 0, kind: 'line' }],
+  styles: [/*#__PURE__*/ styleDef('obv', 'OBV', 0, 'line')],
 };
 
 /** OBV indicator definition (name `'obv'`, sub pane, no params). Tail updates continue the running total. */

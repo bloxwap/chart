@@ -42,3 +42,13 @@ export function defineDrawing(spec: DrawingSpec): DrawingDef {
     },
   };
 }
+
+/** Compact positional shorthand for {@link defineDrawing} used by built-in tools. */
+export function drawing(
+  name: string,
+  minPoints: number,
+  build: DrawingSpec['build'],
+  extra?: Omit<DrawingSpec, 'name' | 'minPoints' | 'build'>,
+): DrawingDef {
+  return defineDrawing(extra === undefined ? { name, minPoints, build } : { ...extra, name, minPoints, build });
+}

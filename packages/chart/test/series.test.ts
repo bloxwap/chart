@@ -42,27 +42,27 @@ describe('SERIES_RENDERERS', () => {
 });
 
 describe('drawCandlesticks', () => {
-  it('draws a wick and body per candle, colored by direction', () => {
+  it('draws a wick and body per candle, batched by direction', () => {
     const ctx = new MockContext2D();
     const { ts, ps } = makeScales();
     drawCandlesticks(ctx, candles, FULL, ts, ps, cfg());
-    // 3 candles × 2 fillRect (wick + body).
-    assert.equal(ctx.countCalls('fillRect'), 6);
-    const styles = ctx.calls.filter((c) => c[0] === 'fillRect').map(() => ctx.fillStyle);
-    assert.ok(styles.length > 0);
+    // 3 candles × 2 rect (wick + body), batched into 2 direction fills (up + down).
+    assert.equal(ctx.countCalls('rect'), 6);
+    assert.equal(ctx.countCalls('fill'), 2);
   });
   it('honors wick color overrides', () => {
     const ctx = new MockContext2D();
     const { ts, ps } = makeScales();
     drawCandlesticks(ctx, candles, FULL, ts, ps, cfg({ wickUpColor: '#0f0', wickDownColor: '#f00' }));
-    const fills = ctx.callsNamed('fillRect');
-    assert.ok(fills.length === 6);
+    assert.equal(ctx.countCalls('rect'), 6);
+    assert.equal(ctx.countCalls('fill'), 4);
   });
   it('skips an empty range', () => {
     const ctx = new MockContext2D();
     const { ts, ps } = makeScales();
     drawCandlesticks(ctx, candles, EMPTY, ts, ps, cfg());
-    assert.equal(ctx.countCalls('fillRect'), 0);
+    assert.equal(ctx.countCalls('rect'), 0);
+    assert.equal(ctx.countCalls('fill'), 0);
   });
 });
 
@@ -124,21 +124,24 @@ describe('drawHistogram / drawHistogramBars', () => {
     const { ts, ps } = makeScales();
     ps.setRange(0, 300);
     drawHistogram(ctx, candles, FULL, ts, ps, cfg());
-    assert.equal(ctx.countCalls('fillRect'), 3);
+    assert.equal(ctx.countCalls('rect'), 3);
+    assert.equal(ctx.countCalls('fill'), 2);
   });
   it('falls back to histogramColor when downColor is empty', () => {
     const ctx = new MockContext2D();
     const { ts, ps } = makeScales();
     ps.setRange(0, 300);
     drawHistogram(ctx, candles, FULL, ts, ps, cfg({ downColor: '', histogramColor: '#abcabc' }));
-    assert.equal(ctx.countCalls('fillRect'), 3);
+    assert.equal(ctx.countCalls('rect'), 3);
+    assert.equal(ctx.countCalls('fill'), 2);
   });
   it('skips null/NaN bars and picks down color', () => {
     const ctx = new MockContext2D();
     const { ts, ps } = makeScales();
     ps.setRange(-10, 10);
     drawHistogramBars(ctx, [5, null, NaN, -3], [true, true, true, false], { from: 0, to: 4 }, ts, ps, '#0f0', '#f00');
-    assert.equal(ctx.countCalls('fillRect'), 2);
+    assert.equal(ctx.countCalls('rect'), 2);
+    assert.equal(ctx.countCalls('fill'), 2);
   });
 });
 

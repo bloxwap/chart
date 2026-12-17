@@ -123,6 +123,7 @@ function sanitizeCandles(candles: readonly Candle[]): Candle[] {
  */
 export class DataStore {
   private candles: Candle[] = [];
+  private owned = true;
 
   /** Number of candles held. */
   get length(): number {
@@ -159,12 +160,14 @@ export class DataStore {
    * strictly increasing, unique and OHLC-consistent is stored as-is: no copy.
    * Callers must not mutate that array.
    */
-  setData(candles: readonly Candle[]): void {
+  setData(candles: readonly Candle[], owned = false): void {
     if (firstDirty(candles) === candles.length) {
       this.candles = candles as Candle[];
+      this.owned = owned;
       return;
     }
     this.candles = sanitizeCandles(candles);
+    this.owned = true;
   }
 
   /**
@@ -175,6 +178,7 @@ export class DataStore {
   prepend(older: readonly Candle[]): void {
     const rows = firstDirty(older) === older.length ? older : sanitizeCandles(older);
     const firstTime = this.candles[0]?.time;
+    this.owned = true;
     if (firstTime === undefined) {
       this.candles = rows.concat(this.candles);
       return;
@@ -187,6 +191,7 @@ export class DataStore {
   /** Removes all candles. */
   clear(): void {
     this.candles = [];
+    this.owned = true;
   }
 
   /**
@@ -197,6 +202,10 @@ export class DataStore {
   append(candle: Candle): boolean {
     if (!finiteCandle(candle)) return false;
     const next = repairCandle(candle);
+    if (!this.owned) {
+      this.candles = this.candles.slice();
+      this.owned = true;
+    }
     const last = this.last();
     if (last === undefined || next.time > last.time) {
       this.candles.push(next);

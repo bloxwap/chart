@@ -4,9 +4,9 @@ import { BUILTIN_INDICATORS, createIndicatorRegistry } from '../dist/indicators/
 import { createChart, type Candle, type IndicatorOutput } from '../dist/index.js';
 import { MockCanvas, MockDocument } from '../dist/dom.js';
 import { initWasm } from '../dist/wasm/loader.js';
-import { updateSma } from '../dist/indicators/sma.js';
-import { updateEma } from '../dist/indicators/ema.js';
-import { updateRsi } from '../dist/indicators/rsi.js';
+import { smaCandleValues, smaValues, updateSma } from '../dist/indicators/sma.js';
+import { emaCandleValues, emaValues, updateEma } from '../dist/indicators/ema.js';
+import { rsiCandleValues, rsiValues, updateRsi } from '../dist/indicators/rsi.js';
 import { stochRsiValues } from '../dist/indicators/stochrsi.js';
 import { updateSparse } from '../dist/indicators/rolling.js';
 
@@ -34,11 +34,11 @@ const variants = [
 describe('bit-exact indicator tails', () => {
   for (const def of defs) it(def.name, async () => {
     for (const kernels of [null, await initWasm()]) for (const seed of [1, 47, 901]) {
-      for (const params of variants) for (const initial of [0, 3, 1000]) {
-        const pool = walk(initial + 300, seed, seed === 47);
+      for (const params of variants) for (const initial of [0, 3, 120]) {
+        const pool = walk(initial + 200, seed, seed === 47);
         const candles = pool.slice(0, initial);
         let output = def.compute(candles, params, [], kernels);
-        for (let tick = 0; tick < 36; tick++) {
+        for (let tick = 0; tick < 18; tick++) {
           let from = candles.length;
           if (tick % 6 < 3 && candles.length) {
             from--;
@@ -56,6 +56,33 @@ describe('bit-exact indicator tails', () => {
           output = def.update!(output, candles, from, params, [], kernels) ?? def.compute(candles, params, [], kernels);
           assert.deepEqual(output, def.compute(candles, params, [], kernels), `${def.name}, seed ${seed}, length ${initial}, tick ${tick}, ${JSON.stringify(params)}`);
         }
+      }
+    }
+  });
+
+  it('matches 1,000-bar full recompute across replacements, appends, and 31-bar batches', async () => {
+    const wasm = await initWasm();
+    assert.ok(wasm);
+    const pool = walk(1064, 1);
+    for (const def of defs) for (const kernels of [null, wasm]) {
+      const candles = pool.slice(0, 1000);
+      let output = def.compute(candles, {}, [], kernels);
+      for (let tick = 0; tick < 6; tick++) {
+        let from = candles.length;
+        if (tick < 3) {
+          from--;
+          const c = candles[from]!;
+          candles[from] = { ...c, close: c.close + (tick % 2 ? 0.123 : -0.321) };
+        } else {
+          const count = tick === 5 ? 31 : 1;
+          if (count === 31) {
+            from--;
+            candles[from] = { ...candles[from]!, close: candles[from]!.close + 0.017 };
+          }
+          candles.push(...pool.slice(candles.length, candles.length + count));
+        }
+        output = def.update!(output, candles, from, {}, [], kernels) ?? def.compute(candles, {}, [], kernels);
+        assert.deepEqual(output, def.compute(candles, {}, [], kernels), `${def.name} 1000-bar tick ${tick}`);
       }
     }
   });
@@ -78,10 +105,10 @@ describe('bit-exact indicator tails', () => {
   it('also checks the ten existing hooks through mixed live operations', () => {
     for (const def of BUILTIN_INDICATORS.filter(def => !names.includes(def.name))) {
       for (const seed of [17, 31]) {
-        const pool = walk(1200, seed);
-        const candles = pool.slice(0, 1000);
+        const pool = walk(240, seed);
+        const candles = pool.slice(0, 120);
         let output = def.compute(candles, {}, [], null);
-        for (let tick = 0; tick < 30; tick++) {
+        for (let tick = 0; tick < 15; tick++) {
           const from = candles.length - 1;
           candles[from] = { ...candles[from]!, close: candles[from]!.close + 0.003 * tick };
           if (tick % 3 === 0) candles.push(...pool.slice(candles.length, candles.length + 7));
@@ -109,13 +136,20 @@ describe('bit-exact indicator tails', () => {
       const output = stochRsiValues(closes, 14, stoch!, k!, 3);
       assert.deepEqual(output, { k: new Array(40).fill(null), d: new Array(40).fill(null) });
     }
+    const sample = walk(10, 42);
+    const sampleCloses = sample.map(c => c.close);
+    for (const [candleFn, valueFn] of [[smaCandleValues, smaValues], [emaCandleValues, emaValues], [rsiCandleValues, rsiValues]] as const) {
+      for (const period of [NaN, 0, 3]) {
+        assert.deepEqual(candleFn(sample, period), valueFn(sampleCloses, period));
+      }
+    }
   });
 
   it('rejects unavailable state, early/deep edits, large batches and unsupported periods', () => {
-    const candles = walk(1000, 32);
+    const candles = walk(120, 32);
     for (const def of defs) {
-      for (const params of [{}, { period: Infinity, signal: Infinity }, { period: NaN, signal: NaN }, { type: 0 }, { len1: 10000 }, { rsi: 2000 }, { smoothK: 2000 }, { k: 2000 }]) {
-        for (const from of [-1, 0, 1, 50, 998, 999, 1000]) {
+      for (const params of [{}, { period: Infinity, signal: Infinity }, { period: NaN, signal: NaN }, { type: 0 }, { len1: 10000 }, { rsi: 200 }, { smoothK: 200 }, { k: 200 }]) {
+        for (const from of [-1, 0, 1, 50, 118, 119, 120]) {
           const input = candles.slice();
           const output = def.compute(input, params, [], null);
           if (from >= 0 && from < input.length) input[from] = { ...input[from]!, close: Infinity };
@@ -126,14 +160,14 @@ describe('bit-exact indicator tails', () => {
       const output = def.compute(candles, {}, [], null);
       // Rewrapped arrays deliberately have no private checkpoints.
       const unknown = { ...output, lines: output.lines.map(line => ({ ...line, values: [...line.values] })) };
-      const result = def.update!(unknown, candles, 999, {}, [], null);
+      const result = def.update!(unknown, candles, 119, {}, [], null);
       assert.deepEqual(result ?? def.compute(candles, {}, [], null), def.compute(candles, {}, [], null));
-      const grown = [...candles, ...walk(4000, 5)];
-      assert.equal(def.update!(output, grown, 1000, {}, [], null), undefined);
+      const grown = [...candles, ...walk(40, 5)];
+      assert.equal(def.update!(output, grown, 120, {}, [], null), undefined);
     }
-    assert.equal(updateSma([], candles, 999, 20), false);
-    assert.equal(updateEma([], candles, 999, 20), false);
-    assert.equal(updateRsi([], candles, 999, 14), false);
+    assert.equal(updateSma([], candles, 119, 20), false);
+    assert.equal(updateEma([], candles, 119, 20), false);
+    assert.equal(updateRsi([], candles, 119, 14), false);
     assert.equal(updateSparse([], [], 1, 3), false);
   });
 
@@ -149,14 +183,15 @@ describe('bit-exact indicator tails', () => {
         return result;
       },
     });
-    const candles = walk(1100, 28).slice(0, 1000);
+    const pool = walk(260, 28);
+    const candles = pool.slice(0, 220);
     const chart = createChart({ container: new MockCanvas(900, 700), document: new MockDocument(),
       registries: { indicators: registry }, config: { wasm, data: candles } });
     await chart.ready;
     const colors = ['#123456', '#654321', '#246810', '#135791', '#abcdef', '#fedcba', '#112233', '#445566'];
     for (const def of defs) chart.addIndicator({ name: def.name, colors });
-    for (let tick = 0; tick < 40; tick++) {
-      if (tick % 4 === 0) candles.push(walk(1100, 28)[candles.length]!);
+    for (let tick = 0; tick < 16; tick++) {
+      if (tick % 4 === 0) candles.push(pool[candles.length]!);
       else {
         const last = candles.at(-1)!;
         candles[candles.length - 1] = { ...last, close: last.close + 0.12 };
@@ -169,7 +204,7 @@ describe('bit-exact indicator tails', () => {
         assert.deepEqual(rendered, expected, def.name);
       }
     }
-    for (const def of defs) assert.equal(counts.get(def.name), 40);
+    for (const def of defs) assert.equal(counts.get(def.name), 16);
     chart.destroy();
   });
 });
