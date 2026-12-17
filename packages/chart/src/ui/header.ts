@@ -351,8 +351,14 @@ export function createChartHeader(options: ChartHeaderOptions): ChartHeader {
   const compactMode = options.compact ?? 'auto';
   let compact = false;
   const setCompact = (on: boolean): void => {
+    if (compact === on) return;
+    const active = doc.activeElement;
+    const enterMenu = on && tfGroup.contains(active);
+    const enterStrip = !on && active === tfMenuBtn;
     compact = on;
     root.classList.toggle('cts-header-compact', on);
+    if (enterMenu) tfMenuBtn.focus();
+    else if (enterStrip) (tfButtons.find((button) => button.classList.contains('cts-active')) ?? tfButtons[0])?.focus();
   };
   function fit(): void {
     if (compactMode !== 'auto') {

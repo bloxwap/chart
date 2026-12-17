@@ -1,63 +1,71 @@
-# @bloxwap/chart
+<h1 align="center">Bloxwap Chart SDK</h1>
 
-Zero-dependency, WASM+SIMD-accelerated candlestick/financial charting library in strict TypeScript, with an injected DOM so it runs in browsers, workers, SSR, and tests.
+<p align="center"><strong>Zero-dependency, WASM + SIMD-accelerated financial charts in TypeScript. <a href="https://bloxwap.github.io/chart/">Try the docs and demo</a>.</strong></p>
 
-## Documentation
-
-Read the [documentation and interactive playground](https://bloxwap.github.io/chart/)
-for guides, an API reference, and the complete chart controls.
-
-Install it with `npm install @bloxwap/chart`. `0.5.1` is an early developer
-preview; expect breaking changes before `1.0`.
-
-The library lives in `packages/chart`, the Fumadocs app in `apps/docs`, and the
-standalone playground in `apps/playground`. Run `npm run docs:dev` from the
-repository root to open the docs at http://localhost:3902, or `npm run demo`
-to open the playground at http://localhost:8641/demo/ (requires Bun).
+<p align="center">
+  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img alt="npm version" src="https://img.shields.io/npm/v/@bloxwap/chart?style=flat-square&amp;color=blue"></a>
+  <a href="https://www.npmjs.com/package/@bloxwap/chart"><img alt="npm downloads" src="https://img.shields.io/npm/dm/@bloxwap/chart?style=flat-square&amp;color=blue"></a>
+  <a href="https://codecov.io/gh/bloxwap/chart"><img alt="Codecov coverage" src="https://img.shields.io/codecov/c/github/bloxwap/chart?branch=main&amp;style=flat-square"></a>
+  <a href="https://bundlejs.com/?q=@bloxwap/chart"><img alt="Bundle size" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdeno.bundlejs.com%2F%3Fq%3D%40bloxwap%2Fchart&amp;query=%24.size.compressedSize&amp;label=minzipped+size&amp;style=flat-square&amp;color=blue"></a>
+  <a href="https://github.com/bloxwap/chart/blob/main/packages/chart/LICENSE"><img alt="License" src="https://img.shields.io/npm/l/@bloxwap/chart?style=flat-square&amp;color=blue"></a>
+</p>
 
 ## Features
 
-- **Zero runtime dependencies** — pure ESM, `sideEffects: false`, tree-shakable
-- **WASM + SIMD kernels** for hot math paths with automatic scalar-JS fallback
-- **One consolidated config** — a single `ChartConfig` object describes data, panes, series, indicators, drawings, axes, crosshair, grid, theme, watermark, and formatters
-- **Injected DOM ("ABI document injection")** — the library never touches global `document`/`window`; inject a canvas or a `ChartDocument`
-- **Display-P3 wide-gamut colors** — `color(display-p3 r g b / a)`, hex, and rgb(a) flow straight to the canvas
-- **Automatic label contrast** — boxed drawing labels and crosshair badges choose black or white text using relative luminance, including Display-P3 colors. Explicit drawing text colors and `crosshair.labelColor` override the automatic default (`'auto'`).
-- **Series** — candlestick, hollow candles, Heikin Ashi, OHLC bars, line, area, and histogram, plus a volume overlay in the price pane
-- **20 indicators** — SMA, EMA, BOLL, VWAP, MA ribbon, Supertrend, Ichimoku, Donchian, Parabolic SAR, MACD, RSI, KDJ, VOL, ADX, CCI, MFI, OBV, ATR, Stochastic and Stochastic RSI, with TradingView-style metadata, per-plot colors/widths/visibility (`updateIndicator`), fills and levels, plus a registry for custom ones
-- **Paging datafeed** (`@bloxwap/chart/datafeed`) — one `fetchBars` function loads history, pages older bars in as the user scrolls (`prependData`), aborts superseded reads and folds live ticks into bars with gap backfill; the drop-in for a TradingView UDF datafeed
-- **Brand presets** — `preset: 'bloxwapDark'` layers under `theme` and `config`; independent scale fonts; CSS custom properties for every UI surface
-- **Price lines and markers** — `chart.series.createPriceLine` for mark/entry/liquidation levels and `setMarkers` for fills and signals
-- **Events** — visible range, crosshair, data load and layout subscriptions with re-entrancy-safe delivery
-- **Time-continuous axis** — `timeScale.continuous` shows weekends and outages as gaps (bar-indexed by default)
-- **Snapshots and countdown** — `takeScreenshot`/`toBlob`/`toDataURL`, and a bar-close countdown in the status line and on the price label
-- **TradingView-style UI** — header bar or vertical control rail with timeframes, chart types and Auto/%/Log toggles, indicator picker and settings dialog, right-click context menus, and touch gestures (pan, pinch, fling, long-press crosshair)
-- **89 drawing tools** in TradingView's toolbar groups — lines, channels, pitchforks, Fibonacci, Gann, harmonic/chart patterns, Elliott waves, cycles, long/short positions, forecasting, anchored VWAP, fixed range volume profile, measurers, brushes, shapes, arrows, text/notes/callouts/tables, images, emoji — plus a registry for custom models
-- **Interactive editing API** — live draft preview, hit-testing, selection handles, point dragging, translation, magnet snapping (weak/strong), hide/clear, per-drawing color/width/line style/text/lock
-- **Cursor modes** — cross, dot, arrow and presenter halo (`crosshair.mode`)
-- **Watermark** — text and/or image layer rendered under the series
-- **Test coverage** — line, branch, and function coverage measured by `npm run coverage`, with a 100% target
+- **Zero runtime dependencies.** Pure ESM in strict TypeScript, `sideEffects: false`, and tree-shakable.
+- **WASM + SIMD kernels.** Hot math paths with automatic scalar-JS fallback.
+- **One consolidated config.** A single `ChartConfig` object describes data, panes, series, indicators, drawings, axes, crosshair, grid, theme, watermark, and formatters.
+- **Injected DOM ("ABI document injection").** The library never touches global `document`/`window`; inject a canvas or a `ChartDocument` to run in browsers, workers, SSR, and tests.
+- **Display-P3 wide-gamut colors.** `color(display-p3 r g b / a)`, hex, and rgb(a) flow straight to the canvas.
+- **Automatic label contrast.** Boxed drawing labels and crosshair badges choose black or white text using relative luminance, including Display-P3 colors. Explicit drawing text colors and `crosshair.labelColor` override the automatic default (`'auto'`).
+- **Series.** Candlestick, hollow candles, Heikin Ashi, OHLC bars, line, area, and histogram, plus a volume overlay in the price pane.
+- **20 indicators.** SMA, EMA, BOLL, VWAP, MA ribbon, Supertrend, Ichimoku, Donchian, Parabolic SAR, MACD, RSI, KDJ, VOL, ADX, CCI, MFI, OBV, ATR, Stochastic, and Stochastic RSI, with TradingView-style metadata, per-plot colors/widths/visibility (`updateIndicator`), fills, and levels, plus a registry for custom ones.
+- **Paging datafeed.** `@bloxwap/chart/datafeed` uses one `fetchBars` function to load history, pages older bars in as the user scrolls (`prependData`), aborts superseded reads, and folds live ticks into bars with gap backfill as a drop-in replacement for a TradingView UDF datafeed.
+- **Brand presets.** `preset: 'bloxwapDark'` layers under `theme` and `config`, with independent scale fonts and CSS custom properties for every UI surface.
+- **Price lines and markers.** `chart.series.createPriceLine` for mark/entry/liquidation levels and `setMarkers` for fills and signals.
+- **Events.** Visible range, crosshair, data load, and layout subscriptions with re-entrancy-safe delivery.
+- **Time-continuous axis.** `timeScale.continuous` shows weekends and outages as gaps (bar-indexed by default).
+- **Snapshots and countdown.** `takeScreenshot`/`toBlob`/`toDataURL`, plus a bar-close countdown in the status line and on the price label.
+- **TradingView-style UI.** Header bar or vertical control rail with timeframes, chart types, and Auto/%/Log toggles, an indicator picker and settings dialog, right-click context menus, and touch gestures (pan, pinch, fling, and long-press crosshair).
+- **89 drawing tools.** Grouped into TradingView's toolbar groups: lines, channels, pitchforks, Fibonacci, Gann, harmonic/chart patterns, Elliott waves, cycles, long/short positions, forecasting, anchored VWAP, fixed range volume profile, measurers, brushes, shapes, arrows, text/notes/callouts/tables, images, and emoji, plus a registry for custom models.
+- **Interactive editing API.** Live draft preview, hit-testing, selection handles, point dragging, translation, magnet snapping (weak/strong), hide/clear, and per-drawing color/width/line style/text/lock.
+- **Cursor modes.** Cross, dot, arrow, and presenter halo (`crosshair.mode`).
+- **Watermark.** Text and/or image layer rendered under the series.
+- **Test coverage.** 100% line, branch, and function coverage enforcement measured by `bun run coverage`.
 
-## Entry points
+## Installation
+
+```sh
+npm install @bloxwap/chart
+```
+
+React 18 or newer is an optional peer dependency required only when importing `@bloxwap/chart/react`.
+
+## Release status
+
+`0.5.1` is an early developer preview; expect breaking changes before `1.0`.
+
+## Usage
+
+### Entry points
 
 | Import | Contents |
 | --- | --- |
-| `@bloxwap/chart` | `createChart`, `Chart`, config, presets and themes, events, snapshots, scales, registries, canvas abstractions |
+| `@bloxwap/chart` | `createChart`, `Chart`, config, presets and themes, events, snapshots, scales, registries, and canvas abstractions |
 | `@bloxwap/chart/config` | `defineConfig`, `resolveConfig`, `DEFAULT_CONFIG` |
 | `@bloxwap/chart/color` | Color parsing and contrast helpers |
 | `@bloxwap/chart/dom` | Canvas/document interfaces and recording mocks |
-| `@bloxwap/chart/indicators` | Indicator registry, built-ins and calculation helpers |
-| `@bloxwap/chart/drawings` | Drawing registry, catalog and built-ins |
+| `@bloxwap/chart/indicators` | Indicator registry, built-ins, and calculation helpers |
+| `@bloxwap/chart/drawings` | Drawing registry, catalog, and built-ins |
 | `@bloxwap/chart/wasm` | WASM initialization |
-| `@bloxwap/chart/ui` | Drawing toolbar, settings card, header, control rail, scale buttons, indicator dialog, context menu, touch gestures, countdown ticker |
+| `@bloxwap/chart/ui` | Drawing toolbar, settings card, header, control rail, scale buttons, indicator dialog, context menu, touch gestures, and countdown ticker |
 | `@bloxwap/chart/icons` | `ICONS`, `icon(name, size?)` |
 | `@bloxwap/chart/react` | `<Chart>` component |
-| `@bloxwap/chart/datafeed` | `createDatafeedChart`, `attachDatafeed`, `loadHistory`, `createLiveBarFolder` and paging helpers |
+| `@bloxwap/chart/datafeed` | `createDatafeedChart`, `attachDatafeed`, `loadHistory`, `createLiveBarFolder`, and paging helpers |
 
-Migrating from the TradingView Charting Library? See the
-[migration guide](https://bloxwap.github.io/chart/docs/guides/tradingview-migration/).
+Migrating from the TradingView Charting Library? See the [migration guide](https://bloxwap.github.io/chart/docs/guides/tradingview-migration/).
 
-## Quick start
+### Quick start
 
 In React:
 
@@ -118,14 +126,9 @@ priceFeed.subscribe('BTC', (mid) => datafeed.pushTick(mid, 'BTC'));
 await datafeed.setSymbol('ETH', 60_000); // aborts BTC reads, loads 500 ETH bars
 ```
 
-Pass `scheduler: createFrameScheduler(window, (update) => chart.batch(update))`
-(from `@bloxwap/chart/ui`) to fold every tick at once but render them once per
-frame, together with pointer work; `startCountdownTicker({ chart, window, scheduler })`
-shares the same frame. `createAbortController` swaps the global `AbortController`
-behind each symbol's reads. The React `<Chart>` runs the countdown ticker by
-itself whenever its config shows a countdown.
+Pass `scheduler: createFrameScheduler(window, (update) => chart.batch(update))` (from `@bloxwap/chart/ui`) to fold every tick at once but render them once per frame, together with pointer work; `startCountdownTicker({ chart, window, scheduler })` shares the same frame. `createAbortController` swaps the global `AbortController` behind each symbol's reads. The React `<Chart>` runs the countdown ticker by itself whenever its config shows a countdown.
 
-Price lines, markers, events and snapshots:
+Price lines, markers, events, and snapshots:
 
 ```ts
 const mark = chart.series.createPriceLine({ price: 64_250, color: '#35b5ff', lineStyle: 'dashed', title: 'mark' });
@@ -139,7 +142,7 @@ chart.subscribeConfigChange(({ keys }) => { if (keys.includes('indicators')) sav
 const png = await chart.toBlob({ type: 'image/png' });
 ```
 
-Header, indicator dialog and context menu (`@bloxwap/chart/ui`):
+Header, indicator dialog, and context menu (`@bloxwap/chart/ui`):
 
 ```ts
 import { createChartHeader, createIndicatorsDialog, createDrawingToolbar, BLOXWAP_HEADER_THEME } from '@bloxwap/chart/ui';
@@ -171,8 +174,7 @@ Text primitives with `inside: true` slide back into the plot instead of clipping
 
 ## Library icons
 
-The toolbar's SVG icons ship with the library and are available independently
-of the toolbar:
+The toolbar's SVG icons ship with the library and are available independently of the toolbar:
 
 ```ts
 import { ICONS, icon } from '@bloxwap/chart/icons';
@@ -182,28 +184,13 @@ button.setAttribute('aria-label', 'Trend line');
 // ICONS.trendline contains the original SVG markup.
 ```
 
-Icons inherit their host's CSS `color` through `currentColor`. The same exports
-remain available from `@bloxwap/chart/ui`. Edit source SVGs in `assets/icons` —
-the set is fully repo-local (no icon packages or CDN references) and follows a
-24×24 Lucide-style grid with a 1.5px stroke; all coordinates sit on a 0.25
-crispness grid. `npm run lint:icons` enforces those rules, `npm run build:icons`
-regenerates the shared icon module, and `npm run preview:icons` renders a
-contact sheet (`assets/icons/preview.html`) at 16–32px on light and dark
-surfaces for visual review.
+Icons inherit their host's CSS `color` through `currentColor`. The same exports remain available from `@bloxwap/chart/ui`. Edit source SVGs in `assets/icons` — the set is fully repo-local (no icon packages or CDN references) and follows a 24×24 Lucide-style grid with a 1.5px stroke; all coordinates sit on a 0.25 crispness grid. In a source checkout (`packages/chart`), `bun run lint:icons` enforces those rules, `bun run build:icons` regenerates the shared icon module, and `bun run preview:icons` renders a contact sheet (`assets/icons/preview.html`) at 16–32px on light and dark surfaces for visual review.
 
 ## Chart settings
 
-The demo's bottom-left gear opens one scrollable settings card. Candle body,
-border and wick visibility/colors, previous-close coloring, precision, status
-line, scale modes, ratio locking, axis placement, labels, reference lines and
-canvas appearance update live. The scale's optional plus button adds an undoable
-horizontal price line. Alt/Option+I inverts the scale; Alt/Option+P and L toggle
-percent and logarithmic modes.
+The demo's bottom-left gear opens one scrollable settings card. Candle body, border, and wick visibility/colors, previous-close coloring, precision, status line, scale modes, ratio locking, axis placement, labels, reference lines, and canvas appearance update live. The scale's optional plus button adds an undoable horizontal price line. Alt/Option+I inverts the scale; Alt/Option+P and L toggle percent and logarithmic modes.
 
-Use the search field to filter settings by name, section, or option. It accepts
-partial names and common typos, such as `gird` for grid or `log scale` for scale
-mode. Matching controls stay editable. Escape clears a search first, then closes
-the card; the clear button and section shortcuts also restore the full list.
+Use the search field to filter settings by name, section, or option. It accepts partial names and common typos, such as `gird` for grid or `log scale` for scale mode. Matching controls stay editable. Escape clears a search first, then closes the card; the clear button and section shortcuts also restore the full list.
 
 Hosts can attach the same card to their own button:
 
@@ -218,9 +205,7 @@ settings.setTheme('light'); // match the host's UI theme
 // settings.destroy() removes the card and its listeners.
 ```
 
-For an embedded chart whose theme is controlled by the host, use a locked theme
-control. It creates no day/night/system button or menu and does not follow OS
-theme changes or a saved user preference:
+For an embedded chart whose theme is controlled by the host, use a locked theme control. It creates no day/night/system button or menu and does not follow OS theme changes or a saved user preference:
 
 ```ts
 import { createThemeControl } from '@bloxwap/chart/ui';
@@ -239,25 +224,16 @@ themeControl.setTheme('light'); // host updates remain available while locked
 // Call themeControl.destroy() before destroying the toolbar.
 ```
 
-Unlocked controls default to `theme: 'system'`; `onSelect(mode)` can persist
-user choices. The playground accepts `?lockedTheme=dark` or `?lockedTheme=light`.
-Core and React charts without this UI already use their host-supplied `theme`.
+Unlocked controls default to `theme: 'system'`; `onSelect(mode)` can persist user choices. The playground accepts `?lockedTheme=dark` or `?lockedTheme=light`. Core and React charts without this UI already use their host-supplied `theme`.
 
-Settings live in the chart config and remain selected when the card reopens.
-Reset restores the initial appearance without changing data, indicators or
-drawings. Percent and indexed scales use the first visible close as their
-reference. Disabling Auto holds the current price range; a locked ratio keeps
-scale units per bar constant while zooming or resizing. The idle navigation
-hint fades after three seconds; active drawing instructions stay visible.
+Settings live in the chart config and remain selected when the card reopens. Reset restores the initial appearance without changing data, indicators, or drawings. Percent and indexed scales use the first visible close as their reference. Disabling Auto holds the current price range; a locked ratio keeps scale units per bar constant while zooming or resizing. The idle navigation hint fades after three seconds; active drawing instructions stay visible.
 
 ## Drawing tools
 
-`TOOL_GROUPS` lists every built-in tool the way a trading terminal's drawing
-toolbar groups them (group → section → tool); the demo builds its rail and
-flyout submenus straight from it.
+`TOOL_GROUPS` lists every built-in tool the way a trading terminal's drawing toolbar groups them (group → section → tool); the demo builds its rail and flyout submenus straight from it.
 
 | Group | Tools |
-|---|---|
+| --- | --- |
 | Trend line tools | trend line, ray, info line, extended line, trend angle, horizontal line/ray, vertical line, cross line · parallel channel, regression trend, flat top/bottom, disjoint channel · pitchfork, Schiff, modified Schiff, inside pitchfork |
 | Gann and Fibonacci | retracement, trend-based extension, channel, time zone, speed resistance fan, trend-based time, circles, spiral, speed resistance arcs, wedge, pitchfan · Gann box, square fixed, square, fan |
 | Patterns | XABCD, cypher, head and shoulders, ABCD, triangle, three drives · Elliott impulse, correction, triangle, double combo, triple combo · cyclic lines, time cycles, sine line |
@@ -285,37 +261,9 @@ chart.clearDrawings();
 chart.scale.zoomToRange(fromIndex, toIndex); // box zoom
 ```
 
-## Scripts
-
-Run these commands from the repository root or this package directory.
-
-- `npm run build` — validate/generate icons, compile WASM (wabt → embedded base64) + TypeScript
-- `npm run build:icons` — lint `assets/icons/*.svg` and regenerate the library icon module
-- `npm run lint:icons` — enforce the icon crispness/consistency rules (0.25 coordinate grid, repo-local)
-- `npm run preview:icons` — render `assets/icons/preview.html`, a contact sheet at 16–32px on light/dark
-- `npm test` — build and run the test suite (node:test)
-- `npm run coverage` — tests with 100% line/branch/function threshold enforcement
-- `npm run bench` — indicator math, rolling-window algorithms, data ingestion and render CPU benchmarks
-- `npm run bench:browser --workspace @bloxwap/chart` — real Chrome canvas/frame benchmarks (Chrome must be installed)
-- `npm run bench:browser --workspace @bloxwap/chart -- --verify=true` — browser pixel, theme-lock and input-scheduling checks
-
 ## Performance
 
-Indicator results are reused across zoom, scroll, drawing and theme changes.
-Crosshair moves also reuse the prepared layout and drawing geometry. Browser
-canvases lazily cache the static pixels, repainting only status text and the
-crosshair while the viewport stays unchanged. `createChart({ crosshairCache: false, ... })`
-disables this extra canvas when memory is more important. Transparent or
-unparsed background colors and injected canvases without a canvas factory use
-the full renderer. Data,
-parameter, color and indicator-definition changes invalidate the affected work.
-Use `setData`/`appendData` to change candles and `updateConfig` to change configuration.
-Custom indicator `compute` functions must be pure; cached outputs are read-only.
-VOL and KDJ update only changed tail values during streaming; large KDJ batches
-use the full linear calculation. Other indicators retain full recomputation.
-Custom indicators may opt into `IndicatorDef.update` to mutate their chart-owned
-cached output; returning `undefined` falls back to `compute`. Historical edits,
-replacement data, parameter/color changes and WASM initialization invalidate it.
+Indicator results are reused across zoom, scroll, drawing, and theme changes. Crosshair moves also reuse the prepared layout and drawing geometry. Browser canvases lazily cache the static pixels, repainting only status text and the crosshair while the viewport stays unchanged. `createChart({ crosshairCache: false, ... })` disables this extra canvas when memory is more important. Transparent or unparsed background colors and injected canvases without a canvas factory use the full renderer. Data, parameter, color, and indicator-definition changes invalidate the affected work. Use `setData`/`appendData` to change candles and `updateConfig` to change configuration. Custom indicator `compute` functions must be pure; cached outputs are read-only. VOL and KDJ update only changed tail values during streaming; large KDJ batches use the full linear calculation. Other indicators retain full recomputation. Custom indicators may opt into `IndicatorDef.update` to mutate their chart-owned cached output; returning `undefined` falls back to `compute`. Historical edits, replacement data, parameter/color changes, and WASM initialization invalidate it.
 
 Group related synchronous changes to paint once (nested batches are supported):
 
@@ -326,9 +274,7 @@ chart.batch(() => {
 });
 ```
 
-Scale layout and drawing hit-test geometry are refreshed when the outer batch
-finishes. Query those results after the batch. For display-rate scheduling, the
-host can call `batch` inside its own `requestAnimationFrame` callback.
+Scale layout and drawing hit-test geometry are refreshed when the outer batch finishes. Query those results after the batch. For display-rate scheduling, the host can call `batch` inside its own `requestAnimationFrame` callback.
 
 For smooth wheel/trackpad zoom, inject the host's animation clock:
 
@@ -350,16 +296,9 @@ canvas.addEventListener('wheel', (event) => {
 // Call zoom.cancel() before dragging/resizing, and zoom.destroy() on teardown.
 ```
 
-Wheel magnitudes and units are normalized; tiny trackpad deltas stay small.
-Input accumulates once per frame with a bounded zoom target, a stable cursor
-anchor, and easing based on elapsed time. `timeConstant: 0` keeps frame batching
-while disabling easing. The demo shares its frame scheduler between zoom and
-pointer movements so they paint together, retaining every freehand/eraser sample.
+Wheel magnitudes and units are normalized; tiny trackpad deltas stay small. Input accumulates once per frame with a bounded zoom target, a stable cursor anchor, and easing based on elapsed time. `timeConstant: 0` keeps frame batching while disabling easing. The demo shares its frame scheduler between zoom and pointer movements so they paint together, retaining every freehand/eraser sample.
 
-The toolbar also eases navigation-arrow paging. `toolbar.setScrollArrows(false)`
-hides the arrows independently of wheel and drag navigation; the demo exposes
-this under **Settings → Display → Navigation arrows** and remembers the choice.
-Call `toolbar.cancelNavigation()` before replacing data or resizing.
+The toolbar also eases navigation-arrow paging. `toolbar.setScrollArrows(false)` hides the arrows independently of wheel and drag navigation; the demo exposes this under **Settings → Display → Navigation arrows** and remembers the choice. Call `toolbar.cancelNavigation()` before replacing data or resizing.
 
 To animate indicator overlays and pane heights, share a clock with the toolbar:
 
@@ -374,18 +313,32 @@ const chart = createChart({ container: canvas, config, animation: {
 const toolbar = createDrawingToolbar({ chart, document, canvas, rail, overlay, scheduler: frames });
 ```
 
-Adding/removing indicators or changing their visibility fades overlays and
-expands/collapses sub-panes. Live price/volume updates ease the vertical scale
-into its new range without changing the horizontal framing. Reusing an indicator
-id reverses an unfinished transition. Indicator calculations remain cached
-throughout the animation. Replacing the dataset resets its scale immediately.
-Live candle bodies and wicks also ease toward incoming prices; rapid updates
-retarget the current visual position while stored data and indicators use the
-latest real values. The idle toolbar hint fades out after three seconds.
+Adding/removing indicators or changing their visibility fades overlays and expands/collapses sub-panes. Live price/volume updates ease the vertical scale into its new range without changing the horizontal framing. Reusing an indicator id reverses an unfinished transition. Indicator calculations remain cached throughout the animation. Replacing the dataset resets its scale immediately. Live candle bodies and wicks also ease toward incoming prices; rapid updates retarget the current visual position while stored data and indicators use the latest real values. The idle toolbar hint fades out after three seconds.
 
-See [PERFORMANCE.md](PERFORMANCE.md) for measured before/after results, remaining
-costs, and instructions for the real-canvas browser benchmark.
+See [PERFORMANCE.md](https://github.com/bloxwap/chart/blob/main/packages/chart/PERFORMANCE.md) for measured before/after results, remaining costs, and instructions for the real-canvas browser benchmark.
+
+## Scripts
+
+In a source checkout, run these commands from `packages/chart` (requires Node.js 24 or newer and Bun; `build`, `build:icons`, `test`, `coverage`, and `bench` also run from the repository root):
+
+- `bun run build` — validate/generate icons, compile WASM (wabt → embedded base64) and TypeScript
+- `bun run build:icons` — lint `assets/icons/*.svg` and regenerate the library icon module
+- `bun run lint:icons` — enforce the icon crispness/consistency rules (0.25 coordinate grid, repo-local; `packages/chart` only)
+- `bun run preview:icons` — render `assets/icons/preview.html`, a contact sheet at 16–32px on light/dark (`packages/chart` only)
+- `bun run test` — build and run the test suite (`node:test`)
+- `bun run coverage` — tests with 100% line, branch, and function threshold enforcement
+- `bun run bench` — indicator math, rolling-window algorithms, data ingestion, and render CPU benchmarks
+- `bun run bench:browser` — real Chrome canvas/frame benchmarks (Chrome must be installed; from the repository root: `npm run bench:browser --workspace @bloxwap/chart`)
+- `bun run bench:browser -- --verify=true` — browser pixel, theme-lock, and input-scheduling checks (from the repository root: `npm run bench:browser --workspace @bloxwap/chart -- --verify=true`)
+
+## Documentation
+
+- [Documentation](https://bloxwap.github.io/chart/docs/) — guides, API reference, and configuration details
+- [Interactive playground](https://bloxwap.github.io/chart/) — live chart demo with full controls
+- [TradingView migration guide](https://bloxwap.github.io/chart/docs/guides/tradingview-migration/) — mapping from TradingView Charting Library APIs
+- [Performance measurements](https://github.com/bloxwap/chart/blob/main/packages/chart/PERFORMANCE.md) — before/after results and browser benchmark instructions
+- [GitHub repository](https://github.com/bloxwap/chart) — source code, workspace setup, docs site, and standalone playground
 
 ## License
 
-MIT
+[MIT](https://github.com/bloxwap/chart/blob/main/packages/chart/LICENSE)

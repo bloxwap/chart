@@ -1,6 +1,9 @@
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 const fail = (message) => { throw new Error(`chart-ts: ${message}`); };
 const read = (path) => readFileSync(path, 'utf8');
@@ -29,12 +32,6 @@ export function lockVersions(root) {
     add(bun, name, version);
   }
   return { bun };
-}
-
-export function checkLocks(root) {
-  const { bun } = lockVersions(root);
-  if (!bun.size) fail('bun.lock has no packages');
-  console.log(`bun.lock OK: ${bun.size} package names, ${[...bun.values()].reduce((n, v) => n + v.size, 0)} name/version pairs`);
 }
 
 export function checkTsrs(root) {
@@ -112,7 +109,7 @@ export function checkDependencies(root) {
   console.log(`zero runtime dependencies OK: scanned ${files.length} JavaScript files`);
 }
 
-export function checkTreeShaking(root) {
+export async function checkTreeShaking(root) {
   const pkgDir = join(root, 'packages/chart');
   if (json(join(pkgDir, 'package.json')).sideEffects !== false) fail('chart must declare sideEffects:false');
   const kernel = read(join(pkgDir, 'dist/wasm/kernels.base64.js')).match(/["'](AGFzb[\da-zA-Z+/=]+)["']/)?.[1];
@@ -123,19 +120,22 @@ export function checkTreeShaking(root) {
     mkdirSync(installed, { recursive: true });
     cpSync(join(pkgDir, 'dist'), join(installed, 'dist'), { recursive: true });
     cpSync(join(pkgDir, 'package.json'), join(installed, 'package.json'));
-    for (const [symbol, subpath, budget, expectedKernel] of [
+    const cases = [
       ['parseColor', '', 2400, false],
       ['smaValues', '/indicators', 800, false],
       ['createChart', '', 240000, true],
-    ]) {
+    ];
+    const results = await Promise.all(cases.map(async ([symbol, subpath, budget, expectedKernel]) => {
       const entry = join(temp, `${symbol}.js`);
       const output = join(temp, `${symbol}.bundle.js`);
       writeFileSync(entry, `export { ${symbol} } from '@bloxwap/chart${subpath}';\n`);
-      execFileSync('bun', ['build', entry, '--minify', '--target=browser', `--outfile=${output}`], { stdio: 'pipe' });
+      await execFileAsync('bun', ['build', entry, '--minify', '--target=browser', `--outfile=${output}`]);
       const bundle = read(output);
-      const size = Buffer.byteLength(bundle);
-      console.log(`${symbol}: ${size} bytes (budget ${budget}), kernel ${bundle.includes(kernel) ? 'present' : 'absent'}`);
-      if (bundle.includes(kernel) !== expectedKernel) fail(`${symbol}: unexpected kernel payload ${expectedKernel ? 'absence' : 'presence'}`);
+      return { symbol, budget, expectedKernel, size: Buffer.byteLength(bundle), hasKernel: bundle.includes(kernel) };
+    }));
+    for (const { symbol, budget, expectedKernel, size, hasKernel } of results) {
+      console.log(`${symbol}: ${size} bytes (budget ${budget}), kernel ${hasKernel ? 'present' : 'absent'}`);
+      if (hasKernel !== expectedKernel) fail(`${symbol}: unexpected kernel payload ${expectedKernel ? 'absence' : 'presence'}`);
       if (size > budget) fail(`${symbol}: bundle ${size} bytes exceeds ${budget} byte budget`);
     }
   } finally {

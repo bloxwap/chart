@@ -1,4 +1,4 @@
-import { describe, it, after } from 'node:test';
+import { describe, it, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import type { HTMLElement } from 'happy-dom';
@@ -21,9 +21,24 @@ import {
   type UIElement,
 } from '../dist/ui/index.js';
 
-const windows: Window[] = [];
+const sharedWin = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+const origInnerWidth = Object.getOwnPropertyDescriptor(sharedWin, 'innerWidth');
+const activeCleanups: (() => void)[] = [];
+
+function resetSharedWindow(): void {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  sharedWin.document.body.textContent = '';
+  delete (sharedWin.document as unknown as Record<string, unknown>).activeElement;
+  delete (sharedWin.document as unknown as Record<string, unknown>).addEventListener;
+  delete (sharedWin.document as unknown as Record<string, unknown>).removeEventListener;
+  if (origInnerWidth) Object.defineProperty(sharedWin, 'innerWidth', { ...origInnerWidth, configurable: true });
+  else delete (sharedWin as unknown as Record<string, unknown>).innerWidth;
+}
+
+afterEach(resetSharedWindow);
 after(() => {
-  for (const w of windows) void w.happyDOM.close();
+  resetSharedWindow();
+  void sharedWin.happyDOM.close();
 });
 
 const N = 200;
@@ -58,8 +73,7 @@ const kindOf = (menu: ChartContextMenu): ContextMenuTarget['kind'] | undefined =
 type MenuExtra = Partial<Omit<ChartContextMenuOptions, 'chart' | 'document' | 'canvas'>>;
 
 function page(chartConfig: DeepPartial<ChartConfig> = {}) {
-  const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
-  windows.push(win);
+  const win = sharedWin;
   const doc = win.document;
   const stage = doc.createElement('div');
   const canvas = doc.createElement('div');
@@ -67,6 +81,7 @@ function page(chartConfig: DeepPartial<ChartConfig> = {}) {
   stage.append(canvas);
   doc.body.append(stage);
   const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: DATA, ...chartConfig } });
+  activeCleanups.push(() => chart.destroy());
   const rightClick = (x: number, y: number, init: Record<string, unknown> = {}) => {
     const e = new win.PointerEvent('contextmenu', { clientX: x, clientY: y, button: 2, pointerType: 'mouse', bubbles: true, cancelable: true, ...init });
     canvas.dispatchEvent(e);
@@ -88,6 +103,14 @@ function page(chartConfig: DeepPartial<ChartConfig> = {}) {
 function mount(extra: MenuExtra = {}, chartConfig: DeepPartial<ChartConfig> = {}) {
   const p = page(chartConfig);
   const menu = createChartContextMenu({ chart: p.chart, document: p.udoc, canvas: p.ucanvas, ...extra });
+  let destroyed = false;
+  const origDestroy = menu.destroy.bind(menu);
+  menu.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origDestroy();
+  };
+  activeCleanups.push(() => menu.destroy());
   const root = menu.element as unknown as HTMLElement;
   const rows = () => [...root.querySelectorAll('.cts-item')] as unknown as HTMLElement[];
   const labels = () => rows().map((row) => row.querySelector('.cts-item-label')!.textContent);
@@ -419,6 +442,7 @@ describe('context menu input precedence', () => {
     assert.equal(menu.target, null);
     p.rightClick(400, 20);
     assert.equal(kindOf(menu), 'chart');
+    menu.destroy();
   });
 
   it('leaves events another handler took and finger presses alone', () => {
@@ -433,6 +457,7 @@ describe('context menu input precedence', () => {
     // A pen's barrel button right-clicks like a mouse.
     p.rightClick(400, 20, { pointerType: 'pen' });
     assert.equal(kindOf(menu), 'chart');
+    menu.destroy();
   });
 
   it('stays out of touch: the gestures swallow the compat contextmenu after a finger press', () => {
@@ -469,6 +494,8 @@ describe('context menu input precedence', () => {
     const other = createChartContextMenu({ chart: fresh.chart, document: fresh.udoc, canvas: fresh.ucanvas });
     fresh.compat();
     assert.equal(kindOf(other), 'chart');
+    menu.destroy();
+    other.destroy();
   });
 
   it('with listen: false only opens on demand', () => {
@@ -528,7 +555,9 @@ describe('context menu keyboard and dismissal', () => {
   it('moves focus with the arrows, Home and End, and keeps keys from the page', () => {
     const m = mount();
     const docKeys: string[] = [];
-    m.doc.addEventListener('keydown', (e) => docKeys.push((e as unknown as { key: string }).key));
+    const onDocKey = (e: unknown) => docKeys.push((e as { key: string }).key);
+    m.doc.addEventListener('keydown', onDocKey);
+    activeCleanups.push(() => m.doc.removeEventListener('keydown', onDocKey));
     m.rightClick(400, 20);
     assert.equal(m.doc.activeElement, m.root);
     const rows = m.rows();
@@ -710,6 +739,7 @@ describe('context menu theme, flyouts and teardown', () => {
     menu.destroy();
     assert.equal(portal.parentElement, p.doc.body, 'a shared portal stays');
     assert.equal(portal.querySelector('.cts-context-menu'), null);
+    flyouts.destroy();
   });
 
   it('destroy removes the menu, its portal and every listener', () => {
@@ -766,6 +796,14 @@ describe('drawing toolbar contextMenu option', () => {
       chart: p.chart, document: p.udoc, canvas: p.ucanvas, rail: rail as unknown as UIElement,
       overlay: p.stage as unknown as UIElement, scheduler: new TestFrames(), ...extra,
     });
+    let destroyed = false;
+    const origDestroy = tb.destroy.bind(tb);
+    tb.destroy = () => {
+      if (destroyed) return;
+      destroyed = true;
+      origDestroy();
+    };
+    activeCleanups.push(() => tb.destroy());
     return { ...p, tb };
   }
 
@@ -895,6 +933,8 @@ describe('drawing toolbar contextMenu option', () => {
     assert.equal(openMenus(before), 1);
     assert.equal(kindOf(standalone!), 'chart');
     assert.equal(before.tb.contextMenu!.target, null);
+    standalone!.destroy();
+    before.tb.destroy();
     const t = toolbar({ contextMenu: true });
     const late = createChartContextMenu({ chart: t.chart, document: t.udoc, canvas: t.ucanvas, controller: t.tb.controller });
     t.rightClick(400, 20);
@@ -907,6 +947,7 @@ describe('drawing toolbar contextMenu option', () => {
     assert.equal(t.rightClick(400, 20).defaultPrevented, true);
     assert.equal(t.tb.controller.tool, null);
     assert.equal(openMenus(t), 0);
+    late.destroy();
   });
 
   it('commits the text editor before selecting the drawing it opens on', () => {

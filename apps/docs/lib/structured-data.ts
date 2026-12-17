@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { basePath, repository, siteUrl } from './site';
+
+const chartPackage = JSON.parse(readFileSync(join(process.cwd(), '../../packages/chart/package.json'), 'utf8')) as { version: string };
+export const packageVersion = chartPackage.version;
 
 /** Company facts shared by the docs and the bloxwap.github.io root site. Keep them true. */
 export const organization = {
@@ -6,8 +11,7 @@ export const organization = {
   url: 'https://bloxwap.com',
   email: 'support@bloxwap.com',
   sameAs: ['https://x.com/bloxwap', 'https://github.com/bloxwap', 'https://discord.com/invite/cEfkcg6JHT', 'https://bloxwap.com', 'https://bloxwap.pro'],
-  about: `${siteUrl}/about/`,
-  contact: `${siteUrl}/contact/`,
+  portal: `${siteUrl}/`,
   privacy: `${siteUrl}/privacy/`,
 };
 
@@ -22,7 +26,7 @@ export function homeStructuredData(): Record<string, unknown> {
     logo: `${home}icon.svg`,
     email: organization.email,
     sameAs: organization.sameAs,
-    contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: organization.email, url: organization.contact },
+    contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: organization.email, url: organization.url },
   };
   return {
     '@context': 'https://schema.org',
@@ -39,7 +43,7 @@ export function homeStructuredData(): Record<string, unknown> {
         applicationSubCategory: 'Charting library',
         operatingSystem: 'Web browser, Node.js',
         programmingLanguage: 'TypeScript',
-        softwareVersion: '0.5.1',
+        softwareVersion: packageVersion,
         license: 'https://opensource.org/licenses/MIT',
         codeRepository: repository,
         isAccessibleForFree: true,

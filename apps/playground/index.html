@@ -12,6 +12,8 @@
   <meta name="twitter:image" content="https://bloxwap.github.io/chart/og/docs/playground.png" />
   <title>@bloxwap/chart playground</title>
   <link rel="icon" href="data:," />
+  <link rel="preload" href="../assets/fonts/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="../assets/fonts/GeistMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
   <style>
     @font-face { font-family: 'Geist'; src: url('../assets/fonts/Geist-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
     @font-face { font-family: 'Geist'; src: url('../assets/fonts/Geist-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
@@ -20,7 +22,10 @@
     /* The app only lays out regions and sets brand tokens; header, toolbar and on-chart styling ship with chart-ts/ui. */
     html, body { margin: 0; height: 100%; background: #0a0a0a; }
     body.light { background: #f5f7fa; }
-    #app { display: flex; height: 100vh; height: 100dvh; }
+    #app {
+      display: flex; box-sizing: border-box; height: 100vh; height: 100dvh;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    }
     #main { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 6px 6px 6px 0; border-radius: 12px; overflow: hidden; background: #171717; }
     body.light #main { background: #ffffff; }
     #header { flex: none; min-width: 0; }
@@ -28,11 +33,11 @@
     @media (min-width: 600px) { #header { display: none; } }
     #ctrl-rail { flex: none; display: flex; }
     #stage { position: relative; flex: 1; min-height: 0; }
-    #tools { flex: none; width: 52px; overflow: hidden; transition: width 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+    #tools { flex: none; width: 52px; overflow: hidden; }
     #tools.collapsed { width: 0; }
     #tools > nav { transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 180ms ease-out; }
     #tools.collapsed > nav { transform: translateX(-100%); opacity: 0; }
-    @media (prefers-reduced-motion: reduce) { #tools, #tools > nav { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
     /* bloxwap.pro chrome on dark for the rails, menus and dialogs: zero-stroke surfaces, #262626 hover fill, #00ff3f accent.
@@ -49,11 +54,31 @@
     .app-header-controls .cts-btn { width: 28px; height: 28px; border-radius: 9999px; }
     .app-header-controls .cts-btn svg { width: 18px; height: 18px; }
     .app-header-controls .cts-caret { display: none; }
+    .cts-theme :is(.cts-tab, .cts-glyph, .cts-swatch, .cts-seg, .cts-scroll, .cts-price-plus, .cts-fav):focus-visible {
+      outline: 2px solid var(--cts-accent); outline-offset: 2px;
+    }
+    .cts-theme .cts-fav:focus-visible { opacity: 1; }
+    .cts-theme .cts-menu { max-height: calc(100dvh - 16px); overscroll-behavior: contain; }
+    @media (pointer: coarse) {
+      #ctrl-rail .cts-btn, #tools > nav .cts-btn { left: 0; width: 44px; height: 44px; }
+      .cts-theme .cts-item, .cts-settings .cts-settings-tab, .cts-settings .cts-settings-footer button { min-height: 44px; }
+      .cts-settings :is(input, select, textarea), .cts-theme .cts-editor { font-size: 16px; }
+    }
+    @media (max-width: 599px) and (pointer: coarse) {
+      .cts-theme.cts-header { flex-wrap: wrap; height: auto; min-height: 56px; padding-block: 6px; row-gap: 4px; }
+      .cts-theme .cts-header-btn { height: 44px; min-width: 44px; }
+      .cts-theme .cts-header-slot-right { max-width: 100%; }
+      .app-header-controls { flex-wrap: wrap; }
+      .app-header-controls .cts-btn { width: 44px; height: 44px; }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .cts-theme .cts-panel { background: var(--cts-panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    }
 
     /* History paging and feed notices, over the top of the plot. */
     #feed-status {
-      position: absolute; z-index: 7; top: 36px; left: 50%; transform: translateX(-50%); padding: 4px 10px;
-      border-radius: 9999px; background: #262626; color: #fafafa; font: 500 12px/1.4 'Geist', system-ui, sans-serif;
+      position: absolute; z-index: 7; top: 36px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 4px 10px;
+      border-radius: 9999px; background: #262626; color: #fafafa; font: 500 12px/1.4 'Geist', system-ui, sans-serif; text-align: center;
       pointer-events: none; opacity: 0; transition: opacity 160ms ease-out;
     }
     body.light #feed-status { background: #f0f3fa; color: #131722; }
@@ -72,23 +97,35 @@
     <div id="tools"></div>
     <main id="main">
       <div id="header"></div>
-      <div id="stage"><canvas id="chart"></canvas><div id="feed-status" role="status" aria-live="polite"></div></div>
+      <div id="stage"><canvas id="chart" role="img" aria-label="Interactive financial chart. Loading market data.">Interactive financial chart with market data, price and volume readouts. Use the surrounding controls to change the market, timeframe, series, and indicators.</canvas><div id="feed-status" role="status" aria-live="polite"></div></div>
     </main>
   </div>
 
   <script type="module">
-    import {
-      defineConfig, presetChartTheme, createFootprintSeries, createDeltaIndicator, createCvdIndicator, attachRangeProfile, attachInlineBook,
-    } from '../dist/index.js';
-    import { createDatafeedChart, datafeedFootprintSource, bucketStartMs } from '../dist/datafeed/index.js';
-    import {
-      createDrawingToolbar, createChartSettings, createIndicatorsDialog, createThemeControl, createFrameScheduler,
-      createChartHeader, createControlRail, DEFAULT_TIMEFRAMES, el, iconButton, setButtonIcon,
-      menuItem, menuLabel, menuSeparator, startCountdownTicker,
-    } from '../dist/ui/index.js';
-    import { BLOXWAP_HEADER_THEME } from '../dist/ui/index.js';
+    import { defineConfig } from '../dist/config.js';
+    import { presetChartTheme } from '../dist/preset-theme.js';
+    import { createFootprintSeries } from '../dist/series/footprint.js';
+    import { createDeltaIndicator } from '../dist/indicators/delta.js';
+    import { createCvdIndicator } from '../dist/indicators/cvd.js';
+    import { attachRangeProfile } from '../dist/render/range-profile.js';
+    import { attachInlineBook } from '../dist/render/inline-book.js';
+    import { createDatafeedChart } from '../dist/datafeed/datafeed-chart.js';
+    import { datafeedFootprintSource } from '../dist/datafeed/attach-datafeed.js';
+    import { bucketStartMs } from '../dist/datafeed/candles.js';
+    import { createDrawingToolbar } from '../dist/ui/toolbar.js';
+    import { createChartSettings } from '../dist/ui/settings.js';
+    import { createIndicatorsDialog } from '../dist/ui/indicators-dialog.js';
+    import { createThemeControl } from '../dist/ui/theme.js';
+    import { createFrameScheduler } from '../dist/ui/frames.js';
+    import { createChartHeader, DEFAULT_TIMEFRAMES } from '../dist/ui/header.js';
+    import { createControlRail } from '../dist/ui/control-rail.js';
+    import { el, iconButton, setButtonIcon, menuItem, menuLabel, menuSeparator } from '../dist/ui/menu.js';
+    import { startCountdownTicker } from '../dist/ui/countdown.js';
+    import { BLOXWAP_HEADER_THEME } from '../dist/ui/header-styles.js';
 
     const $ = (id) => document.getElementById(id);
+    const query = new URLSearchParams(location.search);
+    const embedded = query.get('embedded') === '1';
     const COIN = 'BTC';
     const WALK = 'Random walk';
     const GAPS = 'Walk with gaps';
@@ -281,9 +318,10 @@
     // ---------------- chart + paging datafeed ----------------
     const canvas = $('chart');
     const stage = $('stage');
+    if (embedded) canvas.style.touchAction = 'pan-y pinch-zoom';
     const frames = createFrameScheduler(window, (update) => chart.batch(update));
     // WebGL2 draws the candles and heatmap as instanced quads (2D fallback when unavailable); ?renderer=canvas2d compares.
-    const requestedRenderer = new URLSearchParams(location.search).get('renderer') === 'canvas2d' ? 'canvas2d' : 'webgl2';
+    const requestedRenderer = query.get('renderer') === 'canvas2d' ? 'canvas2d' : 'webgl2';
     const { chart, datafeed } = createDatafeedChart({
       container: canvas,
       renderer: requestedRenderer,
@@ -425,6 +463,16 @@
       chart.scale.scrollTo(chart.dataLength - 1 + Math.ceil(px / chart.scale.barSpacing()));
     }
 
+    function syncChartDescription() {
+      const data = chart.getData(), latest = data.at(-1);
+      const market = datafeed.symbol === COIN ? 'BTC perpetual' : datafeed.symbol ?? 'market';
+      const timeframe = datafeed.intervalMs === null ? '' : `, ${labelOf(datafeed.intervalMs)} timeframe`;
+      const summary = latest === undefined
+        ? (datafeed.loading ? 'Loading market data.' : 'No market data loaded.')
+        : `${data.length} bars loaded. Latest close ${latest.close.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}.`;
+      canvas.setAttribute('aria-label', `Interactive ${market} financial chart${timeframe}. ${summary} Use the surrounding controls to change the market, timeframe, series, and indicators.`);
+    }
+
     chart.subscribeDataLoad((e) => {
       const data = chart.getData();
       // A load shows the latest close; a bucket roll moves the line to the bar that just closed.
@@ -434,6 +482,7 @@
         else clearLines();
         placeMarkers(data);
       } else if (e.reason === 'append' && data.length > 1) setLastLine(data.at(-2).close);
+      if (e.reason === 'set' || e.reason === 'append' || e.reason === 'prepend') syncChartDescription();
     });
 
     // Dark maps to the bloxwapDark colors; light to the stock light theme. Colors only, so settings survive.
@@ -458,7 +507,7 @@
 
     // ---------------- drawing toolbar (touch gestures, right-click menus) ----------------
     const toolbar = createDrawingToolbar({ chart, document, canvas, rail: $('tools'), overlay: stage, chartTheme,
-      storage: { getItem: safeGet, setItem: safeSet }, scheduler: frames, scrollArrows: arrowsOn,
+      storage: { getItem: safeGet, setItem: safeSet }, scheduler: frames, scrollArrows: arrowsOn, touchGestures: !embedded,
       // Right-click menus: Settings… opens the settings card or the study's settings (a drawing's opens its style bar).
       // The indicators dialog follows what the menu hides or removes on its own (Chart.subscribeConfigChange).
       contextMenu: {
@@ -658,7 +707,7 @@
 
     // Embeds can pin a host theme with ?lockedTheme=dark (or light). Without a saved choice, start on dark (bloxwapDark).
     const themeKey = 'chart-ts:theme';
-    const requestedLock = new URLSearchParams(location.search).get('lockedTheme');
+    const requestedLock = query.get('lockedTheme');
     const lockedTheme = ['dark', 'light'].includes(requestedLock) ? requestedLock : undefined;
     const savedTheme = safeGet(themeKey);
     const themeControl = createThemeControl({ document, flyouts, lockedTheme,
@@ -746,7 +795,7 @@
     let notice = null;
     const showStatus = () => {
       const text = notice ?? (datafeed.loading ? 'Loading history…' : '');
-      if (text) status.textContent = text;
+      status.textContent = text;
       status.classList.toggle('shown', text !== '');
     };
     const flash = (text) => {
@@ -761,7 +810,9 @@
       const text = symbol === COIN ? `${COIN}-PERP · ${labelOf(intervalMs)} · Hyperliquid` : `${symbol} · ${labelOf(intervalMs)} · synthetic`;
       if (chart.getConfig().statusLine.symbol !== text) chart.updateConfig({ statusLine: { symbol: text } });
     }
-    datafeed.subscribeState(() => { showStatus(); syncStatusSymbol(); });
+    datafeed.subscribeState(() => { showStatus(); syncStatusSymbol(); syncChartDescription(); });
+    showStatus();
+    syncChartDescription();
 
     // Two demo markers on the latest swing low and high (time-anchored, so paging history keeps them in place).
     function placeMarkers(data) {

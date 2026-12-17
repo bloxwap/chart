@@ -1,10 +1,13 @@
 import type { Metadata } from 'next';
 import { basePath, siteUrl } from './site';
 
+const SITE_NAME = 'Bloxwap Chart SDK';
+const HOME_TITLE = 'Bloxwap Chart SDK — Financial charts for your interface';
+
 export const socialImageSize = { width: 1200, height: 630 };
 export const homeSocial = {
-  title: 'Financial charts. Your interface.',
-  description: 'Build financial charts with TypeScript, Canvas and WebAssembly. Guides, working examples and API documentation for @bloxwap/chart.',
+  title: SITE_NAME,
+  description: 'Build financial charts with TypeScript, Canvas, and WebAssembly. Guides, working examples, and API documentation for @bloxwap/chart.',
 };
 
 /** Explicit PNG paths work on GitHub Pages without a running image service. */
@@ -24,15 +27,16 @@ export function socialMetadata({ title, description, path, imagePath }: {
   imagePath: string;
 }): Pick<Metadata, 'openGraph' | 'twitter' | 'alternates'> {
   const absolute = (pathname: string) => new URL(`${basePath}${pathname}`, siteUrl).href;
-  const image = { url: absolute(imagePath), ...socialImageSize, alt: `@bloxwap/chart — ${title}` };
-  const socialTitle = `${title} · @bloxwap/chart`;
+  const isHome = path === '/';
+  const socialTitle = isHome ? HOME_TITLE : `${title} · ${SITE_NAME}`;
+  const image = { url: absolute(imagePath), ...socialImageSize, alt: isHome ? HOME_TITLE : `${SITE_NAME} — ${title}` };
   return {
     alternates: { canonical: absolute(path) },
     openGraph: {
-      type: 'website', locale: 'en_US', siteName: '@bloxwap/chart',
+      type: 'website', locale: 'en_US', siteName: SITE_NAME,
       title: socialTitle, description, url: absolute(path),
       images: [{ ...image, type: 'image/png' }],
     },
-    twitter: { card: 'summary_large_image', title: socialTitle, description, images: [image] },
+    twitter: { card: 'summary_large_image', site: '@bloxwap', title: socialTitle, description, images: [image] },
   };
 }

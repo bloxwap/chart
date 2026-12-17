@@ -1,20 +1,19 @@
 import Link from 'next/link';
 import { ArrowDown, ArrowRight } from 'lucide-react';
-import { HomeLayout } from 'fumadocs-ui/layouts/home';
-import { baseOptions } from '@/lib/layout.shared';
+import { HomeLayout } from '@/components/home-layout';
 import { ChartPreview } from '@/components/chart-preview';
 import { InstallCommand } from '@/components/install-command';
 import { HeroCode } from '@/components/hero-code';
 import { SiteFooter } from '@/components/site-footer';
-import { homeStructuredData } from '@/lib/structured-data';
+import { homeStructuredData, packageVersion } from '@/lib/structured-data';
 
 export default function Home() {
-  return <HomeLayout {...baseOptions()}>
+  return <HomeLayout>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homeStructuredData()) }} />
-    <main className="home">
+    <main id="main-content" className="home" tabIndex={-1}>
       <section className="hero hero--chart">
         <div className="hero-copy">
-          <p className="eyebrow"><span className="status-dot" /> CHART SDK · DEVELOPER PREVIEW · v0.5.1</p>
+          <p className="eyebrow"><span className="status-dot" /> CHART SDK · DEVELOPER PREVIEW · v{packageVersion}</p>
           <h1>Financial charts.<br /><span>Your interface.</span></h1>
           <p className="hero-description">Draw trend lines on live candles, add indicators, and explore the order book. Embed the chart in your own app with TypeScript or React.</p>
           <div className="hero-actions"><a href="#playground" className="hig-button" data-intent="primary">Play with the chart <ArrowDown aria-hidden="true" /></a><Link href="/docs/getting-started" className="hig-button" data-intent="secondary">Start building <ArrowRight aria-hidden="true" /></Link></div>

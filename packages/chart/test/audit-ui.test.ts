@@ -372,8 +372,19 @@ describe('audit (ui): menu roles and touch targets', () => {
     assert.equal((menuSeparator(p.udoc) as unknown as HTMLElement).getAttribute('role'), 'separator');
   });
 
-  it('the on-chart scale buttons grow their hit area under a coarse pointer', () => {
+  it('the on-chart scale buttons grow to non-overlapping 24px hit areas under a coarse pointer', () => {
     assert.match(HEADER_CSS, /\.cts-scale-btn \{\n {2}position: relative;/);
-    assert.match(HEADER_CSS, /@media \(pointer: coarse\) \{ \.cts-scale-btn::before \{ content: ''; position: absolute; inset: -3px -1px; \} \}/);
+    assert.match(HEADER_CSS, /@media \(pointer: coarse\) \{\n {2}\.cts-scale-buttons \{ gap: 8px; \}\n {2}\.cts-scale-btn \{ width: 16px; \}\n {2}\.cts-scale-btn::before \{ content: ''; position: absolute; inset: -3px -4px; \}\n\}/);
+  });
+
+  it('enlarges disclosure and favorite targets and honors reduced transparency', () => {
+    assert.match(TOOLBAR_CSS, /\.cts-more::before \{ content: ''; position: absolute; inset: 0 -8px; \}/);
+    assert.match(TOOLBAR_CSS, /@media \(pointer: coarse\) \{ \.cts-more::before \{ inset: -4px -8px; \} \.cts-fav::before/);
+    assert.match(TOOLBAR_CSS, /@media \(prefers-reduced-transparency: reduce\) \{ \.cts-panel \{ background: var\(--cts-panel\); backdrop-filter: none; \} \}/);
+  });
+
+  it('keeps muted text readable on the darkest raised surfaces', () => {
+    assert.match(TOOLBAR_CSS, /--cts-muted: #949494/);
+    assert.match(TOOLBAR_CSS, /--cts-muted: #637085/);
   });
 });

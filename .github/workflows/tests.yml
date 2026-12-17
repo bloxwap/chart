@@ -78,11 +78,11 @@ jobs:
       - name: Tests and coverage gate
         run: bun run coverage
 
-      - name: Invariants, tsc fallback, and package entry points in parallel
+      - name: Invariants, typecheck, and package entry points in parallel
         run: |
           set -euo pipefail
           bun run check:invariants & p1=$!
-          bun run typecheck:tsc & p2=$!
+          bun run typecheck & p2=$!
           node --input-type=module -e "
             import { readFileSync } from 'node:fs';
             const { name, exports } = JSON.parse(readFileSync('packages/chart/package.json', 'utf8'));

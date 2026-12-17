@@ -213,12 +213,16 @@ export class Flyouts {
   close(): void {
     this.cancelTimers();
     if (this.current === null) return;
-    this.current.classList.remove('cts-open');
+    const menu = this.current;
+    const opener = this.shownBy!;
+    const refocus = menu.contains(this.doc.activeElement);
+    menu.classList.remove('cts-open');
     this.current = null;
-    this.shownBy!.classList.remove('cts-open');
-    this.expand(this.shownBy!, false);
+    opener.classList.remove('cts-open');
+    this.expand(opener, false);
     this.shownBy = null;
     for (const opener of this.openers) opener.classList.remove('cts-open');
+    if (refocus) opener.focus();
   }
 
   /**

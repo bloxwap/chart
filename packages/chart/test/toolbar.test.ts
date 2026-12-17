@@ -1,10 +1,11 @@
-import { describe, it, after } from 'node:test';
+import { describe, it, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import type { HTMLElement, HTMLInputElement, HTMLTextAreaElement } from 'happy-dom';
 import { CHART_THEMES, createChart, TOOL_GROUPS, type FrameScheduler } from '../dist/index.js';
 import { MockDocument } from '../dist/dom.js';
 import type { Candle } from '../dist/core/data.js';
+import { menuControls } from '../dist/ui/menu-controls.js';
 import {
   createDrawingToolbar,
   attachScrollableRail,
@@ -30,12 +31,113 @@ import {
   type UIEvent,
 } from '../dist/ui/index.js';
 
-const windows: Window[] = [];
+class FakeTimers {
+  time = 0;
+  private seq = 0;
+  private readonly timers = new Map<number, { at: number; every: number | null; fn: () => void }>();
+  private readonly rafs = new Map<number, (time: number) => void>();
+
+  setTimeout = (fn: () => void, ms = 0): number => {
+    const id = ++this.seq;
+    this.timers.set(id, { at: this.time + Math.max(0, ms), every: null, fn });
+    return id;
+  };
+  clearTimeout = (id: number | undefined): void => {
+    if (id !== undefined) this.timers.delete(id);
+  };
+  setInterval = (fn: () => void, ms = 0): number => {
+    const id = ++this.seq;
+    const every = Math.max(1, ms);
+    this.timers.set(id, { at: this.time + every, every, fn });
+    return id;
+  };
+  clearInterval = (id: number | undefined): void => {
+    if (id !== undefined) this.timers.delete(id);
+  };
+  requestAnimationFrame = (cb: (time: number) => void): number => {
+    const id = ++this.seq;
+    this.rafs.set(id, cb);
+    return id;
+  };
+  cancelAnimationFrame = (id: number): void => {
+    this.rafs.delete(id);
+  };
+  tick(ms: number): void {
+    const target = this.time + ms;
+    while (true) {
+      let nextId: number | null = null;
+      let nextAt = target + 1;
+      for (const [id, t] of this.timers) {
+        if (t.at <= target && t.at < nextAt) {
+          nextAt = t.at;
+          nextId = id;
+        }
+      }
+      if (nextId === null) break;
+      const entry = this.timers.get(nextId)!;
+      this.time = entry.at;
+      if (entry.every !== null) entry.at = this.time + entry.every;
+      else this.timers.delete(nextId);
+      entry.fn();
+    }
+    this.time = target;
+  }
+  tickRaf(ms = 16): void {
+    this.time += ms;
+    for (const [id, cb] of [...this.rafs]) if (this.rafs.delete(id)) cb(this.time);
+  }
+  clear(): void {
+    this.timers.clear();
+    this.rafs.clear();
+  }
+}
+
+const flushMicrotasks = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+const sharedWin = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+const origMatchMedia = Object.getOwnPropertyDescriptor(sharedWin, 'matchMedia');
+const origResizeObserver = Object.getOwnPropertyDescriptor(sharedWin, 'ResizeObserver');
+const origInnerWidth = Object.getOwnPropertyDescriptor(sharedWin, 'innerWidth');
+const origCreateImageBitmap = Object.getOwnPropertyDescriptor(sharedWin, 'createImageBitmap');
+const sharedTimers = new FakeTimers();
+let activeCleanup: (() => void) | null = null;
+
+function restoreProp(target: object, key: string, desc: PropertyDescriptor | undefined): void {
+  if (desc) Object.defineProperty(target, key, { ...desc, configurable: true });
+  else delete (target as Record<string, unknown>)[key];
+}
+
+function resetSharedWindow(): void {
+  activeCleanup?.();
+  activeCleanup = null;
+  sharedTimers.clear();
+  sharedWin.document.body.textContent = '';
+  delete (sharedWin.document as unknown as Record<string, unknown>).hidden;
+  restoreProp(sharedWin, 'matchMedia', origMatchMedia);
+  restoreProp(sharedWin, 'ResizeObserver', origResizeObserver);
+  restoreProp(sharedWin, 'innerWidth', origInnerWidth);
+  restoreProp(sharedWin, 'createImageBitmap', origCreateImageBitmap);
+  Object.assign(sharedWin, {
+    setTimeout: sharedTimers.setTimeout,
+    clearTimeout: sharedTimers.clearTimeout,
+    setInterval: sharedTimers.setInterval,
+    clearInterval: sharedTimers.clearInterval,
+    requestAnimationFrame: sharedTimers.requestAnimationFrame,
+    cancelAnimationFrame: sharedTimers.cancelAnimationFrame,
+  });
+}
+
+afterEach(resetSharedWindow);
 after(() => {
-  for (const w of windows) void w.happyDOM.close();
+  resetSharedWindow();
+  void sharedWin.happyDOM.close();
 });
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const CANDLES_200 = candles(200);
+const CANDLES_2000 = candles(2000);
 
 function candles(n: number): Candle[] {
   return Array.from({ length: n }, (_, i) => {
@@ -70,8 +172,9 @@ class TestFrames implements FrameScheduler {
 type Extra = Partial<Omit<DrawingToolbarOptions, 'chart' | 'document' | 'canvas' | 'rail' | 'overlay'>>;
 
 function mount(extra: Extra = {}, before?: (win: Window) => void, nativeFrames = false) {
-  const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
-  windows.push(win);
+  resetSharedWindow();
+  const win = sharedWin;
+  const timers = sharedTimers;
   before?.(win);
   const doc = win.document;
   const rail = doc.createElement('div');
@@ -80,7 +183,7 @@ function mount(extra: Extra = {}, before?: (win: Window) => void, nativeFrames =
   Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 500 } });
   stage.append(canvas);
   doc.body.append(rail, stage);
-  const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: candles(200) } });
+  const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: CANDLES_200 } });
   const storage = new MemoryStorage();
   const frames = new TestFrames();
   const tb = createDrawingToolbar({
@@ -93,6 +196,17 @@ function mount(extra: Extra = {}, before?: (win: Window) => void, nativeFrames =
     ...(nativeFrames ? {} : { scheduler: frames }),
     ...extra,
   });
+  let destroyed = false;
+  const origDestroy = tb.destroy.bind(tb);
+  tb.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origDestroy();
+  };
+  activeCleanup = () => {
+    tb.destroy();
+    chart.destroy();
+  };
   const q = <T = HTMLElement>(sel: string, root: { querySelector(s: string): unknown } = doc) => root.querySelector(sel) as T;
   const qa = (sel: string) => [...doc.querySelectorAll(sel)] as unknown as HTMLElement[];
   const pointer = (type: string, x: number, y: number, init: Record<string, unknown> = {}) =>
@@ -109,7 +223,7 @@ function mount(extra: Extra = {}, before?: (win: Window) => void, nativeFrames =
     doc.dispatchEvent(e);
     return e;
   };
-  return { frames, win, doc, rail, stage, canvas, chart, storage, tb, c: tb.controller, q, qa, pointer, clickAt, at, item, key };
+  return { frames, timers, win, doc, rail, stage, canvas, chart, storage, tb, c: tb.controller, q, qa, pointer, clickAt, at, item, key };
 }
 
 describe('toolbar structure', () => {
@@ -120,8 +234,8 @@ describe('toolbar structure', () => {
     assert.equal(m.qa(`style[${STYLE_MARKER}]`).length, 1);
     injectStyles(m.doc as unknown as UIDocument);
     assert.equal(m.qa(`style[${STYLE_MARKER}]`).length, 1);
-    // Every catalog tool is a menu item with a favorite star.
-    assert.equal(m.qa('.cts-item .cts-fav').length, TOOL_GROUPS.filter((g) => g.id !== 'icons').flatMap((g) => g.sections.flatMap((s) => s.tools)).length);
+    // Every catalog tool is a menu item with a separate favorite toggle.
+    assert.equal(m.qa('.cts-tool-row > .cts-fav').length, TOOL_GROUPS.filter((g) => g.id !== 'icons').flatMap((g) => g.sections.flatMap((s) => s.tools)).length);
     assert.equal(m.q('.cts-overlay').parentElement, m.stage);
   });
   it('switches theme on the UI and the chart', () => {
@@ -184,27 +298,67 @@ describe('rail interactions', () => {
     m.doc.body.dispatchEvent(new m.win.PointerEvent('pointerdown', { bubbles: true }));
     assert.equal(m.qa('.cts-menu.cts-open').length, 0);
   });
-  it('hovering a group opens its menu; leaving closes it; touch is ignored', async () => {
+  it('enters rail menus by keyboard, navigates favorite toggles and returns focus', () => {
+    const m = mount({ favorites: [] });
+    const more = m.qa('.cts-group')[1]!.querySelector('.cts-more') as HTMLElement;
+    more.focus();
+    more.dispatchEvent(new m.win.MouseEvent('click', { bubbles: true, detail: 0 }));
+    const menu = m.q('.cts-menu.cts-open');
+    const first = menu.querySelector('.cts-item') as HTMLElement;
+    assert.equal(more.getAttribute('aria-expanded'), 'true');
+    assert.ok(m.doc.activeElement === first);
+    first.dispatchEvent(new m.win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    const favorite = first.parentElement!.querySelector('.cts-fav') as HTMLElement;
+    assert.ok(m.doc.activeElement === favorite);
+    assert.equal(favorite.getAttribute('role'), 'menuitemcheckbox');
+    assert.match(favorite.getAttribute('aria-label')!, /Add .* to favorites/);
+    favorite.click();
+    assert.equal(favorite.getAttribute('aria-checked'), 'true');
+    assert.equal(m.tb.flyouts.open, menu);
+    favorite.dispatchEvent(new m.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(m.tb.flyouts.open, null);
+    assert.ok(m.doc.activeElement === more);
+    more.dispatchEvent(new m.win.MouseEvent('click', { bubbles: true, detail: 0 }));
+    first.click();
+    assert.equal(m.tb.flyouts.open, null);
+    assert.ok(m.doc.activeElement === more);
+  });
+  it('keeps glyph-picker focus through tab rebuilds and returns it after a pick', () => {
+    const m = mount();
+    const more = m.qa('.cts-group')[7]!.querySelector('.cts-more') as HTMLElement;
+    more.focus();
+    more.dispatchEvent(new m.win.MouseEvent('click', { bubbles: true, detail: 0 }));
+    assert.equal(m.doc.activeElement?.textContent, 'Emojis');
+    m.doc.activeElement!.dispatchEvent(new m.win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    assert.equal(m.doc.activeElement?.textContent, 'Stickers');
+    (m.doc.activeElement as HTMLElement).click();
+    assert.equal(m.doc.activeElement?.textContent, 'Stickers', 'the rebuilt selected tab keeps focus');
+    m.doc.activeElement!.dispatchEvent(new m.win.KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    (m.doc.activeElement as HTMLElement).click();
+    assert.equal(m.tb.flyouts.open, null);
+    assert.ok(m.doc.activeElement === more);
+  });
+  it('hovering a group opens its menu; leaving closes it; touch is ignored', () => {
     const m = mount();
     const group = m.qa('.cts-group')[3]!;
     const menuOpen = () => m.qa('.cts-menu.cts-open').length;
     group.dispatchEvent(new m.win.PointerEvent('pointerenter', { pointerType: 'touch' }));
-    await sleep(HOVER_OPEN_MS + 40);
+    m.timers.tick(HOVER_OPEN_MS + 40);
     assert.equal(menuOpen(), 0);
     group.dispatchEvent(new m.win.PointerEvent('pointerenter', { pointerType: 'mouse' }));
-    await sleep(HOVER_OPEN_MS + 40);
+    m.timers.tick(HOVER_OPEN_MS + 40);
     assert.equal(menuOpen(), 1);
     const menu = m.q('.cts-menu.cts-open');
     group.dispatchEvent(new m.win.PointerEvent('pointerleave', { pointerType: 'mouse' }));
     menu.dispatchEvent(new m.win.PointerEvent('pointerenter', { pointerType: 'mouse' }));
-    await sleep(HOVER_CLOSE_MS + 40);
+    m.timers.tick(HOVER_CLOSE_MS + 40);
     assert.equal(menuOpen(), 1, 'moving into the menu keeps it open');
     menu.dispatchEvent(new m.win.PointerEvent('pointerleave', { pointerType: 'touch' }));
     menu.dispatchEvent(new m.win.PointerEvent('pointerleave', { pointerType: 'mouse' }));
-    await sleep(HOVER_CLOSE_MS + 40);
+    m.timers.tick(HOVER_CLOSE_MS + 40);
     assert.equal(menuOpen(), 0);
     group.dispatchEvent(new m.win.PointerEvent('pointerleave', { pointerType: 'mouse' }));
-    await sleep(HOVER_CLOSE_MS + 40);
+    m.timers.tick(HOVER_CLOSE_MS + 40);
   });
   it('cursor modes, measure, zoom and picker', () => {
     const m = mount();
@@ -289,11 +443,12 @@ describe('favorites', () => {
     const m = mount();
     const bar = m.q('.cts-favorites');
     assert.equal(bar.querySelectorAll('.cts-btn').length, DEFAULT_FAVORITES.length);
-    const star = m.item('Ray').querySelector('.cts-fav') as HTMLElement;
+    const star = m.item('Ray').parentElement!.querySelector('.cts-fav') as HTMLElement;
     star.click();
     assert.ok(star.classList.contains('cts-on'));
+    assert.equal(star.getAttribute('aria-checked'), 'true');
     assert.ok(JSON.parse(m.storage.getItem(FAVORITES_KEY)!).includes('ray'));
-    (m.item('Ray').querySelector('.cts-fav') as HTMLElement).click();
+    (m.item('Ray').parentElement!.querySelector('.cts-fav') as HTMLElement).click();
     assert.ok(!JSON.parse(m.storage.getItem(FAVORITES_KEY)!).includes('ray'));
     const favBtn = m.qa('.cts-rail-scroll > .cts-btn').find((b) => b.title === 'Show favorite tools')!;
     favBtn.click();
@@ -368,7 +523,7 @@ describe('canvas input and the style bar', () => {
       m.c.select(b); // same width: no animation
     }
   });
-  it('waits for the width animation to hand sizing back to CSS', async () => {
+  it('waits for the width animation to hand sizing back to CSS', () => {
     const m = mount();
     const bar = m.q('.cts-style-bar');
     Object.defineProperty(bar, 'offsetWidth', { get: () => bar.style.width !== '' ? parseFloat(bar.style.width) : bar.querySelector('.cts-style-title')?.textContent === 'Horizontal line' ? 650 : 700 });
@@ -376,7 +531,7 @@ describe('canvas input and the style bar', () => {
     const b = m.chart.addDrawing({ name: 'hline', points: [{ index: 160, price: 100 }] });
     m.c.select(a);
     m.c.select(b);
-    await sleep(300);
+    m.timers.tick(300);
     assert.equal(bar.style.width, '');
   });
   it('drag, hover, wheel, double-click, leave and context menu', () => {
@@ -500,13 +655,13 @@ describe('text editor and images', () => {
     input.dispatchEvent(new ok.win.Event('change')); // no files: ignored
     Object.defineProperty(input, 'files', { configurable: true, value: { length: 1, item: () => ({}) } });
     input.dispatchEvent(new ok.win.Event('change'));
-    await sleep(0);
+    await flushMicrotasks();
     assert.equal(ok.c.tool, 'image');
     const bad = mount({ loadImage: () => Promise.reject(new Error('nope')) });
     const badInput = bad.q<HTMLInputElement>('input[type="file"]');
     Object.defineProperty(badInput, 'files', { value: { length: 1, item: () => ({}) } });
     badInput.dispatchEvent(new bad.win.Event('change'));
-    await sleep(0);
+    await flushMicrotasks();
     assert.equal(bad.q('.cts-toast').textContent, 'Could not load that image');
     // Default decoder: missing, then present.
     const none = mount({}, (win) => {
@@ -515,7 +670,7 @@ describe('text editor and images', () => {
     const noneInput = none.q<HTMLInputElement>('input[type="file"]');
     Object.defineProperty(noneInput, 'files', { value: { length: 1, item: () => ({}) } });
     noneInput.dispatchEvent(new none.win.Event('change'));
-    await sleep(0);
+    await flushMicrotasks();
     assert.equal(none.q('.cts-toast').textContent, 'Could not load that image');
     const native = mount({}, (win) => {
       (win as unknown as { createImageBitmap: () => Promise<unknown> }).createImageBitmap = () => Promise.resolve(img);
@@ -523,23 +678,27 @@ describe('text editor and images', () => {
     const nativeInput = native.q<HTMLInputElement>('input[type="file"]');
     Object.defineProperty(nativeInput, 'files', { value: { length: 1, item: () => ({}) } });
     nativeInput.dispatchEvent(new native.win.Event('change'));
-    await sleep(0);
+    await flushMicrotasks();
     assert.equal(native.c.tool, 'image');
   });
 });
 
 describe('toasts and scroll arrows', () => {
-  it('replaces and expires toasts', async () => {
+  it('replaces and expires toasts', () => {
     const m = mount();
     m.c.setStay(true);
     m.c.setStay(false);
     assert.equal(m.qa('.cts-toast').length, 1);
-    await sleep(1500);
+    const toast = m.q('.cts-toast');
+    assert.equal(toast.getAttribute('role'), 'status');
+    assert.equal(toast.getAttribute('aria-live'), 'polite');
+    assert.equal(toast.getAttribute('aria-atomic'), 'true');
+    m.timers.tick(1500);
     assert.equal(m.qa('.cts-toast').length, 0);
   });
-  it('shows paging arrows when compressed and pages on press-and-hold', async () => {
+  it('shows paging arrows when compressed and pages on press-and-hold', () => {
     const m = mount();
-    m.chart.setData(candles(2000));
+    m.chart.setData(CANDLES_2000);
     m.chart.scale.zoom(0.5);
     m.tb.refreshViewport();
     const [left, right] = m.qa('.cts-scroll');
@@ -550,7 +709,7 @@ describe('toasts and scroll arrows', () => {
     const before = m.chart.scale.visibleRange().from;
     left!.dispatchEvent(new m.win.PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
     m.frames.tick(120);
-    await sleep(650);
+    m.timers.tick(650);
     m.frames.tick(240);
     left!.dispatchEvent(new m.win.PointerEvent('pointerup', {}));
     assert.ok(m.chart.scale.visibleRange().from < before);
@@ -570,7 +729,7 @@ describe('UI primitives', () => {
     setButtonLabel(lb, '1h');
     assert.equal((lb.querySelector('.cts-btn-label') as UIElement).textContent, '1h');
     const ib = iconButton(doc, 'sun', 'Theme');
-    m.tb.flyouts.attach(ib, m.tb.flyouts.create());
+    const detachOpen = m.tb.flyouts.attach(ib, m.tb.flyouts.create());
     setButtonIcon(ib, 'moon');
     assert.ok(ib.querySelector('.cts-caret') !== null);
     setButtonIcon(iconButton(doc, 'sun', 'No caret'), 'moon');
@@ -579,6 +738,19 @@ describe('UI primitives', () => {
     assert.ok(it2.innerHTML.includes('cts-item-meta'));
     (ib as unknown as HTMLElement).click();
     assert.equal(m.tb.flyouts.open !== null, true);
+    detachOpen();
+    assert.equal(m.tb.flyouts.open, null);
+    const detachClosed = m.tb.flyouts.attach(iconButton(doc, 'sun', 'Closed'), m.tb.flyouts.create());
+    detachClosed();
+    const cleanups: (() => void)[] = [];
+    const controls = menuControls(doc, m.tb.flyouts, cleanups);
+    const emptyBtn = iconButton(doc, 'sun', 'Empty');
+    const emptyMenu = m.tb.flyouts.create();
+    controls.dropdown(emptyBtn, emptyMenu, []);
+    (emptyBtn as unknown as HTMLElement).dispatchEvent(new m.win.MouseEvent('click', { bubbles: true, detail: 0 }));
+    (emptyBtn as unknown as HTMLElement).dispatchEvent(new m.win.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    m.tb.flyouts.close();
+    for (const fn of cleanups) fn();
   });
   it('clamps menus to the viewport and ignores closes with nothing open', () => {
     const m = mount();
@@ -601,7 +773,7 @@ describe('UI primitives', () => {
     assert.equal(targetWithin(ev({ closest: () => ({}) }), 'div'), true);
   });
   it('keeps drawing flyouts inside a narrow embedded viewport', () => {
-    const m = mount({}, (win) => Object.defineProperty(win, 'innerWidth', { value: 320 }));
+    const m = mount({}, (win) => Object.defineProperty(win, 'innerWidth', { configurable: true, value: 320 }));
     const menu = m.tb.flyouts.create();
     Object.defineProperty(menu, 'offsetWidth', { value: 232 });
     const anchor = iconButton(m.doc as unknown as UIDocument, 'trendline', 'Trend line');
@@ -617,7 +789,7 @@ describe('UI primitives', () => {
 describe('animated navigation and overflow controls', () => {
   it('batches pointer and wheel bursts, cancels on direct input, and honors the arrows setting', () => {
     const m = mount({ scrollArrows: false });
-    m.chart.setData(candles(2000));
+    m.chart.setData(CANDLES_2000);
     m.chart.scale.zoom(0.5);
     m.tb.refreshViewport();
     const left = m.q('.cts-scroll');
@@ -655,7 +827,7 @@ describe('animated navigation and overflow controls', () => {
     m.chart.updateConfig({ priceAxis: { visible: false } });
     wheel(2); m.frames.tick(500);
     m.doc.dispatchEvent(new m.win.Event('visibilitychange'));
-    Object.defineProperty(m.doc, 'hidden', { value: true });
+    Object.defineProperty(m.doc, 'hidden', { configurable: true, value: true });
     wheel(0);
     m.doc.dispatchEvent(new m.win.Event('visibilitychange'));
     assert.equal(m.frames.callbacks.size, 0);
@@ -698,7 +870,7 @@ describe('animated navigation and overflow controls', () => {
     m.tb.destroy();
   });
 
-  it('scrolls overflowing rails by click or hold and stops at their ends', async () => {
+  it('scrolls overflowing rails by click or hold and stops at their ends', () => {
     const m = mount();
     const content = m.doc.createElement('div');
     m.doc.body.append(content);
@@ -724,7 +896,7 @@ describe('animated navigation and overflow controls', () => {
     down.dispatchEvent(new m.win.PointerEvent('pointerdown', { button: 2 }));
     assert.equal(content.scrollTop, 0);
     down.dispatchEvent(new m.win.PointerEvent('pointerdown', { button: 0 }));
-    await sleep(550);
+    m.timers.tick(550);
     m.doc.dispatchEvent(new m.win.PointerEvent('pointerup'));
     assert.ok(content.scrollTop >= 120);
     content.scrollTop = 400;
@@ -735,13 +907,13 @@ describe('animated navigation and overflow controls', () => {
     up.click();
     assert.equal(behavior.at(-1), 'auto');
     m.doc.dispatchEvent(new m.win.Event('visibilitychange'));
-    Object.defineProperty(m.doc, 'hidden', { value: true });
+    Object.defineProperty(m.doc, 'hidden', { configurable: true, value: true });
     m.doc.dispatchEvent(new m.win.Event('visibilitychange'));
     cleanup();
     assert.equal(content.parentElement, m.doc.body);
     // Hosts without ResizeObserver or matchMedia still get working controls.
-    Object.defineProperty(m.win, 'ResizeObserver', { value: undefined });
-    Object.defineProperty(m.win, 'matchMedia', { value: undefined });
+    Object.defineProperty(m.win, 'ResizeObserver', { configurable: true, value: undefined });
+    Object.defineProperty(m.win, 'matchMedia', { configurable: true, value: undefined });
     const minimal = attachScrollableRail(m.doc as unknown as UIDocument, content as unknown as UIElement);
     (content.parentElement!.querySelector('.cts-up') as HTMLElement).click();
     minimal();
@@ -785,18 +957,18 @@ describe('style scrollbar', () => {
 });
 
 describe('minimal browser host', () => {
-  it('runs the native frame clock without media queries or resize observers', async () => {
+  it('runs the native frame clock without media queries or resize observers', () => {
     const m = mount({}, (win) => {
-      Object.defineProperty(win, 'matchMedia', { value: undefined });
-      Object.defineProperty(win, 'ResizeObserver', { value: undefined });
+      Object.defineProperty(win, 'matchMedia', { configurable: true, value: undefined });
+      Object.defineProperty(win, 'ResizeObserver', { configurable: true, value: undefined });
     }, true);
     m.chart.addDrawing({ name: 'hline', points: [{ index: 150, price: 100 }] });
     m.pointer('pointermove', ...m.at(160, 100));
     assert.ok(!m.canvas.classList.contains('cts-over-drawing'));
-    await sleep(50);
+    m.timers.tickRaf(16);
     assert.ok(m.canvas.classList.contains('cts-over-drawing'));
     m.canvas.dispatchEvent(Object.assign(new m.win.Event('wheel', { cancelable: true }), { deltaY: -32, clientX: 300, clientY: 200 }));
-    await sleep(50);
+    m.timers.tickRaf(16);
     m.tb.destroy();
   });
 });

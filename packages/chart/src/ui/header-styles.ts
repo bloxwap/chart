@@ -83,8 +83,12 @@ export const HEADER_CSS = `
 .cts-scale-buttons .cts-scale-btn { font: 600 10px/18px var(--cts-mono); }
 .cts-scale-btn:hover { opacity: 1; background: var(--cts-header-hover-bg, var(--cts-accent-soft)); color: var(--cts-header-text-active, var(--cts-hover)); }
 .cts-scale-btn.cts-on { opacity: 1; background: var(--cts-header-accent, var(--cts-accent)); color: var(--cts-header-on-accent, var(--cts-on-accent)); }
-/* Fingers: each hit area grows to 24px tall and meets its neighbours (the 64px axis has no room for 24px wide). */
-@media (pointer: coarse) { .cts-scale-btn::before { content: ''; position: absolute; inset: -3px -1px; } }
+/* Fingers: 24px hit areas meet without overlap, while 16px visuals and 8px gaps preserve the 64px axis. */
+@media (pointer: coarse) {
+  .cts-scale-buttons { gap: 8px; }
+  .cts-scale-btn { width: 16px; }
+  .cts-scale-btn::before { content: ''; position: absolute; inset: -3px -4px; }
+}
 
 @media (prefers-reduced-motion: reduce) { .cts-header-btn, .cts-scale-btn { transition: none; } }
 `;

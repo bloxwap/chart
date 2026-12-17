@@ -1,6 +1,6 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { Window } from 'happy-dom';
+import { Window, type HTMLElement } from 'happy-dom';
 import { createThemeControl, Flyouts, type UIDocument, type UIElement, type ThemeMode } from '../dist/ui/index.js';
 
 const windows: Window[] = [];
@@ -43,6 +43,23 @@ describe('theme control', () => {
     m.control.destroy(); assert.equal(m.listeners.size, 0);
     assert.equal(m.flyouts.open, null);
     assert.equal(m.win.document.querySelectorAll('[role="menuitemradio"]').length, 0);
+    m.flyouts.destroy();
+  });
+
+  it('opens onto the selected mode, navigates and returns focus after a pick', () => {
+    const m = fixture();
+    const button = m.control.element as unknown as HTMLElement;
+    button.focus();
+    button.dispatchEvent(new m.win.MouseEvent('click', { bubbles: true, detail: 0 }));
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+    assert.equal(m.win.document.activeElement?.textContent, 'System');
+    m.win.document.activeElement!.dispatchEvent(new m.win.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    assert.equal(m.win.document.activeElement?.textContent, 'Dark');
+    m.click('Dark');
+    assert.deepEqual(m.selections, ['dark']);
+    assert.equal(button.getAttribute('aria-expanded'), 'false');
+    assert.ok(m.win.document.activeElement === button);
+    m.control.destroy();
     m.flyouts.destroy();
   });
 

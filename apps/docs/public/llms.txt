@@ -25,7 +25,7 @@ Reach for `@bloxwap/chart` when an agent or developer needs to:
 
 ## How to use it
 
-Install it from npm (0.5.0 is an early developer preview):
+Install it from npm (0.5.1 is an early developer preview):
 
 ```sh
 npm install @bloxwap/chart
@@ -93,4 +93,4 @@ Add the toolbar with `createDrawingToolbar({ chart, document, canvas, rail, over
 - [Sitemap](https://bloxwap.github.io/chart/sitemap.xml): Every public page with last modification dates.
 - [Development](https://bloxwap.github.io/chart/docs/development/): Run the library and edit these docs.
 - [Source code](https://github.com/bloxwap/chart): MIT-licensed repository and issue tracker.
-- [Bloxwap](https://bloxwap.github.io/about/): About Bloxwap, Inc., contact, and privacy.
+- [Bloxwap](https://bloxwap.github.io/): Bloxwap open-source collection and privacy policy.
