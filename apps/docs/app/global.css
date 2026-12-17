@@ -443,7 +443,8 @@ main#main-content:focus-visible {
 }
 .hero h1 span { color: var(--color-fd-foreground); }
 .hero-description { max-width: 35rem; margin-top: var(--hig-space-xl); color: var(--color-fd-muted-foreground); line-height: 1.5; font-size: var(--text-lg); }
-.hero--chart h1 {
+.hero.hero--chart h1 {
+  line-height: 1.07;
   font-size: clamp(2rem, 4.6vw, 4.25rem);
   font-weight: 760;
   letter-spacing: -0.02em;
