@@ -7,8 +7,7 @@ on:
     paths: ['packages/chart/**', 'package.json', 'bun.lock', 'bunfig.toml', '.github/workflows/coverage.yml']
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: coverage-${{ github.ref }}
@@ -16,9 +15,12 @@ concurrency:
 
 jobs:
   coverage:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Restrict coverage uploads with CODECOV_TOKEN to trusted main commits only.
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 20
+    permissions:
+      contents: read
 
     steps:
       # Job-level env cannot use the runner context; RUNNER_TEMP is set by the runner.
@@ -27,18 +29,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          clean: false
+          clean: true
+      - name: Clean workspace
+        run: git clean -ffdx
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           package-manager-cache: false
 
-      # Bun's download cache stays on disk on the minis; no remote cache.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: '1.4.2'
           no-cache: true
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts --no-cache --cache-dir="$RUNNER_TEMP/bun-cache"
 
       - name: Generate coverage report
         run: |

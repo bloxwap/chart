@@ -42,11 +42,14 @@ function validInterval(ms: number | null): number | null {
   return ms !== null && ms > 0 && ms < Infinity ? ms : null;
 }
 
-/** Writes slots `from..length-1`; slot 0 is always 0 and every candle keeps a slot of its own. */
-function fillSlots(out: Float64Array, candles: readonly Candle[], intervalMs: number, from: number): void {
+/** Writes slots `from..length-1`; returns false if any slot overflows safe integer precision. */
+function fillSlots(out: Float64Array, candles: readonly Candle[], intervalMs: number, from: number): boolean {
   for (let i = Math.max(1, from); i < candles.length; i++) {
-    out[i] = Math.max(out[i - 1] + 1, Math.round((candles[i].time - candles[0].time) * 1000 / intervalMs));
+    const slot = Math.max(out[i - 1] + 1, Math.round((candles[i].time - candles[0].time) * 1000 / intervalMs));
+    if (!Number.isSafeInteger(slot)) return false;
+    out[i] = slot;
   }
+  return true;
 }
 
 /**
@@ -56,17 +59,21 @@ function fillSlots(out: Float64Array, candles: readonly Candle[], intervalMs: nu
 export function inferIntervalMs(candles: readonly Candle[]): number | null {
   const tally = new DeltaTally();
   for (let i = 1; i < candles.length; i++) tally.add(candles[i].time - candles[i - 1].time);
-  return tally.mode > 0 ? tally.mode * 1000 : null;
+  const ms = tally.mode * 1000;
+  return ms > 0 && Number.isFinite(ms) ? ms : null;
 }
 
 /**
  * Slot per candle for {@link TimeScale.setSlots}: `round((time - firstTime) * 1000 / intervalMs)`,
  * bumped past the previous slot when needed so every candle keeps its own. `intervalMs`
- * defaults to {@link inferIntervalMs}.
+ * defaults to {@link inferIntervalMs}. Falls back to sequential bar indices if any slot
+ * exceeds safe integer precision.
  */
 export function computeTimeSlots(candles: readonly Candle[], intervalMs: number | null = null): Float64Array {
   const out = new Float64Array(candles.length);
-  fillSlots(out, candles, validInterval(intervalMs) ?? inferIntervalMs(candles) ?? 1, 1);
+  if (!fillSlots(out, candles, validInterval(intervalMs) ?? inferIntervalMs(candles) ?? 1, 1)) {
+    for (let i = 0; i < candles.length; i++) out[i] = i;
+  }
   return out;
 }
 
@@ -104,9 +111,14 @@ export class TimeSlotSync {
     const n = candles.length;
     this.tally.clear();
     if (interval === null) for (let i = 1; i < n; i++) this.tally.add(candles[i].time - candles[i - 1].time);
-    this.intervalMs = interval ?? (this.tally.mode * 1000 || 1);
+    const inferred = this.tally.mode * 1000;
+    this.intervalMs = interval ?? (inferred > 0 && Number.isFinite(inferred) ? inferred : 1);
     if (this.buffer.length < n) this.buffer = new Float64Array(n);
-    fillSlots(this.buffer, candles, this.intervalMs, 1);
+    if (!fillSlots(this.buffer, candles, this.intervalMs, 1)) {
+      this.length = 0;
+      this.scale.setSlots(null);
+      return;
+    }
     this.length = n;
     this.scale.setSlots(this.buffer.subarray(0, n));
   }
@@ -122,7 +134,7 @@ export class TimeSlotSync {
       grown.set(this.buffer.subarray(0, this.length));
       this.buffer = grown;
     }
-    fillSlots(this.buffer, candles, this.intervalMs, n - 1);
+    if (!fillSlots(this.buffer, candles, this.intervalMs, n - 1)) return false;
     this.length = n;
     this.scale.setSlots(this.buffer.subarray(0, n));
     return true;

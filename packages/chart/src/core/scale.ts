@@ -411,15 +411,20 @@ export function niceStep(raw: number): number {
   return nice * mag;
 }
 
+/** Upper bound on requested price-axis ticks to prevent unbounded loops. */
+const MAX_PRICE_TICKS = 256;
+
 /** Generates "nice" tick values between `min` and `max`. */
 export function priceTicks(min: number, max: number, count = 6): number[] {
-  if (!Number.isFinite(min) || !Number.isFinite(max) || max < min || count <= 0) return [];
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max < min || !Number.isFinite(count) || count <= 0) return [];
   if (min === max) return [min];
-  const step = niceStep((max - min) / Math.max(1, count));
+  const clamped = Math.min(count, MAX_PRICE_TICKS);
+  const step = niceStep((max - min) / Math.max(1, clamped));
   const ticks: number[] = [];
   const start = Math.ceil(min / step) * step;
   const limit = max + step * 1e-9;
-  for (let v = start, prev = -Infinity; v <= limit && v > prev; prev = v, v += step) {
+  const maxTicks = MAX_PRICE_TICKS * 2;
+  for (let v = start, prev = -Infinity; v <= limit && v > prev && ticks.length < maxTicks; prev = v, v += step) {
     ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
   }
   return ticks;

@@ -117,6 +117,7 @@
     (local $fillCount i32)
     (local $sum f64)
     (local $pinv f64)
+    (if (i32.eqz (local.get $period)) (then return))
     ;; NaN-fill dst[0 .. min(period-1, len))
     (local.set $fillCount (i32.sub (local.get $period) (i32.const 1)))
     (if (i32.gt_u (local.get $fillCount) (local.get $len))
@@ -174,6 +175,7 @@
     (local $k f64)
     (local $oneMinusK f64)
     (local $prev f64)
+    (if (i32.eqz (local.get $period)) (then return))
     ;; NaN-fill dst[0 .. min(period-1, len))
     (local.set $fillCount (i32.sub (local.get $period) (i32.const 1)))
     (if (i32.gt_u (local.get $fillCount) (local.get $len))
@@ -227,6 +229,7 @@
     (local $k i32)
     (local $acc f32)
     (local $v f32)
+    (if (i32.eqz (local.get $period)) (then return))
     (local.set $i (i32.const 0))
     (local.set $k (i32.const 0))
     (block $fdone
@@ -294,6 +297,7 @@
     (local $k i32)
     (local $acc f32)
     (local $v f32)
+    (if (i32.eqz (local.get $period)) (then return))
     (local.set $i (i32.const 0))
     (local.set $k (i32.const 0))
     (block $fdone

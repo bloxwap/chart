@@ -7,8 +7,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: tests-${{ github.ref }}
@@ -50,6 +49,8 @@ jobs:
     if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 20
+    permissions:
+      contents: read
 
     steps:
       # Job-level env cannot use the runner context; RUNNER_TEMP is set by the runner.

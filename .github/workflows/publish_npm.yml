@@ -3,15 +3,14 @@ name: Publish to npm
 # Publishing a GitHub release publishes @bloxwap/chart at the version in packages/chart/package.json.
 # Release flow: bump the version in a PR, merge it, then create a release tagged v<version>.
 #
-# Only the publish job uses GitHub-hosted Ubuntu: npm trusted publishing and
-# provenance require it. See docs/ci-runners.md for the transition and approval gate.
+# Both prepare and publish run on ephemeral GitHub-hosted Ubuntu runners so release artifacts are
+# isolated from persistent self-hosted PR runners and verified by SHA-256 before OIDC trusted publishing.
 on:
   release:
     types: [published]
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: publish-npm
@@ -19,6 +18,7 @@ concurrency:
 
 jobs:
   security:
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
     # Gate release preparation with the existing self-hosted security scan.
     uses: bloxwap/.github/.github/workflows/security-scan.yml@c5218cfdc6193c34372bf94d48c9a89c0e75c9c9 # v1.2.0
     permissions:
@@ -31,23 +31,22 @@ jobs:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_SECURITY_WEBHOOK_URL }}
 
   prepare:
-    # Runs immediately in parallel with security; publish waits for both.
-    runs-on: [self-hosted, macOS, ARM64]
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    # Runs immediately in parallel with security on an ephemeral GitHub-hosted runner; publish waits for both.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.tag.outputs.version }}
       tag: ${{ steps.tag.outputs.value }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
 
     steps:
-      # Job-level env cannot use the runner context; RUNNER_TEMP is set by the runner.
-      - name: Point TMPDIR at runner temp
-        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          clean: false
-      - name: Selective clean (preserve node_modules)
-        run: git clean -ffdx -e node_modules -e '**/node_modules'
+          clean: true
       # Do not restore dependency caches in the release job.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -85,17 +84,28 @@ jobs:
         with:
           bun-version: '1.4.2'
           no-cache: true
-      - run: bun install --frozen-lockfile
+      - name: Clean install dependencies without lifecycle scripts
+        run: bun install --frozen-lockfile --ignore-scripts --no-cache --cache-dir="$RUNNER_TEMP/bun-cache"
 
-      # Build and run the full Node/Happy DOM suite once before packing.
-      - run: npm test
+      # Build, run the full Node/Happy DOM suite, and verify package invariants before packing.
+      - name: Test and verify invariants
+        run: bun run test && bun run check:invariants
 
       # Reuse the tested build instead of rebuilding through prepack.
-      - name: Pack tested package
+      - name: Pack tested package and compute SHA-256
+        id: pack
         run: |
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/npm-package"
           npm pack --workspace @bloxwap/chart --ignore-scripts --pack-destination "$RUNNER_TEMP/npm-package"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          set -- "$RUNNER_TEMP"/npm-package/*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::Expected exactly one tarball in $RUNNER_TEMP/npm-package"
+            exit 1
+          fi
+          SHA256=$(sha256sum "$1" | awk '{print $1}')
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
           path: ${{ runner.temp }}/npm-package/*.tgz
@@ -105,11 +115,11 @@ jobs:
 
   publish:
     needs: [prepare, security]
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: npm-release
     timeout-minutes: 5
     permissions:
-      contents: read
       id-token: write
 
     steps:
@@ -119,11 +129,24 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: npm-package
           path: npm-package
-      - name: Publish @bloxwap/chart@${{ needs.prepare.outputs.version }}
+      - name: Verify SHA-256 and publish @bloxwap/chart@${{ needs.prepare.outputs.version }}
         env:
+          EXPECTED_SHA256: ${{ needs.prepare.outputs.sha256 }}
           NPM_TAG: ${{ needs.prepare.outputs.tag }}
-        run: npm publish ./npm-package/*.tgz --ignore-scripts --access public --tag "$NPM_TAG" --provenance
+        run: |
+          set -euo pipefail
+          set -- ./npm-package/*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::Expected exactly one tarball in ./npm-package"
+            exit 1
+          fi
+          ACTUAL_SHA256=$(sha256sum "$1" | awk '{print $1}')
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "::error::Tarball SHA-256 mismatch: expected $EXPECTED_SHA256, got $ACTUAL_SHA256"
+            exit 1
+          fi
+          npm publish "$1" --ignore-scripts --access public --tag "$NPM_TAG" --provenance

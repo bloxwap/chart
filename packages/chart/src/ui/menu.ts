@@ -106,10 +106,11 @@ export interface MenuItemOptions {
 /** A menu row: optional icon, label, meta text and check mark. */
 export function menuItem(doc: UIDocument, options: MenuItemOptions): UIElement {
   const iconHtml = options.icon !== undefined ? icon(options.icon, 20) : '';
-  const meta = options.meta !== undefined ? `<span class="cts-item-meta">${options.meta}</span>` : '';
+  const meta = options.meta !== undefined ? '<span class="cts-item-meta"></span>' : '';
   const tick = options.tick === true ? icon('check', 16).replace('<svg ', '<svg class="cts-tick" ') : '';
   const item = el(doc, 'button', 'cts-item', `${iconHtml}<span class="cts-item-label"></span>${meta}${tick}`);
   (item.querySelector('.cts-item-label') as UIElement).textContent = options.label;
+  if (options.meta !== undefined) (item.querySelector('.cts-item-meta') as UIElement).textContent = options.meta;
   item.setAttribute('type', 'button');
   item.setAttribute('role', 'menuitem');
   item.addEventListener('click', options.onClick);

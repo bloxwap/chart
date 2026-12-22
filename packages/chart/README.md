@@ -43,7 +43,7 @@ React 18 or newer is an optional peer dependency required only when importing `@
 
 ## Release status
 
-`0.5.1` is an early developer preview; expect breaking changes before `1.0`.
+`0.5.2` is an early developer preview; expect breaking changes before `1.0`.
 
 ## Usage
 

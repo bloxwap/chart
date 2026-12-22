@@ -465,6 +465,11 @@ export const DEFAULT_CONFIG: ChartConfig = {
   indicatorPaneWeight: 1,
 };
 
+/** Keys that must never be copied across plain objects during config merges. */
+export function isUnsafeKey(key: string): boolean {
+  return key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false;
   const proto: unknown = Object.getPrototypeOf(value);
@@ -475,7 +480,10 @@ function cloneDeep<T>(value: T): T {
   if (Array.isArray(value)) return value.map(cloneDeep) as T;
   if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value)) out[key] = cloneDeep((value as Record<string, unknown>)[key]);
+    for (const key of Object.keys(value)) {
+      if (isUnsafeKey(key)) continue;
+      out[key] = cloneDeep((value as Record<string, unknown>)[key]);
+    }
     return out as T;
   }
   return value;
@@ -490,14 +498,16 @@ function cloneDeep<T>(value: T): T {
 export function mergeDeep<T>(base: T, override: unknown): T {
   if (override === undefined) return cloneDeep(base);
   if (!isPlainObject(base) || !isPlainObject(override)) {
-    return override as T;
+    return (isPlainObject(override) ? cloneDeep(override) : override) as T;
   }
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(base)) {
+    if (isUnsafeKey(key)) continue;
     if (!Object.hasOwn(override, key)) out[key] = cloneDeep(base[key]);
   }
   for (const key of Object.keys(override)) {
-    out[key] = mergeDeep(base[key], override[key]);
+    if (isUnsafeKey(key)) continue;
+    out[key] = mergeDeep(Object.hasOwn(base, key) ? base[key] : undefined, override[key]);
   }
   return out as T;
 }
@@ -512,12 +522,19 @@ export function assertLayoutLength(value: number, label: string): void {
   if (!(Number.isFinite(value) && value >= 0)) throw new Error(`chart-ts: invalid ${label} ${value}`);
 }
 
+/** An axis tick count: finite and `>= 0`. */
+export function assertTickCount(value: number, label: string): void {
+  if (!(Number.isFinite(value) && value >= 0)) throw new Error(`chart-ts: invalid ${label} ${value}`);
+}
+
 export function resolveConfig(partial?: DeepPartial<ChartConfig>): ChartConfig {
   const config = mergeDeep(DEFAULT_CONFIG, partial ?? {});
   assertLayoutLength(config.width, 'width');
   assertLayoutLength(config.height, 'height');
   assertLayoutLength(config.priceAxis.width, 'priceAxis.width');
   assertLayoutLength(config.timeAxis.height, 'timeAxis.height');
+  assertTickCount(config.priceAxis.tickCount, 'priceAxis.tickCount');
+  assertTickCount(config.timeAxis.tickCount, 'timeAxis.tickCount');
   return config;
 }
 
