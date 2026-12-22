@@ -56,15 +56,30 @@ function textWidth(s: string, size: number): number {
   return s.length * size * 0.6;
 }
 
+/** Bounds on table annotation dimensions to prevent quadratic allocation. */
+const MAX_TABLE_ROWS = 100;
+const MAX_TABLE_COLS = 50;
+const MAX_TABLE_CELLS = 1_000;
+
 /** Table: rows split on newlines, cells on `|`; the first row is the header. */
 export const tableDrawing = /*#__PURE__*/ drawing('table', 1, ([a], _v, _pts, meta) => {
-    const rows = body(meta, 'Metric|Value\nOpen|—\nClose|—').split('\n').map((r) => r.split('|'));
-    const cols = Math.max(...rows.map((r) => r.length));
+    const rawRows = body(meta, 'Metric|Value\nOpen|—\nClose|—')
+      .split('\n', MAX_TABLE_ROWS)
+      .map((r) => r.split('|', MAX_TABLE_COLS));
+    let cols = 1;
+    for (const row of rawRows) if (row.length > cols) cols = row.length;
+    const rows = rawRows.slice(0, Math.max(1, Math.floor(MAX_TABLE_CELLS / cols)));
     const size = 12;
     const rowH = size + 10;
-    const widths = Array.from({ length: cols }, (_, c) =>
-      Math.max(40, ...rows.map((r) => textWidth(r[c] ?? '', size) + 16)),
-    );
+    const widths: number[] = [];
+    for (let c = 0; c < cols; c++) {
+      let w = 40;
+      for (const row of rows) {
+        const cw = textWidth(row[c] ?? '', size) + 16;
+        if (cw > w) w = cw;
+      }
+      widths.push(w);
+    }
     const total = widths.reduce((s, w) => s + w, 0);
     const out: DrawPrimitive[] = [
       rect(a!.x, a!.y, total, rowH * rows.length, { fill: true, fillAlpha: 0.06 }),

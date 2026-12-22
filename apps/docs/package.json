@@ -1,6 +1,6 @@
 {
   "name": "@bloxwap/chart-docs",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,26 +14,26 @@
     "postinstall": "fumadocs-mdx"
   },
   "dependencies": {
-    "@bloxwap/chart": "0.5.1",
+    "@bloxwap/chart": "0.5.2",
     "@bloxwap/font": "0.1.2",
     "@bloxwap/hig": "0.2.0",
-    "fumadocs-core": "16.17.7",
-    "fumadocs-mdx": "15.4.9",
-    "fumadocs-ui": "16.17.7",
-    "lucide-react": "1.61.0",
-    "next": "16.4.6",
+    "fumadocs-core": "16.20.6",
+    "fumadocs-mdx": "15.6.6",
+    "fumadocs-ui": "16.20.6",
+    "lucide-react": "1.95.0",
+    "next": "16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
-    "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "tailwindcss": "^4.3.3",
-    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
-    "typescript": "^6.0.3"
+    "tailwindcss": "^4.3.5",
+    "tsrs": "7.1.0",
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=24"

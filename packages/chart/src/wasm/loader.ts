@@ -21,9 +21,9 @@ export interface WasmKernels {
    * {@link visibleMinMax} uses the scalar path when a window is not finite.
    */
   minmax(values: Float32Array): { min: number; max: number };
-  /** Simple moving average; NaN before `period - 1`, and for every index when `period` is below 1. */
+  /** Simple moving average; NaN before `period - 1`, and for every index when `period` is below 1 or above the length. */
   sma(src: Float32Array, period: number): Float32Array;
-  /** Exponential moving average, SMA-seeded; NaN before `period - 1`, and for every index when `period` is below 1. */
+  /** Exponential moving average, SMA-seeded; NaN before `period - 1`, and for every index when `period` is below 1 or above the length. */
   ema(src: Float32Array, period: number): Float32Array;
   /**
    * Sliding-window maximum over `period` values (floored); NaN before
@@ -56,6 +56,8 @@ interface RawKernelExports {
 }
 
 const WASM_PAGE_SIZE = 65536;
+/** Safe upper bound for i32 byte offsets in WASM32 linear memory (~2 GiB, page-aligned). */
+const MAX_WASM_BYTES = 0x7fff_0000;
 
 /**
  * Minimal module requiring SIMD validation: one function returning a
@@ -128,6 +130,7 @@ function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
   let view = new Float32Array(raw.memory.buffer);
 
   const ensureCapacity = (bytes: number): void => {
+    if (bytes > MAX_WASM_BYTES) throw new RangeError('chart-ts: WASM input exceeds linear memory limit');
     const current = raw.memory.buffer.byteLength;
     if (current < bytes) {
       const neededPages = Math.ceil(bytes / WASM_PAGE_SIZE);
@@ -160,7 +163,7 @@ function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
     },
     sma(src: Float32Array, period: number): Float32Array {
       const p = Math.floor(period);
-      if (!(p >= 1)) return new Float32Array(src.length).fill(NaN);
+      if (!(p >= 1 && p <= src.length)) return new Float32Array(src.length).fill(NaN);
       const dstOffset = src.byteLength;
       ensureCapacity(dstOffset + src.byteLength);
       view.set(src, 0);
@@ -169,7 +172,7 @@ function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
     },
     ema(src: Float32Array, period: number): Float32Array {
       const p = Math.floor(period);
-      if (!(p >= 1)) return new Float32Array(src.length).fill(NaN);
+      if (!(p >= 1 && p <= src.length)) return new Float32Array(src.length).fill(NaN);
       const dstOffset = src.byteLength;
       ensureCapacity(dstOffset + src.byteLength);
       view.set(src, 0);

@@ -147,17 +147,30 @@ export const barsPatternDrawing = /*#__PURE__*/ drawing('bars-pattern', 3, ([a, 
     return out;
   });
 
+/** Maximum synthetic candles emitted per ghost-feed drawing per frame. */
+const MAX_GHOST_CANDLES = 1_000;
+
 /** Ghost feed (open-ended): synthetic candles following the clicked path. */
 export const ghostFeedDrawing = /*#__PURE__*/ drawing('ghost-feed', 2, (_p, v, pts) => {
     const out: DrawPrimitive[] = [];
     const bodyW = Math.max(1, v.barSpacing * 0.6);
-    for (let k = 0; k < pts.length - 1; k++) {
+    const i0 = v.xToIndex(0);
+    const i1 = v.xToIndex(v.width);
+    const minIdx = Math.floor(Math.min(i0, i1)) - 1;
+    const maxIdx = Math.ceil(Math.max(i0, i1)) + 1;
+    let emitted = 0;
+    for (let k = 0; k < pts.length - 1 && emitted < MAX_GHOST_CANDLES; k++) {
       const s = pts[k]!;
       const e = pts[k + 1]!;
       const bars = Math.max(1, Math.round(Math.abs(e.index - s.index)));
       const dir = e.index >= s.index ? 1 : -1;
-      let open = s.price;
-      for (let j = 1; j <= bars; j++) {
+      const lo = dir === 1 ? minIdx - s.index : s.index - maxIdx;
+      const hi = dir === 1 ? maxIdx - s.index : s.index - minIdx;
+      const jStart = Math.max(1, Math.ceil(lo));
+      const jEnd = Math.min(bars, Math.floor(hi), jStart + (MAX_GHOST_CANDLES - emitted) - 1);
+      if (jStart > jEnd) continue;
+      let open = s.price + ((e.price - s.price) * (jStart - 1)) / bars;
+      for (let j = jStart; j <= jEnd; j++) {
         const close = s.price + ((e.price - s.price) * j) / bars;
         const wick = Math.abs(close - open) * 0.6 + Math.abs(e.price - s.price) * 0.02;
         out.push(
@@ -172,6 +185,7 @@ export const ghostFeedDrawing = /*#__PURE__*/ drawing('ghost-feed', 2, (_p, v, p
           ),
         );
         open = close;
+        emitted++;
       }
     }
     return out;

@@ -6,6 +6,8 @@
 
 import {
   assertLayoutLength,
+  assertTickCount,
+  isUnsafeKey,
   mergeDeep,
   resolveConfig,
   type ChartConfig,
@@ -611,6 +613,8 @@ export class Chart {
     if (partial.height !== undefined) assertLayoutLength(partial.height, 'height');
     if (partial.priceAxis?.width !== undefined) assertLayoutLength(partial.priceAxis.width, 'priceAxis.width');
     if (partial.timeAxis?.height !== undefined) assertLayoutLength(partial.timeAxis.height, 'timeAxis.height');
+    if (partial.priceAxis?.tickCount !== undefined) assertTickCount(partial.priceAxis.tickCount, 'priceAxis.tickCount');
+    if (partial.timeAxis?.tickCount !== undefined) assertTickCount(partial.timeAxis.tickCount, 'timeAxis.tickCount');
     if (partial.priceAxis?.lockPriceToBarRatio === true && !this.config.priceAxis.lockPriceToBarRatio) {
       this.lockedRatio = this.scale.priceToBarRatio();
     }
@@ -619,8 +623,12 @@ export class Chart {
     // not recursively copy the entire price history or unrelated indicators.
     const next = { ...this.config };
     for (const key of Object.keys(partial) as (keyof ChartConfig)[]) {
+      if (isUnsafeKey(key)) continue;
       if (partial[key] !== undefined) {
-        Object.assign(next, { [key]: mergeDeep(this.config[key], partial[key]) });
+        (next as Record<string, unknown>)[key] = mergeDeep(
+          Object.hasOwn(this.config, key) ? this.config[key] : undefined,
+          partial[key],
+        );
         this.events.configChanged(key);
       }
     }

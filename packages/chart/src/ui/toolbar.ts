@@ -812,7 +812,8 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
 
   // ------------------------------------------------------------ state → UI
 
-  let lastHintHtml = '';
+  let lastHintTitle: string | null = null;
+  let lastHintDetail = '';
   function sync(): void {
     const tool = controller.tool;
     const armedGroup = tool === null ? null : tool === ZOOM_TOOL ? 'zoom' : TOOL_GROUPS.find((g) => g.sections.some((s) => s.tools.some((t) => t.name === tool)))?.id;
@@ -855,10 +856,16 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     hideAll.classList.toggle('cts-active', controller.drawingsHidden && controller.indicatorsHidden);
 
     const h = controller.hint();
-    const hintHtml = `${h.title !== '' ? `<b>${h.title}</b> — ` : ''}${h.detail}`;
-    if (hintHtml !== lastHintHtml) {
-      lastHintHtml = hintHtml;
-      hint.innerHTML = hintHtml;
+    if (h.title !== lastHintTitle || h.detail !== lastHintDetail) {
+      lastHintTitle = h.title;
+      lastHintDetail = h.detail;
+      if (h.title !== '') {
+        const title = doc.createElement('b');
+        title.textContent = h.title;
+        hint.replaceChildren(title, ` — ${h.detail}`);
+      } else {
+        hint.textContent = h.detail;
+      }
     }
     hint.classList.toggle('cts-quiet', h.quiet);
     if (hintIdle !== (h.quiet ? h.detail : null)) {

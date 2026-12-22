@@ -1,6 +1,6 @@
 /** A single, live chart-settings card, opened by a host's settings button. */
 import type { Chart } from '../core/chart.js';
-import { mergeDeep, type ChartConfig, type DeepPartial, type PriceScaleMode } from '../config.js';
+import { isUnsafeKey, mergeDeep, type ChartConfig, type DeepPartial, type PriceScaleMode } from '../config.js';
 import { parseColor } from '../color.js';
 import { scaleFontSize } from '../render/scale-font.js';
 import { CHART_THEMES, type ThemeName } from '../themes.js';
@@ -21,7 +21,9 @@ const SCALE_TEXT_SIZES: readonly number[] = [8, 9, 10, 11, 12, 13, 14, 15, 16, 1
 function within(patch: unknown, shape: unknown): unknown {
   if (typeof patch !== 'object' || patch === null || typeof shape !== 'object' || shape === null) return patch;
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(patch)) if (key in shape) out[key] = within(value, (shape as Record<string, unknown>)[key]);
+  for (const [key, value] of Object.entries(patch)) {
+    if (!isUnsafeKey(key) && Object.hasOwn(shape, key)) out[key] = within(value, (shape as Record<string, unknown>)[key]);
+  }
   return out;
 }
 

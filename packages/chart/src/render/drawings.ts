@@ -99,9 +99,13 @@ function drawText(
   ctx.font = `${p.bold === true ? '600 ' : ''}${size}px ${family}`;
   const lines = p.text.split('\n');
   const lh = Math.round(size * 1.3);
-  const widths = lines.map((l) => ctx.measureText(l).width);
+  let maxW = 0;
+  for (const line of lines) {
+    const lw = ctx.measureText(line).width;
+    if (lw > maxW) maxW = lw;
+  }
   const pad = p.bg !== undefined ? (p.pad ?? 4) : 0;
-  const w = Math.max(...widths) + pad * 2;
+  const w = maxW + pad * 2;
   const h = size + (lines.length - 1) * lh + pad * 2;
   const align = p.align ?? 'left';
   const baseline = p.baseline ?? 'middle';
