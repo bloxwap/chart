@@ -131,9 +131,9 @@ function resetSharedWindow(): void {
 }
 
 afterEach(resetSharedWindow);
-after(() => {
+after(async () => {
   resetSharedWindow();
-  void sharedWin.happyDOM.close();
+  await sharedWin.happyDOM.close();
 });
 
 const CANDLES_200 = candles(200);

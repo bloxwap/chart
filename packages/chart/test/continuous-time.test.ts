@@ -1,4 +1,4 @@
-import { describe, it, after } from 'node:test';
+import { describe, it, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import {
@@ -21,6 +21,7 @@ import { MAX_BAR_SPACING } from '../dist/core/scale.js';
 import { Crosshair } from '../dist/core/crosshair.js';
 import { TimeSlotSync } from '../dist/core/time-slots.js';
 import { createDrawingToolbar, DrawingController, ZOOM_TOOL, type UIDocument, type UIElement } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const HOUR = 3600;
 const BASE = 1_700_000_000;
@@ -812,11 +813,17 @@ describe('continuous time: chart integration', () => {
 
 describe('continuous time: toolbar scroll arrows', () => {
   const windows: Window[] = [];
-  after(() => { for (const w of windows) void w.happyDOM.close(); });
+  const activeCleanups: (() => void)[] = [];
+  afterEach(() => { while (activeCleanups.length > 0) activeCleanups.pop()!(); });
+  after(async () => {
+    while (activeCleanups.length > 0) activeCleanups.pop()!();
+    await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
+  });
 
   function toolbarFor(data: Candle[]) {
     const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
     windows.push(win);
+    stubWindowTimers(win);
     const doc = win.document;
     const rail = doc.createElement('div');
     const stage = doc.createElement('div');
@@ -833,6 +840,13 @@ describe('continuous time: toolbar scroll arrows', () => {
       overlay: stage as unknown as UIElement,
       storage: null,
       scheduler: new Frames(),
+    });
+    let destroyed = false;
+    const origDestroy = tb.destroy.bind(tb);
+    tb.destroy = () => { if (!destroyed) { destroyed = true; origDestroy(); } };
+    activeCleanups.push(() => {
+      tb.destroy();
+      chart.destroy();
     });
     chart.scale.zoom(0.5);
     const [left, right] = [...doc.querySelectorAll('.cts-scroll')];

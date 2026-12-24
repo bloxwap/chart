@@ -51,9 +51,9 @@ function resetSharedWindow(): void {
 }
 
 afterEach(resetSharedWindow);
-after(() => {
+after(async () => {
   resetSharedWindow();
-  void sharedWin.happyDOM.close();
+  await sharedWin.happyDOM.close();
 });
 
 function mount(options: Partial<Omit<ControlRailOptions, 'chart' | 'document' | 'container'>> = {}) {

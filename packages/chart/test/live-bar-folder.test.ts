@@ -602,16 +602,16 @@ describe('createLiveBarFolder', () => {
     assert.deepEqual(emitted[emitted.length - 1], { time: T0S + 60, open: 102, high: 103, low: 102, close: 103, volume: 0 });
   });
 
-  it('defaults the clock to Date.now', () => {
+  it('defaults the clock to Date.now', (t) => {
     const intervalMs = 3_600_000;
+    const frozen = 1_700_000_123_456;
+    t.mock.timers.enable({ apis: ['Date'], now: frozen });
     const emitted: Candle[] = [];
-    const before = Date.now();
     const folder = createLiveBarFolder({ intervalMs, seedBar: null, onBar: (b) => emitted.push(b) });
     folder.pushTick(10);
-    const after = Date.now();
     assert.equal(emitted.length, 1);
     const openMs = emitted[0]!.time * 1000;
-    assert.ok(openMs >= bucketStartMs(before, intervalMs) && openMs <= bucketStartMs(after, intervalMs));
+    assert.equal(openMs, bucketStartMs(frozen, intervalMs));
     assert.equal(openMs % intervalMs, 0);
   });
 });

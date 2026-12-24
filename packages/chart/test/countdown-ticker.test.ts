@@ -125,7 +125,7 @@ describe('startCountdownTicker', () => {
 
 describe('startCountdownTicker with a DOM window', () => {
   const win = new Window();
-  after(() => { void win.happyDOM.close(); });
+  after(async () => { await win.happyDOM.close(); });
   it('accepts the page window as its timer source', () => {
     const timers = fakeTimers();
     const origSet = win.setTimeout;

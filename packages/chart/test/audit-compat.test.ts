@@ -29,12 +29,12 @@ import {
 
 // The test runner gives each file its own process, so exposing gc stays local to this file.
 setFlagsFromString('--expose-gc');
-/** A full garbage collection. */
-const gc = runInNewContext('gc') as () => void;
+/** Stackless async major garbage collection (avoids conservative stack scanning of live frames). */
+const gc = runInNewContext('gc') as (options?: { type?: 'major'; execution?: 'async' }) => Promise<void>;
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 const T0 = 1_700_000_000;
@@ -69,12 +69,25 @@ function countListeners(chart: Chart): { active: number } {
 
 describe('audit (compat): drawing state dropped without dispose()', () => {
   /** A host written before dispose() existed: it builds, uses and drops controllers and histories. */
-  function abandon(chart: Chart, count: number): void {
+  function abandon(chart: Chart, count: number): WeakRef<object>[] {
+    const refs: WeakRef<object>[] = [];
     for (let i = 0; i < count; i++) {
       const controller = new DrawingController(chart);
       controller.history.checkpoint();
       controller.points = [{ index: 5, price: 100 }];
-      new DrawingHistory(chart).checkpoint();
+      const standalone = new DrawingHistory(chart);
+      standalone.checkpoint();
+      refs.push(new WeakRef(controller), new WeakRef(controller.history), new WeakRef(standalone));
+    }
+    return refs;
+  }
+
+  /** Runs stackless async major GC across turns until every probe WeakRef clears (bounded). */
+  async function collectAll(refs: readonly WeakRef<object>[]): Promise<void> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      await gc({ type: 'major', execution: 'async' });
+      if (refs.every((ref) => ref.deref() === undefined)) return;
     }
   }
 
@@ -85,7 +98,7 @@ describe('audit (compat): drawing state dropped without dispose()', () => {
     const kept = new DrawingController(chart);
     kept.history.checkpoint();
     kept.points = [{ index: 5, price: 100 }];
-    abandon(chart, 10);
+    const abandoned = abandon(chart, 10);
     assert.equal(listeners.active, 2 + 10 * 3, 'a controller follows with its history; a history alone once');
 
     // A live bar is not a prepend: nothing shifts, and every listener is still there before a collection.
@@ -94,8 +107,7 @@ describe('audit (compat): drawing state dropped without dispose()', () => {
     assert.deepEqual(kept.points, [{ index: 5, price: 100 }]);
 
     // WeakRef targets stay alive until the job that made them ends.
-    await new Promise((resolve) => setImmediate(resolve));
-    gc();
+    await collectAll(abandoned);
     assert.equal(chart.prependData(bars(-10, 0)), 10);
     assert.equal(listeners.active, 2, 'only the kept controller and its history still follow the chart');
     assert.deepEqual(kept.points, [{ index: 15, price: 100 }], 'a live controller still follows prepends');

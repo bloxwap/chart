@@ -1,13 +1,19 @@
-import { after, describe, it } from 'node:test';
+import { after, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window, type HTMLInputElement } from 'happy-dom';
 import { CHART_THEMES, DEFAULT_CONFIG, MockContext2D, createChart, type Candle, type ChartCanvas, type ChartPresetName } from '../dist/index.js';
 import { createChartSettings, createDrawingToolbar, type UIDocument, type UIElement } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const data: Candle[] = Array.from({ length: 60 }, (_, i) => ({ time: 1_700_000_000 + i * 60, open: 100 + i, high: 104 + i, low: 98 + i, close: 102 + i, volume: 1000 }));
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+const activeCleanups: (() => void)[] = [];
+afterEach(() => { while (activeCleanups.length > 0) activeCleanups.pop()!(); });
+after(async () => {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  await Promise.all(windows.splice(0).map((win) => win.happyDOM.close()));
+});
 
 /** Records the font in effect for every fillText. */
 class FontRecorder extends MockContext2D {
@@ -20,10 +26,12 @@ class FontRecorder extends MockContext2D {
 
 function mount(preset?: ChartPresetName) {
   const win = new Window({ url: 'http://localhost/' }); windows.push(win);
+  stubWindowTimers(win);
   const doc = win.document;
   const ctx = new FontRecorder();
   const canvas: ChartCanvas = { width: 640, height: 400, getContext: () => ctx };
   const chart = createChart({ container: canvas, ...(preset !== undefined ? { preset } : {}), config: { wasm: false, data, statusLine: { symbol: 'BTC-USD' } } });
+  activeCleanups.push(() => chart.destroy());
   const input = (name: string) => doc.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
   const change = (name: string, value: string) => { const node = input(name); node.value = value; node.dispatchEvent(new win.Event('change')); };
   return { win, doc, ctx, chart, input, change };
@@ -34,6 +42,10 @@ describe('settings Text size with scale font tokens', () => {
     const m = mount('bloxwapDark');
     const trigger = m.doc.createElement('button'); m.doc.body.append(trigger);
     const settings = createChartSettings({ chart: m.chart, document: m.doc as unknown as UIDocument, trigger: trigger as unknown as UIElement });
+    let settingsDestroyed = false;
+    const origDestroy = settings.destroy.bind(settings);
+    settings.destroy = () => { if (!settingsDestroyed) { settingsDestroyed = true; origDestroy(); } };
+    activeCleanups.push(() => settings.destroy());
     settings.open();
     assert.equal(m.input('font-size').value, '11', 'the effective scale size, not theme.fontSize (12)');
     m.ctx.texts = [];
@@ -51,6 +63,10 @@ describe('settings Text size with scale font tokens', () => {
     const m = mount();
     const trigger = m.doc.createElement('button'); m.doc.body.append(trigger);
     const settings = createChartSettings({ chart: m.chart, document: m.doc as unknown as UIDocument, trigger: trigger as unknown as UIElement });
+    let settingsDestroyed = false;
+    const origDestroy = settings.destroy.bind(settings);
+    settings.destroy = () => { if (!settingsDestroyed) { settingsDestroyed = true; origDestroy(); } };
+    activeCleanups.push(() => settings.destroy());
     settings.open();
     assert.equal(m.input('font-size').value, String(DEFAULT_CONFIG.theme.fontSize));
     m.change('font-size', '14');
@@ -87,6 +103,10 @@ describe('drawing toolbar over a preset', () => {
       navigation: false,
       ...(applyChartTheme !== undefined ? { applyChartTheme } : {}),
     });
+    let tbDestroyed = false;
+    const origDestroy = tb.destroy.bind(tb);
+    tb.destroy = () => { if (!tbDestroyed) { tbDestroyed = true; origDestroy(); } };
+    activeCleanups.push(() => tb.destroy());
     return { ...m, tb };
   }
 

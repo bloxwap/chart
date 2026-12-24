@@ -371,14 +371,16 @@ describe('refreshOverlay and the chart clock', () => {
     assert.equal(canvas.context.calls.length, after);
   });
 
-  it('exposes the injected clock and defaults to the wall clock', () => {
+  it('exposes the injected clock and defaults to the wall clock', (t) => {
     const fixed = createChart({ container: new MockCanvas(100, 100), now: () => 42, config: { wasm: false } });
     assert.equal(fixed.now(), 42);
     fixed.destroy();
+    const frozen = 1_700_000_123_456;
+    t.mock.timers.enable({ apis: ['Date'], now: frozen });
     const wall = createChart({ container: new MockCanvas(100, 100), config: { wasm: false } });
-    const before = Date.now();
-    const value = wall.now();
-    assert.ok(value >= before && value <= Date.now());
+    assert.equal(wall.now(), frozen);
+    t.mock.timers.tick(500);
+    assert.equal(wall.now(), frozen + 500);
     wall.destroy();
   });
 

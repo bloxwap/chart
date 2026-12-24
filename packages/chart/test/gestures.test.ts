@@ -101,9 +101,9 @@ function resetSharedWindow(): void {
 }
 
 afterEach(resetSharedWindow);
-after(() => {
+after(async () => {
   resetSharedWindow();
-  void sharedWin.happyDOM.close();
+  await sharedWin.happyDOM.close();
 });
 
 class TestFrames implements FrameScheduler {

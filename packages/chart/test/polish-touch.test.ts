@@ -21,8 +21,8 @@ import { claimTouch } from '../dist/ui/gestures.js';
 // armed tool places points.
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 const close = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);

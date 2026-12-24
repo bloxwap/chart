@@ -39,7 +39,7 @@ import {
 } from '../dist/ui/index.js';
 
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+after(async () => { await Promise.all(windows.splice(0).map((win) => win.happyDOM.close())); });
 
 const data: Candle[] = Array.from({ length: 400 }, (_, i) => {
   const base = 100 + Math.sin(i / 5) * 10;

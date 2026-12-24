@@ -20,7 +20,7 @@
  *   missed bucket shows as an empty slot.
  * - Snapshot (P2.14): a screenshot keeps the continuous layout.
  */
-import { describe, it, after } from 'node:test';
+import { describe, it, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import {
@@ -39,10 +39,16 @@ import type { Candle } from '../dist/core/data.js';
 import { TimeSlotSync } from '../dist/core/time-slots.js';
 import { createLiveBarFolder } from '../dist/datafeed/index.js';
 import { createDrawingToolbar, type UIDocument, type UIElement } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+const activeCleanups: (() => void)[] = [];
+afterEach(() => {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+});
+after(async () => {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 const T0 = 1_700_000_040; // a 1m boundary, in seconds
@@ -84,6 +90,7 @@ class TestFrames implements FrameScheduler {
 function mount(data: Candle[], config: DeepPartial<ChartConfig> = {}) {
   const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
   windows.push(win);
+  stubWindowTimers(win);
   const doc = win.document;
   const rail = doc.createElement('div');
   const stage = doc.createElement('div');
@@ -103,6 +110,17 @@ function mount(data: Candle[], config: DeepPartial<ChartConfig> = {}) {
     rail: rail as unknown as UIElement,
     overlay: stage as unknown as UIElement,
     scheduler: frames,
+  });
+  let destroyed = false;
+  const origTbDestroy = tb.destroy.bind(tb);
+  tb.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origTbDestroy();
+  };
+  activeCleanups.push(() => {
+    tb.destroy();
+    chart.destroy();
   });
   const finger = (type: string, id: number, x: number, y: number) =>
     canvas.dispatchEvent(new win.PointerEvent(type, { pointerId: id, clientX: x, clientY: y, button: 0, pointerType: 'touch', bubbles: true, cancelable: true }));

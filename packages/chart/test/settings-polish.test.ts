@@ -34,7 +34,7 @@ import {
 } from '../dist/ui/index.js';
 
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+after(async () => { await Promise.all(windows.splice(0).map((win) => win.happyDOM.close())); });
 
 const T0 = 1_700_000_040; // a 1m boundary, in seconds
 const MOUSE_HINT = 'Drag to scroll · wheel to zoom · click a drawing to edit it';

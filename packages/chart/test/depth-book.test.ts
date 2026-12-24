@@ -166,6 +166,7 @@ const onUnhandled = (reason: unknown): void => {
   unhandled.push(reason);
 };
 before(() => {
+  unhandled = [];
   process.on('unhandledRejection', onUnhandled);
 });
 after(() => {
@@ -521,7 +522,8 @@ describe('createDepthBookManager', () => {
     assert.deepEqual(t.manager.book!.bids, [[100, 5]]);
   });
 
-  it('drops errors thrown by onError itself, and defaults the clock to Date.now', async () => {
+  it('drops errors thrown by onError itself, and defaults the clock to Date.now', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1_700_000_000_000 });
     const src = new FakeSnapshotSource(snap(100));
     src.plan(new Error('offline'));
     let calls = 0;
@@ -537,6 +539,10 @@ describe('createDepthBookManager', () => {
     assert.equal(calls, 1);
     manager.pushDelta(delta(101, 101));
     assert.equal(src.reads, 1, 'Date.now has not moved past the default backoff');
+    t.mock.timers.tick(DEPTH_RETRY_BACKOFF_MS);
+    manager.pushDelta(delta(102, 102));
+    await idle();
+    assert.equal(src.reads, 2, 'default Date.now clock retries once backoff elapses');
     manager.dispose();
   });
 });

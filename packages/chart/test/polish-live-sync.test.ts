@@ -1,4 +1,4 @@
-import { after, describe, it } from 'node:test';
+import { after, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window, type HTMLElement, type HTMLInputElement, type HTMLSelectElement } from 'happy-dom';
 import {
@@ -32,9 +32,17 @@ import {
   type UIDocument,
   type UIElement,
 } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+const activeCleanups: (() => void)[] = [];
+afterEach(() => {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+});
+after(async () => {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  await Promise.all(windows.splice(0).map((win) => win.happyDOM.close()));
+});
 
 const data: Candle[] = Array.from({ length: 120 }, (_, i) => {
   const base = 100 + Math.sin(i / 6) * 8;
@@ -229,6 +237,7 @@ describe('Chart.paneAt', () => {
 function page(options: { tokens?: HeaderTokens | ThemedHeaderTokens; theme?: 'dark' | 'light' } = {}) {
   const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
   windows.push(win);
+  stubWindowTimers(win);
   const doc = win.document;
   const udoc = doc as unknown as UIDocument;
   const chart = chartOf();
@@ -273,13 +282,28 @@ function page(options: { tokens?: HeaderTokens | ThemedHeaderTokens; theme?: 'da
     searchInput.dispatchEvent(new win.Event('input', { bubbles: true }));
   };
   const status = () => (dialogRoot.querySelector('[role="status"]') as unknown as HTMLElement).textContent;
+  const once = (fn: () => void) => {
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      fn();
+    };
+  };
+  strip.destroy = once(strip.destroy.bind(strip));
+  header.destroy = once(header.destroy.bind(header));
+  dialog.destroy = once(dialog.destroy.bind(dialog));
+  settings.destroy = once(settings.destroy.bind(settings));
+  toolbar.destroy = once(toolbar.destroy.bind(toolbar));
   const destroy = () => {
     strip.destroy();
     header.destroy();
     dialog.destroy();
     settings.destroy();
     toolbar.destroy();
+    chart.destroy();
   };
+  activeCleanups.push(destroy);
   return {
     win, doc, chart, toolbar, settings, dialog, header, strip, root, stripRoot, card, dialogRoot, modes, typeTitle, altL, select, check, menus,
     activeRow, active, field, searchInput, search, status, destroy,
@@ -517,12 +541,24 @@ describe('live indicators dialog', () => {
 function menuPage(extra: Partial<Omit<ChartContextMenuOptions, 'chart' | 'document' | 'canvas'>> = {}) {
   const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
   windows.push(win);
+  stubWindowTimers(win);
   const doc = win.document;
   const canvas = doc.createElement('div');
   doc.body.append(canvas);
   const chart = createChart({ document: new MockDocument(), config: { wasm: false, data, width: 800, height: 500 } });
   chart.indicators.register(blank);
   const menu = createChartContextMenu({ chart, document: doc as unknown as UIDocument, canvas: canvas as unknown as UIElement, ...extra });
+  let destroyed = false;
+  const origDestroy = menu.destroy.bind(menu);
+  menu.destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    origDestroy();
+  };
+  activeCleanups.push(() => {
+    menu.destroy();
+    chart.destroy();
+  });
   const root = menu.element as unknown as HTMLElement;
   const labels = () => Array.from(root.querySelectorAll('.cts-item-label')).map((n) => n.textContent);
   const headings = () => Array.from(root.querySelectorAll('.cts-menu-label')).map((n) => n.textContent);

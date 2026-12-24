@@ -4,10 +4,62 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { manifest, cssColor } from './hig-tokens.mjs';
 const server = spawn(process.execPath, ['apps/docs/scripts/preview.mjs'], { env: { ...process.env, PORT: process.env.HIG_PREVIEW_PORT ?? '0' }, stdio: 'pipe' });
-const origin = await new Promise((resolve, reject) => { server.stdout.once('data', chunk => resolve(`http://127.0.0.1:${chunk.toString().match(/localhost:(\d+)/)[1]}`)); server.once('error', reject); server.once('exit', code => reject(new Error(`Preview exited: ${code}`))); });
 let browser;
 const evidence = process.env.HIG_EVIDENCE_DIR;
 const checks = [];
+function waitForPreviewOrigin(child, timeoutMs = 15_000) {
+  return new Promise((resolve, reject) => {
+    let stdout = '';
+    let stderr = '';
+    const cleanup = () => {
+      clearTimeout(timer);
+      child.stdout.off('data', onStdout);
+      child.stderr.off('data', onStderr);
+      child.off('error', onError);
+      child.off('exit', onExit);
+    };
+    const detail = () => stderr.trim() || stdout.trim();
+    const onStdout = (chunk) => {
+      stdout += chunk.toString();
+      const match = stdout.match(/localhost:(\d+)/);
+      if (match) {
+        cleanup();
+        child.stdout.resume();
+        child.stderr.resume();
+        resolve(`http://127.0.0.1:${match[1]}`);
+      }
+    };
+    const onStderr = (chunk) => { stderr += chunk.toString(); };
+    const onError = (error) => { cleanup(); reject(error); };
+    const onExit = (code, signal) => {
+      cleanup();
+      const info = detail();
+      reject(new Error(`Preview exited (${code ?? signal})${info ? `: ${info}` : ''}`));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      const info = detail();
+      reject(new Error(`Preview timed out waiting for listen address${info ? `: ${info}` : ''}`));
+    }, timeoutMs);
+    timer.unref?.();
+    child.stdout.on('data', onStdout);
+    child.stderr.on('data', onStderr);
+    child.once('error', onError);
+    child.once('exit', onExit);
+  });
+}
+/** Wait until React has attached event props to `locator` and passive effects (e.g. hotkeys) have flushed. */
+async function waitForHydration(page, locator) {
+  await locator.waitFor({ state: 'visible' });
+  const deadline = Date.now() + 30_000;
+  while (true) {
+    const hydrated = await locator.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps$')));
+    if (hydrated) break;
+    if (Date.now() >= deadline) throw new Error('Timed out waiting for React hydration');
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+  }
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))));
+}
 /** Resolve two CSS colors in the page (or frame) so oklch(0.205 0 0) and oklch(20.5% 0 0) compare equal. */
 const sameColor = (target, actual, expected) => target.evaluate(([a, b]) => {
   const probe = (value) => { const el = document.createElement('i'); el.style.color = value; document.body.append(el); const out = getComputedStyle(el).color; el.remove(); return out; };
@@ -24,6 +76,7 @@ async function assertNoOverflow(page, width) {
   assert.ok(dimensions.scroll <= width, `Page stays within the ${width}px viewport (${JSON.stringify(dimensions)})`);
 }
 try {
+  const origin = await waitForPreviewOrigin(server);
   browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
@@ -34,7 +87,7 @@ try {
   // Verify offline recovery without relying on an external exchange or emitting audio/haptics.
   let demoAllowed = false;
   await context.route('**/*', route => route.request().url().startsWith(origin) && (demoAllowed || !route.request().url().includes('/chart-demo/demo/')) ? route.continue() : route.abort());
-  await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${origin}/`, { waitUntil: 'load' });
   assert.match(page.url(), /\/chart\/$/);
   assert.equal(await page.locator('main').count(), 1);
   const skip = page.getByRole('link', { name: 'Skip to main content', exact: true });
@@ -43,8 +96,9 @@ try {
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'main-content');
   record('Home has one main landmark and a visible skip link that focuses the main heading');
-  await page.getByRole('tab', { name: 'bun', exact: true }).waitFor();
-  await page.getByRole('tab', { name: 'bun', exact: true }).focus();
+  const bunTab = page.getByRole('tab', { name: 'bun', exact: true });
+  await waitForHydration(page, bunTab);
+  await bunTab.focus();
   await page.keyboard.press('ArrowRight');
   const npmTab = page.getByRole('tab', { name: 'npm', exact: true });
   assert.equal(await npmTab.getAttribute('aria-selected'), 'true');
@@ -129,7 +183,7 @@ try {
   await page.getByRole('tab', { name: 'bun', exact: true }).click();
   if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: `${evidence}/after-home.png`, fullPage: true }); }
   demoAllowed = true;
-  await page.goto(`${origin}/chart/docs/playground/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${origin}/chart/docs/playground/`, { waitUntil: 'load' });
   const frame = page.frameLocator('iframe[title="Interactive Bloxwap chart playground"]');
   await frame.locator('button[title="Settings"]').waitFor();
   await page.waitForFunction(() => document.querySelector('iframe').contentWindow.__chartStats?.().bars > 0);
@@ -175,13 +229,16 @@ try {
   });
   record('Distinctive demo: accessible canvas summary, embedded touch scrolling, fullscreen focus, cleared feed status, offline bars, settings/Escape, pointer/wheel');
   if (evidence) await page.screenshot({ path: `${evidence}/after-playground.png`, fullPage: true });
-  await page.getByRole('button', { name: /search/i }).first().click();
+  const searchTrigger = page.getByRole('button', { name: /search/i }).first();
+  await waitForHydration(page, searchTrigger);
+  await searchTrigger.click();
   const search = page.getByRole('combobox', { name: 'Search' });
   await search.fill('datafeed');
   await page.getByRole('dialog').getByRole('option').first().waitFor();
   await page.keyboard.press('Escape');
   record('Static search index, results and keyboard dismissal');
-  await page.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'load' });
+  await waitForHydration(page, page.getByRole('button', { name: /search/i }).first());
   assert.equal(await page.locator('main').count(), 1);
   assert.equal(await page.locator('h1#main-content').count(), 1);
   const callout = page.locator('.docs-callout [data-severity="warning"]');
@@ -196,18 +253,18 @@ try {
   const focused = await page.evaluate(() => { const el = document.activeElement; return { tag: el.tagName, outline: getComputedStyle(el).outlineStyle }; });
   assert.ok(['A', 'BUTTON'].includes(focused.tag));
   assert.notEqual(focused.outline, 'none');
-  // Fumadocs binds the shortcut after hydration; retry until the dialog opens.
-  for (let attempt = 0; attempt < 20 && !await page.getByRole('combobox', { name: 'Search' }).isVisible(); attempt++) {
-    await page.keyboard.press('ControlOrMeta+k');
-    await page.waitForTimeout(250);
-  }
-  await page.getByRole('combobox', { name: 'Search' }).fill('qxzqxzqxz');
+  await page.keyboard.press('ControlOrMeta+k');
+  const shortcutSearch = page.getByRole('combobox', { name: 'Search' });
+  await shortcutSearch.waitFor({ state: 'visible' });
+  await shortcutSearch.fill('qxzqxzqxz');
   await page.getByRole('dialog').getByRole('status').filter({ hasText: 'No results' }).waitFor();
   await page.keyboard.press('Escape');
   record('Docs 44px header/sidebar/code/heading targets, HIG callout, keyboard focus, search shortcut and empty results');
   await context.route('**/search.json', route => route.abort());
-  await page.goto(`${origin}/chart/docs/guides/data/`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /search/i }).first().click();
+  await page.goto(`${origin}/chart/docs/guides/data/`, { waitUntil: 'load' });
+  const dataSearchTrigger = page.getByRole('button', { name: /search/i }).first();
+  await waitForHydration(page, dataSearchTrigger);
+  await dataSearchTrigger.click();
   await page.getByRole('combobox', { name: 'Search' }).fill('datafeed');
   await page.getByRole('dialog').getByRole('alert').filter({ hasText: 'Search is unavailable' }).waitFor();
   await page.keyboard.press('Escape');
@@ -222,7 +279,7 @@ try {
   const phone = await mobile.newPage();
   phone.setDefaultTimeout(30000);
   phone.setDefaultNavigationTimeout(60000);
-  await phone.goto(`${origin}/chart/`, { waitUntil: 'domcontentloaded' });
+  await phone.goto(`${origin}/chart/`, { waitUntil: 'load' });
   const touchTarget = manifest.density.comfortable.target;
   await assertTarget(phone.getByRole('button', { name: 'Copy install command' }), touchTarget, 'Touch install copy');
   await assertTarget(phone.getByRole('tab', { name: 'bun', exact: true }), touchTarget, 'Touch install tab');
@@ -233,12 +290,13 @@ try {
   await phone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   await assertNoOverflow(phone, 390);
   await phone.evaluate(() => { document.documentElement.style.fontSize = ''; });
-  await phone.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'domcontentloaded' });
+  await phone.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'load' });
   await assertNoOverflow(phone, 390);
   await phone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   await assertNoOverflow(phone, 390);
   await phone.evaluate(() => { document.documentElement.style.fontSize = ''; });
   const menu = phone.getByRole('button', { name: 'Open Sidebar', exact: true });
+  await waitForHydration(phone, menu);
   await assertTarget(menu, touchTarget, 'Touch sidebar trigger');
   await assertTarget(phone.getByRole('button', { name: 'Copy Text', exact: true }).first(), touchTarget, 'Touch docs code copy');
   await menu.click();
@@ -248,12 +306,12 @@ try {
   record('Touch emulation: 48px shell/install/docs/footer targets, 390px and 200% text, mobile navigation');
   if (evidence) await phone.screenshot({ path: `${evidence}/after-mobile.png`, fullPage: true });
   await phone.setViewportSize({ width: 320, height: 844 });
-  await phone.goto(`${origin}/chart/`, { waitUntil: 'domcontentloaded' });
+  await phone.goto(`${origin}/chart/`, { waitUntil: 'load' });
   await assertNoOverflow(phone, 320);
   await assertTarget(phone.getByRole('button', { name: 'Copy install command' }), touchTarget, '320px install copy');
   await phone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   await assertNoOverflow(phone, 320);
-  await phone.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'domcontentloaded' });
+  await phone.goto(`${origin}/chart/docs/getting-started/`, { waitUntil: 'load' });
   await assertNoOverflow(phone, 320);
   await phone.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   await assertNoOverflow(phone, 320);

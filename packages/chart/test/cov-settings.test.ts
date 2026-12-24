@@ -6,7 +6,7 @@ import { createChartSettings, type ChartSettings, type UIDocument, type UIElemen
 
 const data: Candle[] = Array.from({ length: 200 }, (_, i) => ({ time: 1700000000 + i * 60, open: 100 + i, high: 104 + i, low: 98 + i, close: 102 + i, volume: 1000 }));
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+after(async () => { await Promise.all(windows.splice(0).map((win) => win.happyDOM.close())); });
 
 interface MountOptions {
   theme?: 'dark' | 'light';

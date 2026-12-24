@@ -4,7 +4,7 @@ import { Window, type HTMLElement } from 'happy-dom';
 import { createThemeControl, Flyouts, type UIDocument, type UIElement, type ThemeMode } from '../dist/ui/index.js';
 
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+after(async () => { await Promise.all(windows.splice(0).map((win) => win.happyDOM.close())); });
 function fixture(lockedTheme?: 'dark' | 'light', theme?: ThemeMode, persist = true) {
   const win = new Window(); windows.push(win);
   let matches = true;

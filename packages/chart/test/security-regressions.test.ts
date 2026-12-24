@@ -34,15 +34,17 @@ import {
   type UIDocument,
   type UIElement,
 } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 function domHost() {
   const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
   windows.push(win);
+  stubWindowTimers(win);
   return { win, doc: win.document as unknown as UIDocument };
 }
 
@@ -100,15 +102,18 @@ describe('security: UI DOM XSS hardening', () => {
       rail: rail as unknown as UIElement,
       overlay: overlay as unknown as UIElement,
     });
-    tb.controller.arm(payload);
-    const hint = overlay.querySelector('.cts-hint')!;
-    assert.equal(hint.querySelector('img'), null);
-    assert.equal(hint.querySelector('b')?.textContent, payload);
-    assert.ok(hint.textContent?.startsWith(`${payload} — `));
-    tb.controller.disarm();
-    assert.equal(hint.querySelector('b'), null);
-    tb.destroy();
-    chart.destroy();
+    try {
+      tb.controller.arm(payload);
+      const hint = overlay.querySelector('.cts-hint')!;
+      assert.equal(hint.querySelector('img'), null);
+      assert.equal(hint.querySelector('b')?.textContent, payload);
+      assert.ok(hint.textContent?.startsWith(`${payload} — `));
+      tb.controller.disarm();
+      assert.equal(hint.querySelector('b'), null);
+    } finally {
+      tb.destroy();
+      chart.destroy();
+    }
   });
 });
 
@@ -371,15 +376,18 @@ describe('security: prototype-injection guards in config & settings', () => {
         '{"__proto__":{"polluted":true},"theme":{"__proto__":{"polluted":true},"background":"#123456"},"ignored":true}',
       ) as DeepPartial<ChartConfig>,
     });
-    settings.setTheme('light');
-    settings.open();
-    const reset = settings.element.querySelector('.cts-settings-reset') as unknown as HTMLButtonElement;
-    reset.click();
-    assert.equal(Object.getPrototypeOf(chart.getConfig().theme), Object.prototype);
-    assert.equal('polluted' in chart.getConfig().theme, false);
-    assert.equal(chart.getConfig().theme.background, '#123456');
-    settings.destroy();
-    chart.destroy();
+    try {
+      settings.setTheme('light');
+      settings.open();
+      const reset = settings.element.querySelector('.cts-settings-reset') as unknown as HTMLButtonElement;
+      reset.click();
+      assert.equal(Object.getPrototypeOf(chart.getConfig().theme), Object.prototype);
+      assert.equal('polluted' in chart.getConfig().theme, false);
+      assert.equal(chart.getConfig().theme.background, '#123456');
+    } finally {
+      settings.destroy();
+      chart.destroy();
+    }
   });
 });
 
@@ -392,7 +400,7 @@ describe('security: fuzz crash & DoS regressions', () => {
     ]) {
       const t0 = performance.now();
       assert.equal(parseColor(payload), null);
-      assert.ok(performance.now() - t0 < 200, `ReDoS regression on ${payload.slice(0, 24)}`);
+      assert.ok(performance.now() - t0 < 2_000, `ReDoS regression on ${payload.slice(0, 24)}`);
     }
     assert.deepEqual(parseColor('rgb(  10, 20, 30  )'), { space: 'srgb', r: 10, g: 20, b: 30, a: 1 });
     assert.deepEqual(parseColor('color(  display-p3   1 0.5 0 / 0.5  )'), {

@@ -1,14 +1,20 @@
-import { describe, it, after } from 'node:test';
+import { describe, it, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { createChart, type FrameScheduler } from '../dist/index.js';
 import { MockDocument } from '../dist/dom.js';
 import type { Candle } from '../dist/core/data.js';
 import { createDrawingToolbar, type UIDocument, type UIElement } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+const activeCleanups: (() => void)[] = [];
+afterEach(() => {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+});
+after(async () => {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 function candles(n: number): Candle[] {
@@ -34,6 +40,7 @@ class TestFrames implements FrameScheduler {
 function mount(chartConfig: Record<string, unknown> = {}) {
   const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
   windows.push(win);
+  stubWindowTimers(win);
   const doc = win.document;
   const rail = doc.createElement('div');
   const stage = doc.createElement('div');
@@ -50,6 +57,10 @@ function mount(chartConfig: Record<string, unknown> = {}) {
     rail: rail as unknown as UIElement,
     overlay: stage as unknown as UIElement,
     scheduler: frames,
+  });
+  activeCleanups.push(() => {
+    tb.destroy();
+    chart.destroy();
   });
   const key = (init: Record<string, unknown> = {}) => {
     const e = new win.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
