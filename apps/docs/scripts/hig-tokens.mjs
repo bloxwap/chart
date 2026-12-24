@@ -11,7 +11,7 @@ import { tokens } from '@bloxwap/hig/tokens';
 const require = createRequire(import.meta.url);
 export const manifest = tokens;
 export const tokensCssPath = require.resolve('@bloxwap/hig/tokens/css');
-export const colors = Object.fromEntries(Object.entries(manifest.colors).map(([key, value]) => [key, value.srgb]));
+const colors = Object.fromEntries(Object.entries(manifest.colors).map(([key, value]) => [key, value.srgb]));
 /** CSS value of a role as a modern browser computes it from @bloxwap/hig/tokens/css. */
 export const cssColor = (role) => manifest.colors[role].oklch ?? manifest.colors[role].srgb;
 export const chartTheme = {

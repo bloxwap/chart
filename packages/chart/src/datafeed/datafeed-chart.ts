@@ -10,39 +10,9 @@ import { createCoreChart, type Chart, type CreateChartOptions } from '../core/ch
 import { createChart } from '../core/create-chart.js';
 import {
   attachDatafeed,
-  datafeedFootprintSource,
-  DEFAULT_INITIAL_BARS,
-  DEFAULT_PAGE_BARS,
-  MIN_LAZY_LOAD_THRESHOLD,
-  RETRY_BACKOFF_MS,
-  MAX_RETRY_BACKOFF_MS,
   type Datafeed,
-  type DatafeedDepthRequest,
-  type DatafeedFetchDepthSnapshot,
-  type DatafeedFetchGap,
-  type DatafeedGapRequest,
   type DatafeedOptions,
-  type DatafeedState,
 } from './attach-datafeed.js';
-
-export {
-  attachDatafeed,
-  datafeedFootprintSource,
-  DEFAULT_INITIAL_BARS,
-  DEFAULT_PAGE_BARS,
-  MIN_LAZY_LOAD_THRESHOLD,
-  RETRY_BACKOFF_MS,
-  MAX_RETRY_BACKOFF_MS,
-};
-export type {
-  Datafeed,
-  DatafeedDepthRequest,
-  DatafeedFetchDepthSnapshot,
-  DatafeedFetchGap,
-  DatafeedGapRequest,
-  DatafeedOptions,
-  DatafeedState,
-};
 
 /** Options for {@link createDatafeedChart}: chart options plus the datafeed's. */
 export interface DatafeedChartOptions extends CreateChartOptions, DatafeedOptions {}

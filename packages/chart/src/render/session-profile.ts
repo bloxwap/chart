@@ -9,7 +9,7 @@
  */
 
 import { defaultPriceFormatter } from '../config.js';
-import type { Chart, PaneApi, PanePrimitiveHandle } from '../core/chart.js';
+import type { Chart, PaneApi } from '../core/chart.js';
 import {
   computeTpoProfile,
   computeVolumeProfile,

@@ -7,7 +7,7 @@
 
 import { drawing } from './define.js';
 import type { DrawingDef, DrawPrimitive } from './types.js';
-import { clampIndex, extendedLine, levelColor, mid, poly, seg, type FullView, type Pt, fillPoly } from './geom.js';
+import { clampIndex, extendedLine, levelColor, mid, seg, type FullView, type Pt, fillPoly } from './geom.js';
 
 /** Vertical offset of `c` from the line through `a` and `b`, measured at `c.x`. */
 export function offsetFromLine(a: Pt, b: Pt, c: Pt): number {

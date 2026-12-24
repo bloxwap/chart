@@ -56,8 +56,8 @@ import {
   type FetchBars,
   type FetchBarsRequest,
 } from '../dist/datafeed/index.js';
-import { createChart, heikinAshi, type Chart, type CrosshairMoveEvent, type DataLoadEvent, type FrameScheduler } from '../dist/index.js';
-import { MockCanvas, MockDocument } from '../dist/dom.js';
+import { heikinAshi, type Chart, type CrosshairMoveEvent, type DataLoadEvent, type FrameScheduler } from '../dist/index.js';
+import { MockCanvas } from '../dist/dom.js';
 import {
   createChartHeader,
   createChartSettings,

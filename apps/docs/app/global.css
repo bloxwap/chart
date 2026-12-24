@@ -8,7 +8,6 @@
 @theme inline {
   --font-sans: var(--hig-font-sans);
   --font-mono: var(--hig-font-mono);
-  --text-3xs: 0.625rem;
   --text-2xs: 0.6875rem;
   --radius-sm: var(--hig-radius-sm);
   --radius-md: var(--hig-radius-md);
@@ -40,13 +39,11 @@
 
 :root {
   --docs-target: var(--hig-button);
-  --docs-target-size: var(--hig-button);
 }
 
 @media (pointer: coarse) {
   :root {
     --docs-target: var(--hig-density-comfortable-target);
-    --docs-target-size: var(--hig-density-comfortable-target);
     --hig-button: var(--hig-density-comfortable-target);
   }
 }
