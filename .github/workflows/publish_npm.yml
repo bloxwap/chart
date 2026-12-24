@@ -85,7 +85,7 @@ jobs:
           bun-version: '1.4.2'
           no-cache: true
       - name: Clean install dependencies without lifecycle scripts
-        run: bun install --frozen-lockfile --ignore-scripts --no-cache --cache-dir="$RUNNER_TEMP/bun-cache"
+        run: bun install --frozen-lockfile --ignore-scripts --no-cache --cache-dir="$RUNNER_TEMP/bun-cache" --filter @bloxwap/chart
 
       # Build, run the full Node/Happy DOM suite, and verify package invariants before packing.
       - name: Test and verify invariants

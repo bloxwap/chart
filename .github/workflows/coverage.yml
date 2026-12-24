@@ -41,7 +41,7 @@ jobs:
         with:
           bun-version: '1.4.2'
           no-cache: true
-      - run: bun install --frozen-lockfile --ignore-scripts --no-cache --cache-dir="$RUNNER_TEMP/bun-cache"
+      - run: bun install --frozen-lockfile --ignore-scripts --no-cache --cache-dir="$RUNNER_TEMP/bun-cache" --filter @bloxwap/chart
 
       - name: Generate coverage report
         run: |
@@ -54,4 +54,5 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./packages/chart/coverage/lcov.info
           disable_search: true
+          plugins: noop
           fail_ci_if_error: true
