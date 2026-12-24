@@ -59,9 +59,9 @@ Add the toolbar with `createDrawingToolbar({ chart, document, canvas, rail, over
 ## Docs
 
 - [Introduction](https://bloxwap.github.io/chart/docs/): What the library is and how its layers fit together.
-- [Quick start](https://bloxwap.github.io/chart/docs/getting-started/): Build the package locally and render a first candlestick chart.
+- [Quick start](https://bloxwap.github.io/chart/docs/getting-started/): Install `@bloxwap/chart` from npm and render a first candlestick chart.
 - [Data and updates](https://bloxwap.github.io/chart/docs/guides/data/): Supply candles, stream the current bar, add older history, and group changes.
-- [Paging datafeed](https://bloxwap.github.io/chart/docs/guides/datafeed/): Load history through one fetch function, page it in on scroll, and fold live ticks into bars.
+- [Paging datafeed](https://bloxwap.github.io/chart/docs/guides/datafeed/): Load history through one fetch function, page it in on scroll, fold live ticks into bars, and feed L2 depth and trade/footprint channels.
 - [Series and appearance](https://bloxwap.github.io/chart/docs/guides/series/): Renderers (including Heikin Ashi and hollow candles), colors, labels, scales, and themes.
 - [Theming and presets](https://bloxwap.github.io/chart/docs/guides/theming-presets/): Brand presets, preset/theme/config layering, scale fonts, and UI CSS variables.
 - [Price lines and markers](https://bloxwap.github.io/chart/docs/guides/price-lines-markers/): Live horizontal price references and bar markers.
@@ -71,7 +71,7 @@ Add the toolbar with `createDrawingToolbar({ chart, document, canvas, rail, over
 - [Header, control rail and scale buttons](https://bloxwap.github.io/chart/docs/guides/header/): Top bar or vertical control rail with timeframes, chart types, indicators, and Auto / % / Log toggles.
 - [Touch gestures](https://bloxwap.github.io/chart/docs/guides/touch/): Pan, pinch, fling, and long-press crosshair.
 - [Time scale](https://bloxwap.github.io/chart/docs/guides/time-scale/): Bar-indexed or time-continuous axis, and what stays bar-indexed.
-- [Chart events](https://bloxwap.github.io/chart/docs/guides/events/): Visible range, crosshair, data load, and layout events and their delivery rules.
+- [Chart events](https://bloxwap.github.io/chart/docs/guides/events/): Visible range, crosshair, data load, config change, and layout events and their delivery rules.
 - [Snapshots and countdown](https://bloxwap.github.io/chart/docs/guides/snapshots-countdown/): Export images and show the bar-close countdown.
 - [React integration](https://bloxwap.github.io/chart/docs/guides/react/): Keep the chart in a ref and manage its lifetime.
 - [Rendering and performance](https://bloxwap.github.io/chart/docs/guides/performance/): Batching, caches, animation, and the canvas boundary.
@@ -79,10 +79,10 @@ Add the toolbar with `createDrawingToolbar({ chart, document, canvas, rail, over
 
 ## API reference
 
-- [Chart API](https://bloxwap.github.io/chart/docs/api/chart/): Construction, data updates, studies, drawings, rendering, cleanup.
-- [Configuration](https://bloxwap.github.io/chart/docs/api/configuration/): The single typed configuration object.
-- [Scale and coordinates](https://bloxwap.github.io/chart/docs/api/scale/): Visible bars and data/pixel conversion.
-- [Package exports](https://bloxwap.github.io/chart/docs/api/exports/): Import the core or a specific integration layer.
+- [Chart API](https://bloxwap.github.io/chart/docs/api/chart/): Construction (`createChart` / `createCoreChart`), WebGL2 backend, data and depth updates, studies, drawings, custom series/panes/primitives, rendering, cleanup.
+- [Configuration](https://bloxwap.github.io/chart/docs/api/configuration/): The single typed configuration object, including `inlineBook` and `heatmap`.
+- [Scale and coordinates](https://bloxwap.github.io/chart/docs/api/scale/): Visible bars, vertical price panning (`scrollPrice`), and data/pixel conversion.
+- [Package exports](https://bloxwap.github.io/chart/docs/api/exports/): Import the core, order-flow views, WebGL2 backend/mocks, or a specific integration layer.
 
 ## Optional
 

@@ -75,7 +75,7 @@ After building once, the test job runs `node scripts/check-invariants.mjs` in pa
 - `bun run check:tree-shaking`: bundles package-name fixtures with `bun build
   --minify`, checks `sideEffects:false`, excludes the embedded WASM payload from
   `parseColor` and `smaValues`, and requires it in `createChart`. Byte budgets are
-  2,400 / 800 / 240,000 respectively (measured baseline: 1,762 / 556 / 176,960 with
+  2,400 / 800 / 240,000 respectively (measured baseline: 1,881 / 542 / 191,522 with
   Bun 1.4.4; CI uses 1.4.2). Review intentional growth before adjusting budgets.
   This is a bundle regression gate, not proof that every module has no side effects.
 - `bun run check:tsrs`: requires identical exact workspace compiler pins and

@@ -12,12 +12,14 @@
 
 ## Features
 
-- **Zero runtime dependencies.** Pure ESM, `sideEffects: false`, and tree-shakable.
+- **Zero runtime dependencies.** Pure ESM, `sideEffects: false`, and tree-shakable (including lean `createCoreChart` and `createCoreDatafeedChart` factories).
 - **WASM + SIMD kernels.** Hot math paths with automatic scalar-JS fallback.
+- **WebGL2 rendering.** Optional `renderer: 'webgl2'` draws dense candles, liquidity heatmaps, and footprint labels via instanced quads and a GPU glyph atlas, falling back automatically to Canvas2D.
 - **Cross-environment.** Injected DOM means the library never touches global `document`/`window`; it runs in browsers, workers, SSR, and tests.
-- **One consolidated config.** A single `ChartConfig` describes data, panes, series, indicators, drawings, axes, crosshair, grid, theme, and watermark.
-- **20 indicators.** Moving averages, Bollinger Bands, VWAP, Ichimoku, Supertrend, MACD, RSI, Stochastic, ADX, volume, and more, with per-plot styling, an indicator dialog, and a registry for custom ones.
-- **Paging datafeed.** `@bloxwap/chart/datafeed` pages history in as the user scrolls and folds live ticks into bars, replacing a TradingView UDF datafeed.
+- **One consolidated config.** A single `ChartConfig` describes data, panes, series, indicators, drawings, axes, crosshair, grid, theme, inline order book, liquidity heatmap, and watermark.
+- **Order-flow views & extension points.** Inline order book, visible-range and session volume/TPO profiles, liquidity heatmap, footprint candles, trade prints, and delta/CVD indicators — built on `registerSeries`, `addPane`/`removePane`, and `attachPrimitive`.
+- **20 indicators.** Moving averages, Bollinger Bands, VWAP, Ichimoku, Supertrend, MACD, RSI, Stochastic, ADX, volume, and more, with incremental tail updates, per-plot styling, an indicator dialog, and a registry for custom ones.
+- **Paging datafeed.** `@bloxwap/chart/datafeed` pages history in as the user scrolls, folds live ticks into bars, maintains an L2 depth book, and aggregates trades for footprints, replacing a TradingView UDF datafeed.
 - **TradingView parity.** Header bar, context menus, touch gestures, price lines and markers, Heikin Ashi and hollow candles, and brand presets. See the [migration guide](https://bloxwap.github.io/chart/docs/guides/tradingview-migration/).
 - **89 drawing tools.** TradingView-style groups: lines, channels, pitchforks, Fibonacci, Gann, harmonic patterns, Elliott waves, shapes, and annotations.
 - **Display-P3 colors.** Wide-gamut colors flow straight to the canvas, with automatic label contrast.
@@ -74,19 +76,23 @@ For custom indicators and drawings, icons, the settings card, and performance tu
 
 ## Development
 
-The repository is a Bun workspace with one install and one root `bun.lock`; `bun run check:lockfiles` validates its package entries. Each workspace declares its own dependencies, and the chart package has no runtime dependencies. Requires Node.js 24 or newer and Bun.
+The repository is a Bun workspace with one install and one root `bun.lock`; `bun run lint` validates the icon set and HIG `bun.lock` integrity, and `bun run check:invariants` enforces zero runtime dependencies, tree-shaking budgets, and exact `tsrs` compiler pins. Each workspace declares its own dependencies, and the chart package has no runtime dependencies. Requires Node.js 24 or newer and Bun.
 
 ```sh
 bun install --frozen-lockfile
-bun run test          # build and run the library tests
-bun run coverage      # tests with 100% line, branch, and function coverage enforcement
-bun run bench         # calculation and rendering benchmarks
-bun run demo          # interactive playground at http://localhost:8641/demo/
-bun run docs:dev      # docs dev server at http://localhost:3902
-bun run docs:check    # check documentation types
-bun run docs:build    # export the docs and validate local links and assets
-bun run docs:preview  # serve the exported site locally
-bun run pack:chart    # build and package the library into packages/chart/*.tgz
+bun run build          # validate/generate icons, compile WASM, and compile TypeScript
+bun run test           # build and run the library tests
+bun run coverage       # tests with 100% line, branch, and function coverage enforcement
+bun run lint           # lint icons and check HIG registry/lockfile integrity
+bun run typecheck      # typecheck library and test sources
+bun run check:invariants # verify zero runtime deps, tree-shaking budgets, and tsrs pins
+bun run bench          # calculation and rendering benchmarks
+bun run demo           # interactive playground at http://localhost:8641/demo/
+bun run docs:dev       # docs dev server at http://localhost:3902
+bun run docs:check     # check documentation types
+bun run docs:build     # export the docs and validate local links and assets
+bun run docs:preview   # serve the exported site locally
+bun run build && bun run pack:chart # build and package the library into packages/chart/*.tgz
 ```
 
 ### Repository layout

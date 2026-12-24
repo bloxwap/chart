@@ -8,9 +8,12 @@ description: Control the visible bars and convert between data and canvas pixels
 ```ts
 chart.scale.scrollBy(10);        // move toward older bars
 chart.scale.scrollTo(120);       // put this bar at the right edge
+chart.scale.scrollPrice(40);     // pan the main price range down by 40 CSS px (turns autoscale off)
 chart.scale.zoom(1.2, 300);      // zoom around canvas x = 300
 chart.scale.zoomToRange(50, 150); // fit this inclusive index interval
 ```
+
+`scrollPrice(dy)` pans the main pane's vertical price range by `dy` CSS pixels (positive values drag content down, revealing higher prices) and disables `priceAxis.autoScale`, matching TradingView's vertical chart drag. It is a no-op before the main pane is laid out.
 
 `zoom` multiplies bar spacing. Values above 1 zoom in; values below 1 zoom out. The optional anchor is in **canvas CSS pixels**, including any left-side price axis.
 

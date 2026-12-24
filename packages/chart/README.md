@@ -12,18 +12,20 @@
 
 ## Features
 
-- **Zero runtime dependencies.** Pure ESM in strict TypeScript, `sideEffects: false`, and tree-shakable.
+- **Zero runtime dependencies.** Pure ESM in strict TypeScript, `sideEffects: false`, and tree-shakable (including `createCoreChart` and `createCoreDatafeedChart` with empty indicator/drawing registries).
 - **WASM + SIMD kernels.** Hot math paths with automatic scalar-JS fallback.
-- **One consolidated config.** A single `ChartConfig` object describes data, panes, series, indicators, drawings, axes, crosshair, grid, theme, watermark, and formatters.
+- **WebGL2 rendering.** Optional `renderer: 'webgl2'` draws dense candle bodies/wicks, liquidity heatmap cells, and footprint labels via instanced quads and a GPU glyph atlas, falling back automatically to Canvas2D (`chart.renderBackend`).
+- **One consolidated config.** A single `ChartConfig` object describes data, panes, series, indicators, drawings, axes, crosshair, grid, theme, inline order book, liquidity heatmap, watermark, and formatters.
 - **Injected DOM ("ABI document injection").** The library never touches global `document`/`window`; inject a canvas or a `ChartDocument` to run in browsers, workers, SSR, and tests.
 - **Display-P3 wide-gamut colors.** `color(display-p3 r g b / a)`, hex, and rgb(a) flow straight to the canvas.
 - **Automatic label contrast.** Boxed drawing labels and crosshair badges choose black or white text using relative luminance, including Display-P3 colors. Explicit drawing text colors and `crosshair.labelColor` override the automatic default (`'auto'`).
-- **Series.** Candlestick, hollow candles, Heikin Ashi, OHLC bars, line, area, and histogram, plus a volume overlay in the price pane.
+- **Series & extension points.** Candlestick, hollow candles, Heikin Ashi, OHLC bars, line, area, and histogram, plus a volume overlay in the price pane and custom series (`registerSeries`), stacked or docked panes (`addPane`/`removePane`), and pane primitives (`attachPrimitive`).
+- **Order-flow views.** Inline order book (`config.inlineBook` / `attachInlineBook`), visible-range volume profile (`attachRangeProfile`), session volume/TPO profile (`attachSessionProfile`), liquidity heatmap (`config.heatmap` / `attachHeatmap`), footprint candles (`createFootprintSeries`), trade prints (`createTradePrintsPrimitive`), and delta/CVD indicators (`createDeltaIndicator`, `createCvdIndicator`).
 - **20 indicators.** SMA, EMA, BOLL, VWAP, MA ribbon, Supertrend, Ichimoku, Donchian, Parabolic SAR, MACD, RSI, KDJ, VOL, ADX, CCI, MFI, OBV, ATR, Stochastic, and Stochastic RSI, with TradingView-style metadata, per-plot colors/widths/visibility (`updateIndicator`), fills, and levels, plus a registry for custom ones.
-- **Paging datafeed.** `@bloxwap/chart/datafeed` uses one `fetchBars` function to load history, pages older bars in as the user scrolls (`prependData`), aborts superseded reads, and folds live ticks into bars with gap backfill as a drop-in replacement for a TradingView UDF datafeed.
+- **Paging datafeed.** `@bloxwap/chart/datafeed` uses one `fetchBars` function to load history, pages older bars in as the user scrolls (`prependData`), aborts superseded reads, folds live ticks into bars with gap backfill, maintains an L2 depth book (`fetchDepthSnapshot` / `pushDepth`), and aggregates live trades (`pushTrade` / `datafeedFootprintSource`) as a drop-in replacement for a TradingView UDF datafeed.
 - **Brand presets.** `preset: 'bloxwapDark'` layers under `theme` and `config`, with independent scale fonts and CSS custom properties for every UI surface.
 - **Price lines and markers.** `chart.series.createPriceLine` for mark/entry/liquidation levels and `setMarkers` for fills and signals.
-- **Events.** Visible range, crosshair, data load, and layout subscriptions with re-entrancy-safe delivery.
+- **Events.** Visible range, crosshair, data load, config change (`subscribeConfigChange`), and layout subscriptions with re-entrancy-safe delivery.
 - **Time-continuous axis.** `timeScale.continuous` shows weekends and outages as gaps (bar-indexed by default).
 - **Snapshots and countdown.** `takeScreenshot`/`toBlob`/`toDataURL`, plus a bar-close countdown in the status line and on the price label.
 - **TradingView-style UI.** Header bar or vertical control rail with timeframes, chart types, and Auto/%/Log toggles, an indicator picker and settings dialog, right-click context menus, and touch gestures (pan, pinch, fling, and long-press crosshair).
@@ -51,17 +53,17 @@ React 18 or newer is an optional peer dependency required only when importing `@
 
 | Import | Contents |
 | --- | --- |
-| `@bloxwap/chart` | `createChart`, `Chart`, config, presets and themes, events, snapshots, scales, registries, and canvas abstractions |
+| `@bloxwap/chart` | `createChart`, `createCoreChart`, `Chart`, config, presets and themes, events, snapshots, scales, registries, extension points, order-flow helpers, WebGL2 backend, and canvas abstractions |
 | `@bloxwap/chart/config` | `defineConfig`, `resolveConfig`, `DEFAULT_CONFIG` |
 | `@bloxwap/chart/color` | Color parsing and contrast helpers |
-| `@bloxwap/chart/dom` | Canvas/document interfaces and recording mocks |
-| `@bloxwap/chart/indicators` | Indicator registry, built-ins, and calculation helpers |
+| `@bloxwap/chart/dom` | Canvas/document/WebGL2 interfaces and recording mocks |
+| `@bloxwap/chart/indicators` | Indicator registry, built-ins, delta/CVD factories, and calculation helpers |
 | `@bloxwap/chart/drawings` | Drawing registry, catalog, and built-ins |
 | `@bloxwap/chart/wasm` | WASM initialization |
 | `@bloxwap/chart/ui` | Drawing toolbar, settings card, header, control rail, scale buttons, indicator dialog, context menu, touch gestures, and countdown ticker |
 | `@bloxwap/chart/icons` | `ICONS`, `icon(name, size?)` |
 | `@bloxwap/chart/react` | `<Chart>` component |
-| `@bloxwap/chart/datafeed` | `createDatafeedChart`, `attachDatafeed`, `loadHistory`, `createLiveBarFolder`, and paging helpers |
+| `@bloxwap/chart/datafeed` | `createDatafeedChart`, `createCoreDatafeedChart`, `attachDatafeed`, `loadHistory`, `createLiveBarFolder`, `createDepthBookManager`, `createTradeAggregation`, `datafeedFootprintSource`, and paging helpers |
 
 Migrating from the TradingView Charting Library? See the [migration guide](https://bloxwap.github.io/chart/docs/guides/tradingview-migration/).
 
@@ -263,7 +265,7 @@ chart.scale.zoomToRange(fromIndex, toIndex); // box zoom
 
 ## Performance
 
-Indicator results are reused across zoom, scroll, drawing, and theme changes. Crosshair moves also reuse the prepared layout and drawing geometry. Browser canvases lazily cache the static pixels, repainting only status text and the crosshair while the viewport stays unchanged. `createChart({ crosshairCache: false, ... })` disables this extra canvas when memory is more important. Transparent or unparsed background colors and injected canvases without a canvas factory use the full renderer. Data, parameter, color, and indicator-definition changes invalidate the affected work. Use `setData`/`appendData` to change candles and `updateConfig` to change configuration. Custom indicator `compute` functions must be pure; cached outputs are read-only. VOL and KDJ update only changed tail values during streaming; large KDJ batches use the full linear calculation. Other indicators retain full recomputation. Custom indicators may opt into `IndicatorDef.update` to mutate their chart-owned cached output; returning `undefined` falls back to `compute`. Historical edits, replacement data, parameter/color changes, and WASM initialization invalidate it.
+Indicator results are reused across zoom, scroll, drawing, and theme changes. Crosshair moves also reuse the prepared layout and drawing geometry. Browser canvases lazily cache the static pixels, repainting only status text and the crosshair while the viewport stays unchanged. `createChart({ crosshairCache: false, ... })` disables this extra canvas when memory is more important. For dense candle, liquidity heatmap, and footprint workloads, pass `renderer: 'webgl2'` to draw main-pane geometry as instanced quads (with a GPU glyph atlas for footprint labels) and automatic fallback to Canvas2D (`chart.renderBackend`). Transparent or unparsed background colors and injected canvases without a canvas factory use the full renderer. Data, parameter, color, and indicator-definition changes invalidate the affected work. Use `setData`/`appendData` to change candles and `updateConfig` to change configuration. Custom indicator `compute` functions must be pure; cached outputs are read-only. All 20 built-in indicators (plus the delta and CVD order-flow indicators) implement incremental tail updates during streaming via `IndicatorDef.update`, falling back to full recomputation on large batches, historical edits, replacement data, parameter/color changes, or WASM initialization. Custom indicators may also opt into `IndicatorDef.update` to mutate their chart-owned cached output; returning `undefined` falls back to `compute`.
 
 Group related synchronous changes to paint once (nested batches are supported):
 
@@ -298,7 +300,7 @@ canvas.addEventListener('wheel', (event) => {
 
 Wheel magnitudes and units are normalized; tiny trackpad deltas stay small. Input accumulates once per frame with a bounded zoom target, a stable cursor anchor, and easing based on elapsed time. `timeConstant: 0` keeps frame batching while disabling easing. The demo shares its frame scheduler between zoom and pointer movements so they paint together, retaining every freehand/eraser sample.
 
-The toolbar also eases navigation-arrow paging. `toolbar.setScrollArrows(false)` hides the arrows independently of wheel and drag navigation; the demo exposes this under **Settings → Display → Navigation arrows** and remembers the choice. Call `toolbar.cancelNavigation()` before replacing data or resizing.
+The toolbar also eases navigation-arrow paging. `toolbar.setScrollArrows(false)` hides the arrows independently of wheel and drag navigation; the demo exposes this under **Settings → Playback and data → Navigation arrows** and remembers the choice. Call `toolbar.cancelNavigation()` before replacing data or resizing.
 
 To animate indicator overlays and pane heights, share a clock with the toolbar:
 
@@ -328,8 +330,8 @@ In a source checkout, run these commands from `packages/chart` (requires Node.js
 - `bun run test` — build and run the test suite (`node:test`)
 - `bun run coverage` — tests with 100% line, branch, and function threshold enforcement
 - `bun run bench` — indicator math, rolling-window algorithms, data ingestion, and render CPU benchmarks
-- `bun run bench:browser` — real Chrome canvas/frame benchmarks (Chrome must be installed; from the repository root: `npm run bench:browser --workspace @bloxwap/chart`)
-- `bun run bench:browser -- --verify=true` — browser pixel, theme-lock, and input-scheduling checks (from the repository root: `npm run bench:browser --workspace @bloxwap/chart -- --verify=true`)
+- `bun run bench:browser` — real Chrome canvas/frame benchmarks (Chrome must be installed; from the repository root: `bun run --cwd packages/chart bench:browser`)
+- `bun run bench:browser -- --verify=true` — browser pixel, theme-lock, and input-scheduling checks (from the repository root: `bun run --cwd packages/chart bench:browser -- --verify=true`)
 
 ## Documentation
 

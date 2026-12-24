@@ -21,26 +21,26 @@ The docs install one package, `@bloxwap/hig@0.2.0`, from npm. The 0.1 split pack
 and the other `@bloxwap/hig-*` names) 404 on the registry. Their entry points are unchanged
 subpaths: `@bloxwap/hig/tokens` and `@bloxwap/hig/tokens/css`, `@bloxwap/hig/contracts`,
 `@bloxwap/hig/react/<component>` and `@bloxwap/hig/react/css`, `@bloxwap/hig/og-fonts` and
-`@bloxwap/hig/og-fonts/node`. `package-lock.json`, `bun.lock` and
+`@bloxwap/hig/og-fonts/node`. `bun.lock` and
 [`registry-release.json`](registry-release.json) record the registry URL and integrity hash.
-CI installs with `bun install --frozen-lockfile`; `npm ci` checks the same tarball.
-`npm run lint` checks the declaration, both lockfiles and the installed version.
+CI installs with `bun install --frozen-lockfile`.
+`bun run lint` (`node apps/docs/scripts/hig-tokens.mjs --check`) checks the declaration, `bun.lock` integrity, and the installed version.
 The published 0.2.0 tarball has no gitHead and no npm provenance attestation.
 Earlier candidate evidence and the 0.1.0 install results in
-[`registry-verification.json`](registry-verification.json) stay historical.
+[`registry-verification.json`](https://github.com/bloxwap/chart/blob/55eefe2/docs/hig-adoption/registry-verification.json) stay historical in Git history.
 
 `@bloxwap/hig@0.2.0` declares a required `@bloxwap/chart` peer of `^0.3.0`. This
-workspace is `0.5.1`, outside that range, and the docs do not import `@bloxwap/hig/chart`.
+workspace is `0.5.2`, outside that range, and the docs do not import `@bloxwap/hig/chart`.
 The root `package.json` `overrides` entry (recorded in `bun.lock`) points that peer at the
-workspace version, so `bun install` and `npm ci` keep one chart link and do not download a
+workspace version, so `bun install` keeps one chart link and does not download a
 second copy. OG cards use `readOgFont()` from `@bloxwap/hig/og-fonts/node` and do not load
 the native-font entry. Whole-page docs retain the explicit `@bloxwap/hig/react/css/base`
 import. Next transpiles `@bloxwap/hig` in `transpilePackages`.
 
 For upgrades, change the exact `@bloxwap/hig` version and [`registry-release.json`](registry-release.json),
-regenerate `bun.lock` and `package-lock.json`, then run `bun install --frozen-lockfile`,
-`npm ci`, `npm run lint`, `npm run typecheck`, `npm test`,
-`NEXT_PUBLIC_BASE_PATH=/chart npm run docs:build` and `NEXT_PUBLIC_BASE_PATH=/chart npm run docs:test`.
+regenerate `bun.lock`, then run `bun install --frozen-lockfile`,
+`bun run lint`, `bun run typecheck`, `bun run test`,
+`NEXT_PUBLIC_BASE_PATH=/chart bun run docs:build` and `NEXT_PUBLIC_BASE_PATH=/chart bun run docs:test`.
 Roll back by reverting the dependency migration.
 
 ## What changed in step 2
@@ -105,15 +105,15 @@ CSS grows because HIG's own stylesheet now carries the role variables, density/m
 the docs used to generate or patch locally; JS grows by the recipe modules. Hand-written CSS bytes rise slightly
 because the package role names are longer. The repository carries about the same tarball bytes as before only
 because the OG renderer still needs two static TTFs, which now come from the native-fonts package instead of the web
-tokens package. Full numbers: [`hig-872906a9/size-report.json`](hig-872906a9/size-report.json); screenshots before/after
-at 1440×1000 and 390×844 are in [`hig-872906a9/`](hig-872906a9/) (visually equivalent; buttons are 4 px shorter on
-desktop per hig#80). Validation: [`hig-872906a9/validation.txt`](hig-872906a9/validation.txt).
+tokens package. Historical numbers: [`hig-872906a9/size-report.json`](https://github.com/bloxwap/chart/blob/55eefe2/docs/hig-adoption/hig-872906a9/size-report.json); screenshots before/after
+at 1440×1000 and 390×844 are archived in [`hig-872906a9/`](https://github.com/bloxwap/chart/tree/55eefe2/docs/hig-adoption/hig-872906a9) (visually equivalent; buttons are 4 px shorter on
+desktop per hig#80). Validation: [`hig-872906a9/validation.txt`](https://github.com/bloxwap/chart/blob/55eefe2/docs/hig-adoption/hig-872906a9/validation.txt).
 
 ## Measured before/after (step 2)
 
-Baseline `c4dff80` (main), same Node 24 / Next 16.3.6 / `/chart` export settings. Full numbers are in
-[`hig-7c67a07/size-report.json`](hig-7c67a07/size-report.json); reproduce with
-`node apps/docs/scripts/measure-hig.mjs <baseline-out> c4dff80`.
+Baseline `c4dff80` (main), same Node 24 / Next 16.3.6 / `/chart` export settings. Historical numbers are archived in
+[`hig-7c67a07/size-report.json`](https://github.com/bloxwap/chart/blob/55eefe2/docs/hig-adoption/hig-7c67a07/size-report.json)
+(originally captured with the historical `apps/docs/scripts/measure-hig.mjs` script at commit [`55eefe2`](https://github.com/bloxwap/chart/blob/55eefe2/apps/docs/scripts/measure-hig.mjs), removed in PR #118).
 
 | Measure | Before | After | Delta |
 | --- | ---: | ---: | ---: |
@@ -133,23 +133,22 @@ whole export). In exchange, nine copied files and the alias layer are gone, and 
 update with the HIG package instead of by hand. The repository also carries the 4.2 MB tokens tarball,
 most of which is native TTFs the docs do not use.
 
-Screenshots in [`hig-7c67a07/`](hig-7c67a07/) show home, quick start, configuration reference and
+Historical screenshots archived in [`hig-7c67a07/`](https://github.com/bloxwap/chart/tree/55eefe2/docs/hig-adoption/hig-7c67a07) show home, quick start, configuration reference and
 playground at 1440×1000 and 390×844, before and after (Chrome via Playwright, external requests
 blocked so both playground captures use the offline synthetic market; timestamps differ).
 
 ## Validation
 
-See [`hig-7c67a07/validation.txt`](hig-7c67a07/validation.txt) and
-[`hig-7c67a07/browser.json`](hig-7c67a07/browser.json). CI (`.github/workflows/docs.yml`) runs
-`npm ci`, the `/chart` production export with link/asset checks, `docs:check`, `lint` (HIG registry integrity and
-copy guards) and `docs:test` (browser checks).
+Historical step-2 outputs are archived in [`hig-7c67a07/validation.txt`](https://github.com/bloxwap/chart/blob/55eefe2/docs/hig-adoption/hig-7c67a07/validation.txt) and
+[`hig-7c67a07/browser.json`](https://github.com/bloxwap/chart/blob/55eefe2/docs/hig-adoption/hig-7c67a07/browser.json). CI (`.github/workflows/docs.yml`) runs
+`bun install --frozen-lockfile`, the `/chart` production export (`bun run docs:build`, which includes `docs:check` typegen/tsrs checks and postbuild link/asset verification), `node apps/docs/scripts/hig-tokens.mjs --check` (HIG registry integrity and copy guards), and `bun run docs:test` (browser checks).
 
 ## Matrix row, exceptions and rollback
 
 | Repository/surface | Applicability | Version | Owner | Status | Residual work / review date |
 | --- | --- | --- | --- | --- | --- |
 | chart / apps/docs | SDK docs shell and embedded DOM chart | HIG 0.2.0 from npm (`@bloxwap/hig` tokens, contracts, react and og-fonts subpaths); Font 0.1.2 | Chart maintainers | Migrated to the unified HIG package; automated + browser evidence | Physical touch/mobile chart gestures, VoiceOver/TalkBack, iOS/Android hardware; 2026-11-13 |
-| chart / published SDK | Engine and optional DOM UI | SDK 0.5.1 | Chart maintainers | Unchanged; standalone themes stay host-configurable | Product owners configure the HIG theme in their host; 2026-11-13 |
+| chart / published SDK | Engine and optional DOM UI | SDK 0.5.2 | Chart maintainers | Unchanged; standalone themes stay host-configurable | Product owners configure the HIG theme in their host; 2026-11-13 |
 
 Exceptions (Chart maintainers, review 2026-11-13):
 
@@ -157,7 +156,7 @@ Exceptions (Chart maintainers, review 2026-11-13):
   generated role CSS, the button font bridge and local Callout edges.
 - Resolved in step 4: normal lockfile regeneration keeps the Chart workspace; scoped OG fonts replace the native-font archive.
 - Resolved in step 5: all HIG dependencies use the published npm release, with no vendored tarballs.
-- Resolved in step 6: the unpublished 0.1 split packages are replaced by `@bloxwap/hig@0.2.0` subpath exports. A root override keeps the required `@bloxwap/chart` peer on this workspace's `0.5.1` because the published range is `^0.3.0`. The docs do not import the chart entry.
+- Resolved in step 6: the unpublished 0.1 split packages are replaced by `@bloxwap/hig@0.2.0` subpath exports. A root override keeps the required `@bloxwap/chart` peer on this workspace's `0.5.2` because the published range is `^0.3.0`. The docs do not import the chart entry.
 - Decorative OG brand-spectrum colors (purple/pink/yellow) are illustration assets, not a control palette.
 
 The canonical org matrix lives in `bloxwap/hig/planning/adoption.json`; HIG maintainers copy this row,

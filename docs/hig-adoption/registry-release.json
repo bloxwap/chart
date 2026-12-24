@@ -2,7 +2,7 @@
   "repository": "bloxwap/hig",
   "version": "0.2.0",
   "release": "https://www.npmjs.com/package/@bloxwap/hig/v/0.2.0",
-  "distribution": "npm registry; integrity checked by bun install --frozen-lockfile and npm ci. The published 0.2.0 tarball has no gitHead and no npm provenance attestation (manual publish; GitHub tags stop at v0.1.2).",
+  "distribution": "npm registry; integrity checked by bun install --frozen-lockfile and node apps/docs/scripts/hig-tokens.mjs --check. The published 0.2.0 tarball has no gitHead and no npm provenance attestation (manual publish; GitHub tags stop at v0.1.2).",
   "packages": {
     "@bloxwap/hig": {
       "resolved": "https://registry.npmjs.org/@bloxwap/hig/-/hig-0.2.0.tgz",

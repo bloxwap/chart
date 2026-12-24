@@ -5,11 +5,11 @@ description: Run the library, edit these guides, and publish a static site with 
 
 ## Run the documentation locally
 
-Use Node.js 24 or newer. From the repository root:
+Use Node.js 24 or newer and Bun. From the repository root:
 
 ```sh
 bun install --frozen-lockfile
-npm run docs:dev
+bun run docs:dev
 ```
 
 Open `http://localhost:3902`. The docs app builds the local chart package before starting, so the playground runs the same code as the library. Restart the docs command after editing library TypeScript or the playground to rebuild and copy the embedded demo assets.
@@ -23,14 +23,14 @@ The main app is in `apps/docs/app`; shared integration components are in `apps/d
 ## Validate
 
 ```sh
-npm run docs:check
-npm run docs:build
-npm run docs:preview
+bun run docs:check
+bun run docs:build
+bun run docs:preview
 ```
 
 The production build generates static HTML, assets, and a search index in `apps/docs/out`. Its postbuild check validates local links and assets. The preview command serves the exact exported files at `http://localhost:3902`.
 
-The repository uses npm workspaces with one root lockfile. The library lives in `packages/chart`, the docs in `apps/docs`, and the standalone playground in `apps/playground`. Each workspace declares its own dependencies; the library and docs have separate TypeScript configurations. Building the docs does not add framework dependencies to the published chart package.
+The repository is a Bun workspace with one root `bun.lock`. The library lives in `packages/chart`, the docs in `apps/docs`, and the standalone playground in `apps/playground`. Each workspace declares its own dependencies; the library and docs have separate TypeScript configurations. Building the docs does not add framework dependencies to the published chart package.
 
 ## GitHub Pages
 
@@ -41,22 +41,28 @@ In the repository's **Settings → Pages**, use **GitHub Actions** as the build 
 To test that exact subpath locally:
 
 ```sh
-NEXT_PUBLIC_BASE_PATH=/chart npm run docs:build
-npm run docs:preview
+NEXT_PUBLIC_BASE_PATH=/chart bun run docs:build
+bun run docs:preview
 ```
 
 The preview server reads the exported base path, so this build opens at `http://localhost:3902/chart/`. Pages paths, assets, and static search must all work under `/chart`, not just at the origin root.
 
 ## Library commands
 
+All workspace scripts require Node.js 24 or newer and Bun:
+
 | Command | Purpose |
 | --- | --- |
-| `npm run build` | Generate icons, compile embedded WASM, and compile TypeScript |
-| `npm test` | Build and run library tests |
-| `npm run coverage` | Run the coverage threshold check |
-| `npm run bench` | Run calculation and rendering benchmarks |
-| `npm run pack:chart` | Build the library and create a tarball in `packages/chart` |
-| `npm run demo` | Start the standalone playground; requires Bun |
+| `bun run build` | Validate/generate icons, compile embedded WASM, and compile TypeScript |
+| `bun run test` | Build and run library tests |
+| `bun run coverage` | Run the 100% line, branch, and function coverage gate |
+| `bun run lint` | Lint icons and check HIG registry/lockfile integrity |
+| `bun run typecheck` | Typecheck library and test sources |
+| `bun run check:invariants` | Verify zero runtime deps, tree-shaking budgets, and `tsrs` pins |
+| `bun run check` | Build once, then run lint, typecheck, tests, and invariants in parallel |
+| `bun run bench` | Run calculation and rendering benchmarks |
+| `bun run pack:chart` | Package the built library into `packages/chart/*.tgz` (run `bun run build` first) |
+| `bun run demo` | Start the standalone playground |
 
 ## Release to npm
 
@@ -64,8 +70,11 @@ Publishing a GitHub release publishes `@bloxwap/chart` from CI (`.github/workflo
 
 Configure the GitHub `npm-release` environment with required reviewers before releasing; the workflow names this environment, but approval rules must be set in GitHub settings. Keep the npm Trusted Publisher for organization `bloxwap`, repository `chart`, workflow filename `publish_npm.yml`, environment `npm-release`, allowing direct publishing. `@bloxwap/chart@0.5.0` already published this way, and the transitional `NPM_TOKEN` fallback has been removed. See [CI runner setup](https://github.com/bloxwap/chart/blob/main/docs/ci-runners.md) for details.
 
-1. In a pull request, bump `version` in `packages/chart/package.json` (and the `version` export in `packages/chart/src/index.ts`), then merge it. A test fails if the two disagree.
-2. Create a GitHub release tagged `v<version>`, for example `v0.0.2`. The workflow fails if the tag and the package version disagree.
-3. The workflow builds, runs the full test suite, and publishes. Versions with `-alpha`, `-beta`, or `-rc` go to that npm dist-tag, other prereleases to `prerelease`, and everything else to `latest`.
+1. In a pull request, bump the version consistently across every manifest and release-status reference, then merge it:
+   - `packages/chart/package.json` (`version`) and `packages/chart/src/index.ts` (`version` export — a test fails if they disagree).
+   - Root `package.json` (`overrides["@bloxwap/hig"]["@bloxwap/chart"]`), workspace consumers (`apps/docs/package.json`, `apps/playground/package.json`), and `bun.lock` via `bun install` (`bun run lint` / `apps/docs/scripts/hig-tokens.mjs --check` fails if the HIG chart peer override or `bun.lock` disagrees).
+   - Release-status and machine-readable doc strings in `README.md`, `packages/chart/README.md`, `apps/docs/content/docs/index.mdx`, `apps/docs/content/docs/getting-started.mdx`, `apps/docs/public/llms.txt`, `apps/docs/public/openapi.json`, and `docs/hig-adoption/README.md`.
+2. Create a GitHub release tagged `v<version>`, for example `v0.5.2`. The workflow fails if the tag and the package version disagree.
+3. The workflow builds, runs the full test suite and invariants, and publishes. Versions with `-alpha`, `-beta`, or `-rc` go to that npm dist-tag, other prereleases to `prerelease`, and everything else to `latest`.
 
 See the [repository](https://github.com/bloxwap/chart) for the source and MIT license.
