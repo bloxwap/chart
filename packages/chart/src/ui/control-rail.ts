@@ -26,14 +26,14 @@ import type { Chart } from '../core/chart.js';
 import type { SeriesType } from '../config.js';
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
-import { ICONS } from './icons.js';
-import { Flyouts, el, iconButton, labelButton, menuLabel, setButtonIcon, setButtonLabel } from './menu.js';
+import { ICON_CHART_CANDLESTICK, ICON_FUNCTION_SQUARE } from './icon-bodies.js';
+import { Flyouts, el, labelButton, menuLabel, setButtonLabel, setButtonSvgIcon, svgIconButton } from './menu.js';
 import { menuControls } from './menu-controls.js';
 import { injectStyles } from './styles.js';
 import { attachScrollableRail } from './rail-scroll.js';
 import { createScaleToggleGroup } from './scale-buttons.js';
 import {
-  CHART_TYPE_LABELS, DEFAULT_CHART_TYPES, DEFAULT_HEADER_INTERVAL_MS, DEFAULT_TIMEFRAMES, intervalLabel,
+  CHART_TYPE_ICON_BODIES, CHART_TYPE_LABELS, DEFAULT_CHART_TYPES, DEFAULT_HEADER_INTERVAL_MS, DEFAULT_TIMEFRAMES, intervalLabel,
   type HeaderDatafeed, type HeaderTimeframe,
 } from './header.js';
 
@@ -169,9 +169,9 @@ export function createControlRail(options: ControlRailOptions): ControlRail {
   // ------------------------------------------------------------ chart type
 
   const chartTypes = options.chartTypes ?? DEFAULT_CHART_TYPES;
-  const typeBtn = iconButton(doc, 'chart-candlestick', 'Chart type', ICON_PX);
+  const typeBtn = svgIconButton(doc, ICON_CHART_CANDLESTICK, 'Chart type', ICON_PX);
   const typeMenu = railMenu(typeBtn, 'Chart type');
-  const typeItems = chartTypes.map((type) => radioItem(typeMenu, typeBtn, CHART_TYPE_LABELS[type], `chart-${type}`, () => pickType(type)));
+  const typeItems = chartTypes.map((type) => radioItem(typeMenu, typeBtn, CHART_TYPE_LABELS[type], CHART_TYPE_ICON_BODIES[type], () => pickType(type)));
   dropdown(typeBtn, typeMenu, typeItems);
   let shownType: string | null = null;
 
@@ -180,7 +180,7 @@ export function createControlRail(options: ControlRailOptions): ControlRail {
     if (type === shownType) return;
     shownType = type;
     // A custom series (e.g. a footprint) has no glyph of its own: keep the candlestick.
-    setButtonIcon(typeBtn, ICONS[`chart-${type}`] !== undefined ? `chart-${type}` : 'chart-candlestick', ICON_PX);
+    setButtonSvgIcon(typeBtn, CHART_TYPE_ICON_BODIES[type] ?? ICON_CHART_CANDLESTICK, ICON_PX);
     typeBtn.title = `Chart type: ${CHART_TYPE_LABELS[type as SeriesType] ?? type}`;
     typeBtn.setAttribute('aria-label', typeBtn.title);
     chartTypes.forEach((t, i) => {
@@ -205,7 +205,7 @@ export function createControlRail(options: ControlRailOptions): ControlRail {
   if (chartTypes.length > 0) controls.push(typeBtn);
   const onIndicators = options.onIndicators;
   if (onIndicators !== undefined) {
-    const b = iconButton(doc, 'function-square', 'Indicators', ICON_PX);
+    const b = svgIconButton(doc, ICON_FUNCTION_SQUARE, 'Indicators', ICON_PX);
     b.setAttribute('aria-label', 'Indicators');
     b.setAttribute('aria-haspopup', 'dialog');
     b.addEventListener('click', onIndicators);

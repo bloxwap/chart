@@ -108,21 +108,24 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
 
 /** Pointer modes offered by the cursor group (the crosshair `mode` values plus the eraser). */
 export const CURSOR_MODES: readonly ToolEntry[] = [
-  t('cross', 'Cross'),
-  t('dot', 'Dot'),
-  t('arrow', 'Arrow'),
-  t('demonstration', 'Demonstration'),
-  t('eraser', 'Eraser'),
+  { name: 'cross', label: 'Cross' },
+  { name: 'dot', label: 'Dot' },
+  { name: 'arrow', label: 'Arrow' },
+  { name: 'demonstration', label: 'Demonstration' },
+  { name: 'eraser', label: 'Eraser' },
 ];
 
-const TOOL_BY_NAME = new Map<string, ToolEntry>();
-for (const grp of TOOL_GROUPS) {
-  for (const sec of grp.sections) {
-    for (const tool of sec.tools) TOOL_BY_NAME.set(tool.name, tool);
-  }
-}
+let toolByName: Map<string, ToolEntry> | null = null;
 
 /** Looks up a tool entry by registry name. */
 export function findTool(name: string): ToolEntry | undefined {
-  return TOOL_BY_NAME.get(name);
+  if (toolByName === null) {
+    toolByName = new Map();
+    for (const grp of TOOL_GROUPS) {
+      for (const sec of grp.sections) {
+        for (const tool of sec.tools) toolByName.set(tool.name, tool);
+      }
+    }
+  }
+  return toolByName.get(name);
 }

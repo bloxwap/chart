@@ -28,6 +28,7 @@
 
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
+import { injectBaseThemeStyles, injectStyleBlock } from './base-styles.js';
 import { injectStyles } from './styles.js';
 
 /** Marker attribute on the injected header `<style>` element. */
@@ -37,7 +38,7 @@ export const HEADER_STYLE_MARKER = 'data-chart-ts-header';
  * Header and on-chart scale button stylesheet (fill-only, zero-stroke). Fonts
  * use two-class selectors to beat the toolbar's `.cts-theme button { font: inherit }`.
  */
-export const HEADER_CSS = `
+export const HEADER_CSS: string = `
 .cts-header {
   display: flex; align-items: center; gap: 2px; flex: none; width: 100%; min-width: 0;
   height: var(--cts-header-height, 40px); padding: 0 8px; overflow: hidden; white-space: nowrap;
@@ -136,16 +137,20 @@ export const BLOXWAP_HEADER_TOKENS: HeaderTokens = {
   '--cts-on-accent': '#0a0a0a',
 };
 
+function injectHeaderOnlyStyles(doc: UIDocument): UIElement {
+  return injectStyleBlock(doc, HEADER_STYLE_MARKER, HEADER_CSS);
+}
+
+/** @internal Injects base theme tokens and {@link HEADER_CSS} for standalone scale buttons. */
+export function injectScaleButtonStyles(doc: UIDocument): UIElement {
+  injectBaseThemeStyles(doc);
+  return injectHeaderOnlyStyles(doc);
+}
+
 /** Injects the shared toolbar CSS and then {@link HEADER_CSS} into `doc`, once each. */
 export function injectHeaderStyles(doc: UIDocument): UIElement {
   injectStyles(doc);
-  const existing = doc.head.querySelector(`style[${HEADER_STYLE_MARKER}]`) as UIElement | null;
-  if (existing !== null) return existing;
-  const style = doc.createElement('style');
-  style.setAttribute(HEADER_STYLE_MARKER, '');
-  style.textContent = HEADER_CSS;
-  doc.head.append(style);
-  return style;
+  return injectHeaderOnlyStyles(doc);
 }
 
 /**
@@ -155,7 +160,7 @@ export function injectHeaderStyles(doc: UIDocument): UIElement {
 export const BLOXWAP_HEADER_THEME: ThemedHeaderTokens = { dark: BLOXWAP_HEADER_TOKENS };
 
 /** No tokens for a theme: one shared set, so {@link swapTokens} leaves the node alone. */
-const NO_TOKENS: HeaderTokens = Object.freeze({});
+const NO_TOKENS: HeaderTokens = /*#__PURE__*/ Object.freeze({});
 
 /** The set `tokens` gives `theme`; a flat set serves both themes. */
 export function headerTokensFor(tokens: HeaderTokens | ThemedHeaderTokens | undefined, theme: ThemeName): HeaderTokens {

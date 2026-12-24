@@ -428,7 +428,7 @@ describe('attachTouchGestures', () => {
   it('pans with one finger (content follows it) and leaves the crosshair alone', () => {
     const s = stage();
     assert.ok(s.canvas.classList.contains('cts-touch'));
-    assert.ok(s.doc.head.querySelector('style[data-chart-ts-ui]'), 'styles injected');
+    assert.ok(s.doc.head.querySelector('style[data-chart-ts-touch]'), 'styles injected');
     assert.match(TOOLBAR_CSS, /\.cts-touch \{\s*touch-action: none; -webkit-touch-callout: none;/);
     const anchor = s.chart.scale.xToIndex(300);
     s.finger('pointerdown', 1, 300, 200);

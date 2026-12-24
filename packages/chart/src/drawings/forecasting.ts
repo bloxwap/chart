@@ -91,9 +91,9 @@ function position(name: string, long: boolean): DrawingDef {
 }
 
 /** Long position (entry, target; stop defaults to 2:1). */
-export const longPositionDrawing = position('long-position', true);
+export const longPositionDrawing = /*#__PURE__*/ position('long-position', true);
 /** Short position (entry, target; stop defaults to 2:1). */
-export const shortPositionDrawing = position('short-position', false);
+export const shortPositionDrawing = /*#__PURE__*/ position('short-position', false);
 
 /** Forecast (2 points): source → target with change and time labels. */
 export const forecastDrawing = /*#__PURE__*/ drawing('forecast', 2, ([a, b], v, pts) => {

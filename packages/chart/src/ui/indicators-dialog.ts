@@ -23,7 +23,8 @@ import {
   type IndicatorInputDef,
 } from '../indicators/types.js';
 import type { UIDocument, UIElement, UIEvent, UITextInput } from './host.js';
-import { el, iconButton, setButtonIcon } from './menu.js';
+import { ICON_CHEVRON_LEFT, ICON_EYE, ICON_EYE_OFF, ICON_SETTINGS, ICON_TRASH, ICON_X } from './icon-bodies.js';
+import { el, setButtonSvgIcon, svgIconButton } from './menu.js';
 import { injectStyles } from './styles.js';
 import { matchesSettingsSearch } from './settings-search.js';
 
@@ -96,7 +97,7 @@ export interface IndicatorStyleGroup {
 export const INDICATORS_DIALOG_STYLE_MARKER = 'data-chart-ts-ui-indicators';
 
 /** Dialog styles layered over the settings card's: zero-stroke fills, hover shifts the fill. */
-export const INDICATORS_DIALOG_CSS = `
+export const INDICATORS_DIALOG_CSS: string = `
 .cts-settings.cts-ind-dialog { border: 0; }
 .cts-settings.cts-ind-dialog:focus { outline: none; }
 .cts-ind-dialog .cts-settings-head { justify-content: flex-start; gap: 8px; }
@@ -224,7 +225,7 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
   root.setAttribute('hidden', '');
   root.style.display = 'none';
   const head = el(doc, 'header', 'cts-settings-head');
-  const back = iconButton(doc, 'chevron-left', 'Back to indicators', 20);
+  const back = svgIconButton(doc, ICON_CHEVRON_LEFT, 'Back to indicators', 20);
   back.setAttribute('aria-label', 'Back to indicators');
   const heading = el(doc, 'div', 'cts-ind-heading');
   const title = el(doc, 'h2');
@@ -232,7 +233,7 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
   const hint = el(doc, 'p');
   hint.setAttribute('id', `${id}-hint`);
   heading.append(title, hint);
-  const closeButton = iconButton(doc, 'x', 'Close', 20);
+  const closeButton = svgIconButton(doc, ICON_X, 'Close', 20);
   closeButton.setAttribute('aria-label', 'Close');
   head.append(back, heading, closeButton);
   const searchBar = el(doc, 'div', 'cts-settings-search');
@@ -240,7 +241,7 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
   for (const [name, value] of [['type', 'search'], ['aria-label', 'Search indicators'], ['autocomplete', 'off'], ['autocapitalize', 'off'],
     ['spellcheck', 'false'], ['maxlength', '100'], ['aria-controls', `${id}-body`]]) search.setAttribute(name, value);
   search.placeholder = 'Search indicators…';
-  const clearSearchButton = iconButton(doc, 'x', 'Clear search', 16);
+  const clearSearchButton = svgIconButton(doc, ICON_X, 'Clear search', 16);
   clearSearchButton.setAttribute('aria-label', 'Clear search');
   searchBar.append(search, clearSearchButton);
   const status = el(doc, 'span', 'cts-settings-search-status');
@@ -396,15 +397,15 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
       label.textContent = name;
       label.title = titleOf(def);
       const tag = el(doc, 'span', 'cts-ind-tag', cfg.pane === 'main' ? 'Overlay' : 'Pane');
-      const settings = iconButton(doc, 'settings', `Settings: ${name}`, 18);
+      const settings = svgIconButton(doc, ICON_SETTINGS, `Settings: ${name}`, 18);
       settings.classList.add('cts-ind-settings');
       settings.setAttribute('aria-label', settings.title);
       // An instance removed elsewhere just drops out of the list.
       settings.addEventListener('click', () => { if (!edit(cfg.id, true)) relist(); });
-      const eye = iconButton(doc, 'eye', '', 18);
+      const eye = svgIconButton(doc, ICON_EYE, '', 18);
       eye.classList.add('cts-ind-visibility');
       const setEye = (visible: boolean): void => {
-        setButtonIcon(eye, visible ? 'eye' : 'eye-off', 18);
+        setButtonSvgIcon(eye, visible ? ICON_EYE : ICON_EYE_OFF, 18);
         eye.title = `${visible ? 'Hide' : 'Show'} ${name}`;
         eye.setAttribute('aria-label', eye.title);
         line.classList.toggle('cts-ind-off', !visible);
@@ -422,7 +423,7 @@ export function createIndicatorsDialog(options: IndicatorsDialogOptions): Indica
         notify();
         setEye(visible);
       });
-      const remove = iconButton(doc, 'trash', `Remove ${name}`, 18);
+      const remove = svgIconButton(doc, ICON_TRASH, `Remove ${name}`, 18);
       remove.classList.add('cts-ind-remove');
       remove.setAttribute('aria-label', remove.title);
       remove.addEventListener('click', () => {

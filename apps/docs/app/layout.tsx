@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { BloxwapSans as sans } from '@bloxwap/font/sans';
-import { BloxwapMono as mono } from '@bloxwap/font/mono';
+import { BloxwapSans as sans, BloxwapMono as mono } from './fonts';
 import type { ReactNode } from 'react';
 import { Provider } from '@/components/provider';
 import { basePath, siteUrl } from '@/lib/site';

@@ -126,11 +126,13 @@ export const DEFAULT_FAVORITES: readonly string[] = ['trendline', 'hline', 'fib'
 /** Style bar color swatches. */
 export const SWATCHES: readonly string[] = ['#2962ff', '#089981', '#f23645', '#ff9800', '#f7b500', '#9c27b0', '#00bcd4', '#787b86'];
 
+const splitWords = (words: string): readonly string[] => words.split(' ');
+
 /** Icon picker contents. */
 export const GLYPH_SETS: readonly { readonly key: string; readonly label: string; readonly tool: string; readonly items: readonly string[] }[] = [
-  { key: 'emoji', label: 'Emojis', tool: 'emoji', items: '😀 😂 😍 🤔 😎 😱 😭 😡 🥳 🤯 👀 🙏 👍 👎 👏 💪 🔥 💯 🚀 🌙 ⭐ 💎 💰 💸 📈 📉 🎯 ⚡ 🐂 🐻 🐳 🦄 ⚠️ ✅ ❌ ❓ ❗ 🔔 ⏰ 🏁'.split(' ') },
-  { key: 'sticker', label: 'Stickers', tool: 'sticker', items: '🚀 🌕 💎 🐂 🐻 🔥 🎉 🏆 💰 🤑 😤 🙈 🧠 👑 🎯 📣'.split(' ') },
-  { key: 'icon', label: 'Icons', tool: 'icon', items: '★ ☆ ✓ ✗ ● ○ ■ □ ▲ ▼ ◆ ◇ ♥ ✦ ✚ ✖ ➜ ⬆ ⬇ ⬅ ☀ ☾ ⚑ ⚐ ⚠ ⚡ ☁ ✉ ⌛ ⚙ ✂ ✎'.split(' ') },
+  { key: 'emoji', label: 'Emojis', tool: 'emoji', items: /*#__PURE__*/ splitWords('😀 😂 😍 🤔 😎 😱 😭 😡 🥳 🤯 👀 🙏 👍 👎 👏 💪 🔥 💯 🚀 🌙 ⭐ 💎 💰 💸 📈 📉 🎯 ⚡ 🐂 🐻 🐳 🦄 ⚠️ ✅ ❌ ❓ ❗ 🔔 ⏰ 🏁') },
+  { key: 'sticker', label: 'Stickers', tool: 'sticker', items: /*#__PURE__*/ splitWords('🚀 🌕 💎 🐂 🐻 🔥 🎉 🏆 💰 🤑 😤 🙈 🧠 👑 🎯 📣') },
+  { key: 'icon', label: 'Icons', tool: 'icon', items: /*#__PURE__*/ splitWords('★ ☆ ✓ ✗ ● ○ ■ □ ▲ ▼ ◆ ◇ ♥ ✦ ✚ ✖ ➜ ⬆ ⬇ ⬅ ☀ ☾ ⚑ ⚐ ⚠ ⚡ ☁ ✉ ⌛ ⚙ ✂ ✎') },
 ];
 
 const CURSOR_ICONS: Readonly<Record<CursorMode, string>> = {

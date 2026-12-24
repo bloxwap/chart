@@ -1,6 +1,139 @@
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { resolve, join, dirname, extname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { deflate, inflate } from 'node:zlib';
+
+const deflateAsync = promisify(deflate);
+const inflateAsync = promisify(inflate);
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+const crc32 = (buf) => {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+const makeChunk = (type, data) => {
+  const chunk = Buffer.allocUnsafe(12 + data.length);
+  chunk.writeUInt32BE(data.length, 0);
+  chunk.write(type, 4, 4, 'ascii');
+  chunk.set(data, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, 8 + data.length)), 8 + data.length);
+  return chunk;
+};
+const paeth = (a, b, c) => {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+};
+
+/** Losslessly converts an opaque 8-bit RGBA PNG into an adaptive-filtered RGB24 PNG (zlib level 9). */
+async function optimizeOpaquePng(png) {
+  if (png.length < 33 || !png.subarray(0, 8).equals(PNG_SIGNATURE)) return png;
+  let width = 0, height = 0, bitDepth = 0, colorType = 0, compression = 0, filterMethod = 0, interlace = 0;
+  const idatChunks = [];
+  let offset = 8;
+  while (offset + 12 <= png.length) {
+    const length = png.readUInt32BE(offset);
+    const type = png.toString('ascii', offset + 4, offset + 8);
+    const start = offset + 8;
+    const end = start + length;
+    if (end + 4 > png.length) return png;
+    if (type === 'IHDR') {
+      if (length !== 13) return png;
+      width = png.readUInt32BE(start);
+      height = png.readUInt32BE(start + 4);
+      bitDepth = png[start + 8];
+      colorType = png[start + 9];
+      compression = png[start + 10];
+      filterMethod = png[start + 11];
+      interlace = png[start + 12];
+    } else if (type === 'IDAT') idatChunks.push(png.subarray(start, end));
+    else if (type === 'IEND') break;
+    offset = end + 4;
+  }
+  if (!width || !height || bitDepth !== 8 || colorType !== 6 || compression || filterMethod || interlace || !idatChunks.length) return png;
+  const rgbaStride = width * 4;
+  const inflated = await inflateAsync(Buffer.concat(idatChunks));
+  if (inflated.length !== height * (1 + rgbaStride)) return png;
+  const rgbStride = width * 3;
+  let prevRgba = new Uint8Array(rgbaStride);
+  let currRgba = new Uint8Array(rgbaStride);
+  let prevRgb = new Uint8Array(rgbStride);
+  let currRgb = new Uint8Array(rgbStride);
+  const c0 = new Uint8Array(rgbStride), c1 = new Uint8Array(rgbStride), c2 = new Uint8Array(rgbStride);
+  const c3 = new Uint8Array(rgbStride), c4 = new Uint8Array(rgbStride);
+  const cands = [c0, c1, c2, c3, c4];
+  const out = Buffer.allocUnsafe(height * (1 + rgbStride));
+  for (let y = 0; y < height; y++) {
+    const ro = y * (1 + rgbaStride);
+    const f = inflated[ro];
+    if (f === 0) {
+      currRgba.set(inflated.subarray(ro + 1, ro + 1 + rgbaStride));
+    } else if (f === 1) {
+      for (let i = 0; i < 4; i++) currRgba[i] = inflated[ro + 1 + i];
+      for (let i = 4; i < rgbaStride; i++) currRgba[i] = (inflated[ro + 1 + i] + currRgba[i - 4]) & 0xff;
+    } else if (f === 2) {
+      for (let i = 0; i < rgbaStride; i++) currRgba[i] = (inflated[ro + 1 + i] + prevRgba[i]) & 0xff;
+    } else if (f === 3) {
+      for (let i = 0; i < 4; i++) currRgba[i] = (inflated[ro + 1 + i] + (prevRgba[i] >> 1)) & 0xff;
+      for (let i = 4; i < rgbaStride; i++) currRgba[i] = (inflated[ro + 1 + i] + ((currRgba[i - 4] + prevRgba[i]) >> 1)) & 0xff;
+    } else if (f === 4) {
+      for (let i = 0; i < 4; i++) currRgba[i] = (inflated[ro + 1 + i] + prevRgba[i]) & 0xff;
+      for (let i = 4; i < rgbaStride; i++) currRgba[i] = (inflated[ro + 1 + i] + paeth(currRgba[i - 4], prevRgba[i], prevRgba[i - 4])) & 0xff;
+    } else return png;
+    for (let s = 0, d = 0; s < rgbaStride; s += 4, d += 3) {
+      if (currRgba[s + 3] !== 255) return png;
+      currRgb[d] = currRgba[s];
+      currRgb[d + 1] = currRgba[s + 1];
+      currRgb[d + 2] = currRgba[s + 2];
+    }
+    let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+    for (let i = 0; i < 3; i++) {
+      const r = currRgb[i], b = prevRgb[i];
+      c0[i] = r; s0 += r < 128 ? r : 256 - r;
+      c1[i] = r; s1 += r < 128 ? r : 256 - r;
+      const e2 = (r - b) & 0xff; c2[i] = e2; s2 += e2 < 128 ? e2 : 256 - e2;
+      const e3 = (r - (b >> 1)) & 0xff; c3[i] = e3; s3 += e3 < 128 ? e3 : 256 - e3;
+      c4[i] = e2; s4 += e2 < 128 ? e2 : 256 - e2;
+    }
+    for (let i = 3; i < rgbStride; i++) {
+      const r = currRgb[i], a = currRgb[i - 3], b = prevRgb[i], c = prevRgb[i - 3];
+      c0[i] = r; s0 += r < 128 ? r : 256 - r;
+      const e1 = (r - a) & 0xff; c1[i] = e1; s1 += e1 < 128 ? e1 : 256 - e1;
+      const e2 = (r - b) & 0xff; c2[i] = e2; s2 += e2 < 128 ? e2 : 256 - e2;
+      const e3 = (r - ((a + b) >> 1)) & 0xff; c3[i] = e3; s3 += e3 < 128 ? e3 : 256 - e3;
+      const e4 = (r - paeth(a, b, c)) & 0xff; c4[i] = e4; s4 += e4 < 128 ? e4 : 256 - e4;
+    }
+    let bestF = 0, bestS = s0;
+    if (s1 < bestS) { bestS = s1; bestF = 1; }
+    if (s2 < bestS) { bestS = s2; bestF = 2; }
+    if (s3 < bestS) { bestS = s3; bestF = 3; }
+    if (s4 < bestS) { bestF = 4; }
+    const outOff = y * (1 + rgbStride);
+    out[outOff] = bestF;
+    out.set(cands[bestF], outOff + 1);
+    [prevRgba, currRgba] = [currRgba, prevRgba];
+    [prevRgb, currRgb] = [currRgb, prevRgb];
+  }
+  const ihdr = Buffer.allocUnsafe(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const compressed = await deflateAsync(out, { level: 9 });
+  const optimized = Buffer.concat([PNG_SIGNATURE, makeChunk('IHDR', ihdr), makeChunk('IDAT', compressed), makeChunk('IEND', Buffer.alloc(0))]);
+  return optimized.length < png.length ? optimized : png;
+}
 
 const root = fileURLToPath(new URL('../out/', import.meta.url));
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
@@ -15,7 +148,7 @@ async function walk(path) {
 for (const required of [
   'index.html', '404.html', 'docs/index.html', 'developers/index.html', 'search.json', 'icon.svg',
   'llms.txt', 'robots.txt', 'openapi.json', '404.md',
-  'chart-demo/assets/hig-tokens.css', 'chart-demo/demo/index.html', 'chart-demo/dist/index.js', 'chart-demo/dist/ui/index.js', 'chart-demo/dist/datafeed/index.js',
+  'chart-demo/assets/hig-tokens.css', 'chart-demo/demo/index.html', 'chart-demo/dist/playground.js',
   'chart-demo/assets/bloxwap-font/fonts/BloxwapSans/BloxwapSans-Variable.woff2', 'chart-demo/assets/bloxwap-font/fonts/BloxwapMono/BloxwapMono-Variable.woff2', 'chart-demo/assets/bloxwap-font/bloxwap-font.css',
 ]) {
   if (!await exists(join(root, required))) failures.push(`Missing ${required}`);
@@ -49,6 +182,15 @@ const notFoundMarkdown = await readFile(join(root, '404.md'), 'utf8');
 if (notFoundMarkdown.length < 20 || !/llms\.txt|sitemap|docs/.test(notFoundMarkdown)) {
   failures.push('404.md must explain the error (20+ chars) and link to the docs, sitemap, or llms.txt');
 }
+// Losslessly re-encode opaque RGBA OG PNGs as RGB24 with adaptive filtering + zlib level 9.
+const ogDir = join(root, 'og');
+const ogPngs = (await walk(ogDir)).filter((file) => extname(file) === '.png');
+await Promise.all(ogPngs.map(async (pngPath) => {
+  const raw = await readFile(pngPath);
+  const optimized = await optimizeOpaquePng(raw);
+  if (optimized !== raw) await writeFile(pngPath, optimized);
+}));
+
 const files = (await walk(root)).filter((file) => extname(file) === '.html');
 let checked = 0;
 let socialCards = 0;

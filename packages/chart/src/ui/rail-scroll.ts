@@ -1,6 +1,6 @@
 import type { UIDocument, UIElement } from './host.js';
 import { el, requireWindow } from './menu.js';
-import { icon } from './icons.js';
+import { ICON_CHEVRON_DOWN, svgIcon } from './icon-bodies.js';
 
 /** Adds overflow hints and hover/focus paging controls to a vertical tool rail. */
 export function attachScrollableRail(doc: UIDocument, content: UIElement): () => void {
@@ -9,7 +9,7 @@ export function attachScrollableRail(doc: UIDocument, content: UIElement): () =>
   content.before(host);
   host.append(content);
   const buttons = [-1, 1].map((direction) => {
-    const button = el(doc, 'button', `cts-rail-scroll-button ${direction < 0 ? 'cts-up' : 'cts-down'}`, icon('chevron-down', 12));
+    const button = el(doc, 'button', `cts-rail-scroll-button ${direction < 0 ? 'cts-up' : 'cts-down'}`, svgIcon(ICON_CHEVRON_DOWN, 12));
     button.setAttribute('type', 'button');
     button.setAttribute('aria-label', direction < 0 ? 'Scroll tools up' : 'Scroll tools down');
     host.append(button);

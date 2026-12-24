@@ -68,9 +68,9 @@ function harmonic(name: string, cypher: boolean): DrawingDef {
 }
 
 /** XABCD harmonic pattern (5 points). */
-export const xabcdDrawing = harmonic('xabcd', false);
+export const xabcdDrawing = /*#__PURE__*/ harmonic('xabcd', false);
 /** Cypher harmonic pattern (5 points). */
-export const cypherDrawing = harmonic('cypher', true);
+export const cypherDrawing = /*#__PURE__*/ harmonic('cypher', true);
 
 /** ABCD pattern (4 points). */
 export const abcdDrawing = /*#__PURE__*/ drawing('abcd', 4, (p, _v, pts) => {
@@ -123,15 +123,15 @@ function elliott(name: string, labels: readonly string[]): DrawingDef {
 }
 
 /** Elliott impulse wave (12345), 6 points. */
-export const elliottImpulseDrawing = elliott('elliott-impulse', ['', '1', '2', '3', '4', '5']);
+export const elliottImpulseDrawing = /*#__PURE__*/ elliott('elliott-impulse', ['', '1', '2', '3', '4', '5']);
 /** Elliott correction wave (ABC), 4 points. */
-export const elliottCorrectionDrawing = elliott('elliott-correction', ['', 'A', 'B', 'C']);
+export const elliottCorrectionDrawing = /*#__PURE__*/ elliott('elliott-correction', ['', 'A', 'B', 'C']);
 /** Elliott triangle wave (ABCDE), 6 points. */
-export const elliottTriangleDrawing = elliott('elliott-triangle', ['', 'A', 'B', 'C', 'D', 'E']);
+export const elliottTriangleDrawing = /*#__PURE__*/ elliott('elliott-triangle', ['', 'A', 'B', 'C', 'D', 'E']);
 /** Elliott double combo wave (WXY), 4 points. */
-export const elliottDoubleComboDrawing = elliott('elliott-double-combo', ['', 'W', 'X', 'Y']);
+export const elliottDoubleComboDrawing = /*#__PURE__*/ elliott('elliott-double-combo', ['', 'W', 'X', 'Y']);
 /** Elliott triple combo wave (WXYXZ), 6 points. */
-export const elliottTripleComboDrawing = elliott('elliott-triple-combo', ['', 'W', 'X', 'Y', 'X', 'Z']);
+export const elliottTripleComboDrawing = /*#__PURE__*/ elliott('elliott-triple-combo', ['', 'W', 'X', 'Y', 'X', 'Z']);
 
 /** Max repetitions a cycle tool draws per frame. */
 const MAX_CYCLES = 400;

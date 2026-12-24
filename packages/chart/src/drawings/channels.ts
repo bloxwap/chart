@@ -156,13 +156,13 @@ function pitchforkDef(name: string, kind: PitchforkKind): DrawingDef {
 }
 
 /** Andrews' pitchfork. */
-export const pitchforkDrawing = pitchforkDef('pitchfork', 'standard');
+export const pitchforkDrawing = /*#__PURE__*/ pitchforkDef('pitchfork', 'standard');
 /** Schiff pitchfork: origin raised halfway toward b. */
-export const schiffPitchforkDrawing = pitchforkDef('schiff-pitchfork', 'schiff');
+export const schiffPitchforkDrawing = /*#__PURE__*/ pitchforkDef('schiff-pitchfork', 'schiff');
 /** Modified Schiff pitchfork: origin at the a–b midpoint. */
-export const modifiedSchiffPitchforkDrawing = pitchforkDef('modified-schiff-pitchfork', 'modified-schiff');
+export const modifiedSchiffPitchforkDrawing = /*#__PURE__*/ pitchforkDef('modified-schiff-pitchfork', 'modified-schiff');
 /** Inside pitchfork: origin halfway between a and the median midpoint. */
-export const insidePitchforkDrawing = pitchforkDef('inside-pitchfork', 'inside');
+export const insidePitchforkDrawing = /*#__PURE__*/ pitchforkDef('inside-pitchfork', 'inside');
 
 /** All channel and pitchfork tools, in toolbar order. */
 export const CHANNEL_DRAWINGS = [

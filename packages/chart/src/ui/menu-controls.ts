@@ -6,14 +6,14 @@
  */
 
 import type { UIDocument, UIElement, UIEvent } from './host.js';
-import { Flyouts, addCaret, menuItem } from './menu.js';
+import { Flyouts, addCaret, svgMenuItem } from './menu.js';
 
 /** Builders returned by {@link menuControls}. */
 export interface MenuControls {
   /** Click toggles `menu` beside `anchor` (default `btn`); arrows, Home/End, Escape and Tab drive it from the keyboard. */
   dropdown(btn: UIElement, menu: UIElement, items: readonly UIElement[] | (() => readonly UIElement[]), anchor?: UIElement): void;
   /** A checkable entry; picking it closes `menu` and, when focus was inside, returns it to `owner`. */
-  radioItem(menu: UIElement, owner: UIElement, label: string, iconName: string | undefined, onPick: () => void): UIElement;
+  radioItem(menu: UIElement, owner: UIElement, label: string, iconBody: string | undefined, onPick: () => void): UIElement;
 }
 
 /** No-op `menuItem` handler; clicks are wired here so `cleanups` can remove them. */
@@ -71,8 +71,8 @@ export function menuControls(doc: UIDocument, flyouts: Flyouts, cleanups: (() =>
         btn.focus();
       });
     },
-    radioItem(menu, owner, label, iconName, onPick): UIElement {
-      const item = menuItem(doc, { label, tick: true, onClick: ignore, ...(iconName !== undefined ? { icon: iconName } : {}) });
+    radioItem(menu, owner, label, iconBody, onPick): UIElement {
+      const item = svgMenuItem(doc, { label, tick: true, onClick: ignore, ...(iconBody !== undefined ? { iconBody } : {}) });
       item.setAttribute('role', 'menuitemradio');
       listen(item, 'click', () => {
         const refocus = menu.contains(doc.activeElement);
