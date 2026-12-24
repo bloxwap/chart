@@ -9,7 +9,9 @@ export class RangeAnimation {
   private readonly ranges = new Map<string, Transition>();
   private frame: number | null = null;
 
-  constructor(private readonly scheduler: FrameScheduler, private readonly invalidate: () => void, private readonly duration: number) {}
+  constructor(private readonly scheduler: FrameScheduler, private readonly invalidate: () => void, private readonly duration: number) {
+    if (!Number.isFinite(duration) || duration < 0) throw new Error('chart-ts: animation duration must be finite and nonnegative');
+  }
 
   update(id: string, min: number, max: number): Range {
     if (!Number.isFinite(min) || !Number.isFinite(max)) { min = 0; max = 1; }

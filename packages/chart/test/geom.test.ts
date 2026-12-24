@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   arrowHead,
   changeText,
+  clampIndex,
   compact,
   decimalsOf,
   duration,
@@ -134,5 +135,25 @@ describe('branch edges', () => {
     ];
     const prims = tool('volume-profile').geometry([{ index: 0, price: 25 }, { index: 3, price: 5 }], { ...id, candles: skew });
     assert.ok(prims.length > 3);
+  });
+
+  it('handles out-of-range timestamps in fallbackTime and non-finite indices in timeAt/clampIndex (FUZZ-005, FUZZ-007)', () => {
+    const v = resolveView({ indexToX: (i) => i * 10, priceToY: (p) => 300 - p, width: 800, height: 500, candles: bars });
+    assert.equal(v.formatTime(1e14), '');
+    assert.equal(v.formatTime(Number.NaN), '');
+    assert.equal(timeAt(bars, Number.NaN), null);
+    assert.equal(timeAt(bars, Number.POSITIVE_INFINITY), null);
+    assert.equal(timeAt(bars, 1e308), null);
+    assert.equal(clampIndex(bars, Number.NaN), -1);
+    assert.equal(clampIndex(bars, Number.POSITIVE_INFINITY), -1);
+    assert.equal(clampIndex([], 0), -1);
+
+    const view = { indexToX: (i: number) => i * 10, priceToY: (p: number) => 300 - p, width: 800, height: 500, candles: bars };
+    assert.doesNotThrow(() => tool('vertical-line').geometry([{ index: 1e12, price: 100 }], view));
+    assert.doesNotThrow(() => tool('cross-line').geometry([{ index: 1e12, price: 100 }], view));
+    assert.doesNotThrow(() => tool('forecast').geometry([{ index: 0, price: 100 }, { index: 1e12, price: 110 }], view));
+    assert.doesNotThrow(() => tool('anchored-vwap').geometry([{ index: Number.NaN, price: 100 }], view));
+    assert.doesNotThrow(() => tool('signpost').geometry([{ index: Number.NaN, price: 100 }], view));
+    assert.doesNotThrow(() => tool('bars-pattern').geometry([{ index: Number.NaN, price: 100 }, { index: 1, price: 102 }, { index: 2, price: 104 }], view));
   });
 });

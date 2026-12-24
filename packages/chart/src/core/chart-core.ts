@@ -5,6 +5,7 @@
  */
 
 import {
+  assertConfigSections,
   assertLayoutLength,
   assertTickCount,
   isUnsafeKey,
@@ -622,6 +623,7 @@ export class Chart {
     // Clone only changed top-level sections. A cursor/theme/drawing edit must
     // not recursively copy the entire price history or unrelated indicators.
     const next = { ...this.config };
+    const changed: (keyof ChartConfig)[] = [];
     for (const key of Object.keys(partial) as (keyof ChartConfig)[]) {
       if (isUnsafeKey(key)) continue;
       if (partial[key] !== undefined) {
@@ -629,10 +631,12 @@ export class Chart {
           Object.hasOwn(this.config, key) ? this.config[key] : undefined,
           partial[key],
         );
-        this.events.configChanged(key);
+        changed.push(key);
       }
     }
+    assertConfigSections(next);
     this.config = next;
+    for (const key of changed) this.events.configChanged(key);
     if (partial.data !== undefined) {
       this.rangeAnimation?.clear();
       this.candleAnimation?.clear();
@@ -844,11 +848,13 @@ export class Chart {
    * @throws When `id` names an existing host pane.
    */
   addPane(options: CustomPaneOptions = {}): PaneApi {
+    const validWeight = (w: number): number => (Number.isFinite(w) && w > 0 ? w : 1);
+    const validWidth = (w: number): number => (Number.isFinite(w) ? Math.max(0, w) : DEFAULT_DOCK_WIDTH);
     const state: CustomPaneState = {
       id: options.id ?? `pane-${++this.paneSeq}`,
       placement: options.placement ?? 'stacked',
-      weight: options.weight ?? 1,
-      width: options.width ?? DEFAULT_DOCK_WIDTH,
+      weight: validWeight(options.weight ?? 1),
+      width: validWidth(options.width ?? DEFAULT_DOCK_WIDTH),
       sharePriceScale: options.sharePriceScale ?? false,
       autoscale: options.autoscale,
       primitives: [],
@@ -870,11 +876,11 @@ export class Chart {
         return chart.primitiveHandle(state.primitives, primitive, () => { state.split = null; });
       },
       setWeight(weight) {
-        state.weight = weight;
+        state.weight = validWeight(weight);
         chart.render();
       },
       setWidth(width) {
-        state.width = width;
+        state.width = validWidth(width);
         chart.render();
       },
       remove() {
@@ -1023,6 +1029,9 @@ export class Chart {
 
   /** Shows an in-progress drawing (with handles), or clears it with `null`. */
   setDraft(draft: DrawingDraft | null): void {
+    if (draft !== null) {
+      for (const point of draft.points) assertFinitePoint(point);
+    }
     this.draft = draft;
     this.render();
   }
@@ -1128,7 +1137,7 @@ export class Chart {
    */
   snapPoint(x: number, y: number, magnet: MagnetMode): DrawingPoint {
     const raw = this.pointFromPixel(x, y);
-    if (magnet === 'off' || this.store.length === 0) return raw;
+    if (magnet === 'off' || this.store.length === 0 || !Number.isFinite(raw.index) || !Number.isFinite(raw.price)) return raw;
     const index = Math.min(this.store.length - 1, Math.max(0, Math.round(raw.index)));
     const c = this.displayCandles()[index]!;
     let best = c.close;
@@ -1155,12 +1164,14 @@ export class Chart {
   /** Translates a whole drawing by a pixel delta. */
   translateDrawing(id: string, dx: number, dy: number): boolean {
     const cfg = this.getDrawing(id);
-    if (cfg === undefined) return false;
+    if (cfg === undefined || !Number.isFinite(dx) || !Number.isFinite(dy)) return false;
     const anchored = this.requireDrawing(cfg.name).anchored === true;
-    cfg.points = cfg.points.map((p) => {
+    const nextPoints = cfg.points.map((p) => {
       const at = this.pointToPixel(p, anchored);
       return this.pointFromPixel(at.x + dx, at.y + dy, anchored ? cfg.name : undefined);
     });
+    if (nextPoints.some((p) => !(Number.isFinite(p.index) && Number.isFinite(p.price)))) return false;
+    cfg.points = nextPoints;
     this.events.configChanged('drawings');
     this.render();
     return true;
@@ -1345,12 +1356,13 @@ export class Chart {
     // Checked after the render: its event listeners may have destroyed the chart.
     if (this.destroyed) fail('cannot take a screenshot of a destroyed chart');
     const view = this.lastView;
-    if (view === null) fail('cannot take a screenshot without a 2D context');
+    const ctx = this.canvas.getContext('2d');
+    if (view === null || ctx === null) fail('cannot take a screenshot without a 2D context');
     return renderSnapshot(
       { ...view, crosshair: { active: this.crosshair.active, x: this.crosshair.x, y: this.crosshair.y } },
       (width, height) => createSnapshotCanvas(this.canvas, this.snapshotDocument, width, height),
       options,
-      this.canvas.getContext('2d')!.getContextAttributes?.(),
+      ctx.getContextAttributes?.(),
     );
   }
 
@@ -1533,7 +1545,8 @@ export class Chart {
     }
     for (const { cfg: indCfg, opacity } of computed) {
       if (indCfg.pane === 'sub') {
-        specs.push({ id: indCfg.id, kind: 'indicator', weight: (cfg.indicatorPaneWeight > 0 ? cfg.indicatorPaneWeight : 1) * opacity });
+        const w = Number.isFinite(cfg.indicatorPaneWeight) && cfg.indicatorPaneWeight > 0 ? cfg.indicatorPaneWeight : 1;
+        specs.push({ id: indCfg.id, kind: 'indicator', weight: w * opacity });
       }
     }
     const layouts = layoutPanes(specs, plotHeight);

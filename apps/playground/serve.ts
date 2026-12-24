@@ -31,28 +31,29 @@ const MIME: Record<string, string> = {
   '.woff': 'font/woff',
 };
 
-const server = Bun.serve({
-  port,
-  async fetch(req) {
-    const url = new URL(req.url);
-    let path: string;
-    try { path = decodeURIComponent(url.pathname); }
-    catch { return new Response('Bad Request', { status: 400 }); }
-    if (path === '/') return Response.redirect('/demo/', 302);
-    const mount = mounts.find(({ prefix }) => path.startsWith(prefix));
-    if (!mount) return new Response('Not Found', { status: 404 });
-    if (path.endsWith('/')) path += 'index.html';
+export async function handleRequest(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  let path: string;
+  try { path = decodeURIComponent(url.pathname); }
+  catch { return new Response('Bad Request', { status: 400 }); }
+  if (path.includes('\0')) return new Response('Bad Request', { status: 400 });
+  if (path === '/') return Response.redirect('/demo/', 302);
+  const mount = mounts.find(({ prefix }) => path.startsWith(prefix));
+  if (!mount) return new Response('Not Found', { status: 404 });
+  if (path.endsWith('/')) path += 'index.html';
 
-    const filePath = resolve(mount.root, path.slice(mount.prefix.length));
-    if (!filePath.startsWith(resolve(mount.root) + sep)) return new Response('Forbidden', { status: 403 });
+  const filePath = resolve(mount.root, path.slice(mount.prefix.length));
+  if (!filePath.startsWith(resolve(mount.root) + sep)) return new Response('Forbidden', { status: 403 });
 
-    const file = Bun.file(filePath);
-    if (!(await file.exists())) return new Response('Not Found', { status: 404 });
+  const file = Bun.file(filePath);
+  if (!(await file.exists())) return new Response('Not Found', { status: 404 });
 
-    return new Response(file, {
-      headers: { 'Content-Type': MIME[extname(filePath)] ?? 'application/octet-stream' },
-    });
-  },
-});
+  return new Response(file, {
+    headers: { 'Content-Type': MIME[extname(filePath)] ?? 'application/octet-stream' },
+  });
+}
 
-console.log(`chart-ts demo → http://localhost:${server.port}/demo/`);
+if (import.meta.main) {
+  const server = Bun.serve({ port, fetch: handleRequest });
+  console.log(`chart-ts demo → http://localhost:${server.port}/demo/`);
+}

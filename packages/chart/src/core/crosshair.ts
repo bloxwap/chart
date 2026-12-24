@@ -47,6 +47,7 @@ export class Crosshair {
   snappedIndex(scale: TimeScale, dataLength: number): number {
     if (dataLength <= 0) return -1;
     const idx = scale.xToIndex(this.px, dataLength);
+    if (Number.isNaN(idx)) return -1;
     return Math.min(dataLength - 1, Math.max(0, idx));
   }
 }

@@ -830,4 +830,18 @@ describe('createLiveBarFolder batch hook', () => {
     assert.deepEqual(published.at(-1), { time: T0S + 1800, open: 101, high: 101.5, low: 101, close: 101.25, volume: 0 });
     chart.destroy();
   });
+
+  it('drops a non-finite seedBar instead of poisoning subsequent ticks (FUZZ-014)', () => {
+    const published: Candle[] = [];
+    const folder = createLiveBarFolder({
+      intervalMs: MIN,
+      seedBar: { time: Number.NaN, open: Number.NaN, high: Number.NaN, low: Number.NaN, close: Number.NaN },
+      onBar: (b) => published.push(b),
+      now: () => T0,
+    });
+    assert.equal(folder.bar, null);
+    folder.pushTick(100);
+    assert.deepEqual(published, [{ time: T0S, open: 100, high: 100, low: 100, close: 100, volume: 0 }]);
+    folder.dispose();
+  });
 });

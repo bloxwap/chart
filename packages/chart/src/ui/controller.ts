@@ -534,10 +534,16 @@ export class DrawingController {
         this.emit('viewport', undefined);
         break;
       }
-      case 'handle':
+      case 'handle': {
+        const drw = this.chart.getDrawing(d.id);
+        if (drw === undefined) {
+          this.drag = null;
+          break;
+        }
         this.checkpointDrag(d);
-        this.chart.moveDrawingPoint(d.id, d.index, this.pointAt(x, y, this.chart.getDrawing(d.id)!.name));
+        this.chart.moveDrawingPoint(d.id, d.index, this.pointAt(x, y, drw.name));
         break;
+      }
       case 'move':
         this.checkpointDrag(d);
         this.chart.translateDrawing(d.id, x - d.lastX, y - d.lastY);
@@ -552,7 +558,11 @@ export class DrawingController {
         this.eraseAt(x, y);
         break;
       case 'freehand':
-        this.freehand!.push(this.pointAt(x, y, this.tool!));
+        if (this.tool === null || this.freehand === null) {
+          this.drag = null;
+          break;
+        }
+        this.freehand.push(this.pointAt(x, y, this.tool));
         this.updateDraft(x, y);
         break;
       default:
@@ -575,10 +585,12 @@ export class DrawingController {
         else this.emit('change', undefined);
         return;
       case 'freehand':
-        this.finish(this.freehand!);
+        if (this.tool !== null && this.freehand !== null) this.finish(this.freehand);
         return;
       case 'place': {
-        const total = DrawingController.placeCount(this.def(this.tool!)!);
+        const def = this.tool === null ? undefined : this.def(this.tool);
+        if (def === undefined) return;
+        const total = DrawingController.placeCount(def);
         // A press-drag-release places both ends of a multi-point tool.
         if (d.moved && this.points.length === 0 && total >= 2) this.points.push(this.pointAt(d.x0, d.y0, this.tool!));
         this.points.push(this.pointAt(x, y, this.tool!));

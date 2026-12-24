@@ -6,7 +6,7 @@
  * @module
  */
 
-import type { Candle } from '../core/data.js';
+import { finiteCandle, repairCandle, type Candle } from '../core/data.js';
 import { applyTick, bucketStartMs, candleTimeMs, normalizeCandles } from './candles.js';
 
 /** Fetches history bars opening within `[fromMs, toMs]` (both inclusive). */
@@ -121,7 +121,7 @@ export function createLiveBarFolder(options: LiveBarFolderOptions): LiveBarFolde
       // The handler failed too: nowhere left to send it, and nothing awaits the repair.
     }
   };
-  let current = options.seedBar;
+  let current = options.seedBar !== null && finiteCandle(options.seedBar) ? repairCandle(options.seedBar) : null;
   let filling = false;
   let pending: PendingTick[] = [];
   let lastTickMs = now();

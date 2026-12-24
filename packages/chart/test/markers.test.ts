@@ -337,4 +337,41 @@ describe('chart.series markers', () => {
     assert.equal(chart.series.markers().length, 0);
     chart.destroy();
   });
+
+  it('handles NaN fontSize, zero barSpacing, empty candles, and out-of-bounds ranges safely (FUZZ-011)', () => {
+    const ctx = new Recorder();
+    const canvas: ChartCanvas = { width: 800, height: 400, getContext: () => ctx };
+    const chart = createChart({
+      container: canvas,
+      config: { wasm: false, data: candles(10), theme: { fontSize: Number.NaN } },
+    });
+    assert.doesNotThrow(() => {
+      chart.series.setMarkers([{ time: at(2), position: 'aboveBar', shape: 'arrowUp', color: '#0f0' }]);
+    });
+    chart.destroy();
+
+    const ps = new PriceScale();
+    ps.height = 200;
+    ps.setRange(90, 110);
+    const tsZero = new TimeScale(0, 400);
+    const marker: SeriesMarker = { time: at(0), position: 'aboveBar', shape: 'circle', color: '#0f0' };
+    const baseCfg = resolveConfig({ wasm: false });
+    assert.doesNotThrow(() => {
+      drawMarkers(ctx, {
+        canvasWidth: 400, canvasHeight: 200, plotWidth: 400, plotHeight: 200, plotLeft: 0, pixelRatio: 1,
+        candles: [], range: { from: 0, to: 1 }, timeScale: new TimeScale(6, 400), panes: [],
+        config: baseCfg, drawings: [], crosshair: { active: false, x: 0, y: 0 }, priceLines: [], markers: [marker],
+      }, ps);
+      drawMarkers(ctx, {
+        canvasWidth: 400, canvasHeight: 200, plotWidth: 400, plotHeight: 200, plotLeft: 0, pixelRatio: 1,
+        candles: candles(3), range: { from: 0, to: 3 }, timeScale: tsZero, panes: [],
+        config: baseCfg, drawings: [], crosshair: { active: false, x: 0, y: 0 }, priceLines: [], markers: [marker],
+      }, ps);
+      drawMarkers(ctx, {
+        canvasWidth: 400, canvasHeight: 200, plotWidth: 400, plotHeight: 200, plotLeft: 0, pixelRatio: 1,
+        candles: candles(3), range: { from: 1000, to: 1005 }, timeScale: new TimeScale(6, 400), panes: [],
+        config: baseCfg, drawings: [], crosshair: { active: false, x: 0, y: 0 }, priceLines: [], markers: [marker],
+      }, ps);
+    });
+  });
 });

@@ -91,8 +91,9 @@ export function drawStatusLine(ctx: Canvas2DLike, view: RenderView): void {
   const { config } = view, candles = view.displayCandles ?? view.candles;
   const status = config.statusLine;
   if (!status.visible || candles.length === 0) return;
-  const index = view.crosshair.active
-    ? Math.min(candles.length - 1, Math.max(0, view.timeScale.xToIndex(view.crosshair.x, candles.length)))
+  const hovered = view.crosshair.active ? view.timeScale.xToIndex(view.crosshair.x, candles.length) : NaN;
+  const index = Number.isFinite(hovered)
+    ? Math.min(candles.length - 1, Math.max(0, hovered))
     : candles.length - 1;
   const candle = (index === candles.length - 1 ? view.liveCandle : undefined) ?? candles[index];
   const precision = config.priceAxis.precision;

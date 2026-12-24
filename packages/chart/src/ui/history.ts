@@ -108,7 +108,8 @@ export class DrawingHistory {
 
   /** Reverts the last `count` checkpoints and forgets them (an aborted edit); nothing is kept for redo. */
   rollback(count: number): void {
-    const [s] = this.undoStack.splice(Math.max(0, this.undoStack.length - count));
+    if (!(Number.isFinite(count) && count > 0)) return;
+    const [s] = this.undoStack.splice(Math.max(0, this.undoStack.length - Math.floor(count)));
     if (s !== undefined) this.restore(s);
   }
 

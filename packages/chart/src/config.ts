@@ -375,6 +375,7 @@ export function defaultPriceFormatter(value: number): string {
 /** Formats a UNIX-second timestamp as `YYYY-MM-DD HH:mm` in UTC. */
 export function defaultTimeFormatter(timestamp: number): string {
   const d = new Date(timestamp * 1000);
+  if (!Number.isFinite(d.getTime())) return '';
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
@@ -476,17 +477,48 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-function cloneDeep<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(cloneDeep) as T;
+function cloneDeep<T>(value: T, seen: Set<object>): T {
+  if (Array.isArray(value)) {
+    if (seen.has(value)) throw new Error('chart-ts: cyclic config object');
+    seen.add(value);
+    const out = value.map((item) => cloneDeep(item, seen)) as T;
+    seen.delete(value);
+    return out;
+  }
   if (isPlainObject(value)) {
+    if (seen.has(value)) throw new Error('chart-ts: cyclic config object');
+    seen.add(value);
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(value)) {
       if (isUnsafeKey(key)) continue;
-      out[key] = cloneDeep((value as Record<string, unknown>)[key]);
+      out[key] = cloneDeep((value as Record<string, unknown>)[key], seen);
     }
+    seen.delete(value);
     return out as T;
   }
   return value;
+}
+
+function mergeDeepInner<T>(base: T, override: unknown, seen: Set<object>): T {
+  if (override === undefined) return cloneDeep(base, seen);
+  if (!isPlainObject(base) || !isPlainObject(override)) {
+    return (isPlainObject(override) ? cloneDeep(override, seen) : override) as T;
+  }
+  if (seen.has(base) || seen.has(override)) throw new Error('chart-ts: cyclic config object');
+  seen.add(base);
+  seen.add(override);
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(base)) {
+    if (isUnsafeKey(key)) continue;
+    if (!Object.hasOwn(override, key)) out[key] = cloneDeep(base[key], seen);
+  }
+  for (const key of Object.keys(override)) {
+    if (isUnsafeKey(key)) continue;
+    out[key] = mergeDeepInner(Object.hasOwn(base, key) ? base[key] : undefined, override[key], seen);
+  }
+  seen.delete(base);
+  seen.delete(override);
+  return out as T;
 }
 
 /**
@@ -496,20 +528,21 @@ function cloneDeep<T>(value: T): T {
  * (arrays/objects) of either operand.
  */
 export function mergeDeep<T>(base: T, override: unknown): T {
-  if (override === undefined) return cloneDeep(base);
-  if (!isPlainObject(base) || !isPlainObject(override)) {
-    return (isPlainObject(override) ? cloneDeep(override) : override) as T;
+  return mergeDeepInner(base, override, new Set());
+}
+
+const CONFIG_SECTIONS = [
+  'series', 'statusLine', 'priceAxis', 'timeAxis', 'timeScale',
+  'grid', 'crosshair', 'theme', 'watermark', 'volume', 'inlineBook', 'heatmap', 'formatters',
+] as const;
+
+/** Ensures every plain-object section of a resolved config is a plain object. */
+export function assertConfigSections(config: ChartConfig): void {
+  for (const key of CONFIG_SECTIONS) {
+    if (!isPlainObject(config[key])) throw new Error(`chart-ts: invalid ${key} config`);
   }
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(base)) {
-    if (isUnsafeKey(key)) continue;
-    if (!Object.hasOwn(override, key)) out[key] = cloneDeep(base[key]);
-  }
-  for (const key of Object.keys(override)) {
-    if (isUnsafeKey(key)) continue;
-    out[key] = mergeDeep(Object.hasOwn(base, key) ? base[key] : undefined, override[key]);
-  }
-  return out as T;
+  if (!isPlainObject(config.priceAxis.labels)) throw new Error('chart-ts: invalid priceAxis.labels config');
+  if (!isPlainObject(config.priceAxis.lines)) throw new Error('chart-ts: invalid priceAxis.lines config');
 }
 
 /**
@@ -529,6 +562,7 @@ export function assertTickCount(value: number, label: string): void {
 
 export function resolveConfig(partial?: DeepPartial<ChartConfig>): ChartConfig {
   const config = mergeDeep(DEFAULT_CONFIG, partial ?? {});
+  assertConfigSections(config);
   assertLayoutLength(config.width, 'width');
   assertLayoutLength(config.height, 'height');
   assertLayoutLength(config.priceAxis.width, 'priceAxis.width');

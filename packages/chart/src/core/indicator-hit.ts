@@ -46,10 +46,13 @@ const isValue = (v: number | null | undefined): v is number => v != null && !Num
 /** Distance from the pointer to a line's stroke edge (Infinity when nothing is drawn nearby). */
 function lineDistance(line: IndicatorLine, q: Probe): number {
   const width = line.lineWidth ?? 1;
+  const offset = line.offset ?? 0;
+  const start = Math.max(q.from, offset);
+  const end = Math.min(q.to, line.values.length + offset - 1);
   let best = Infinity;
   let pen = false;
   let prevX = 0, prevY = 0, prevColor = '';
-  for (let p = q.from; p <= q.to; p++) {
+  for (let p = start; p <= end; p++) {
     const v = lineValueAt(line, p);
     if (!isValue(v)) {
       pen = false;
@@ -80,8 +83,10 @@ function barsDistance(bars: IndicatorBars, q: Probe): number {
   const half = Math.max(1, Math.floor(q.timeScale.barSpacing * 0.6)) / 2;
   const scale = q.priceScale;
   const zeroY = scale.priceToY(Math.max(scale.minPrice, Math.min(scale.maxPrice, 0)));
+  const start = Math.max(q.from, 0);
+  const end = Math.min(q.to, bars.values.length - 1);
   let best = Infinity;
-  for (let i = q.from; i <= q.to; i++) {
+  for (let i = start; i <= end; i++) {
     const v = bars.values[i];
     if (!isValue(v)) continue;
     const x = q.timeScale.indexToX(i, bars.values.length);
@@ -110,7 +115,7 @@ export function hitIndicators(
   tolerance: number,
 ): IndicatorHit | null {
   const px = x - plotLeft;
-  if (!(px >= 0 && px <= view.plotWidth)) return null;
+  if (!(px >= 0 && px <= view.plotWidth && Number.isFinite(y) && Number.isFinite(tolerance))) return null;
   const { timeScale } = view;
   const length = view.candles.length;
   const center = timeScale.xToFloatIndex(px, length);

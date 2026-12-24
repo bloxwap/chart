@@ -7,7 +7,10 @@ import {
   defaultTimeFormatter,
   mergeDeep,
   resolveConfig,
+  type ChartConfig,
+  type DeepPartial,
 } from '../dist/config.js';
+import { createChart, MockDocument } from '../dist/index.js';
 
 describe('resolveConfig', () => {
   it('returns defaults for undefined and empty partial', () => {
@@ -125,5 +128,43 @@ describe('default formatters', () => {
   it('formats time as UTC', () => {
     assert.equal(defaultTimeFormatter(0), '1970-01-01 00:00');
     assert.equal(defaultTimeFormatter(1700000000), '2023-11-14 22:13');
+    assert.equal(defaultTimeFormatter(1e14), '');
+    assert.equal(defaultTimeFormatter(Number.NaN), '');
+  });
+});
+
+describe('config robustness (FUZZ-011)', () => {
+  it('throws clean errors on cyclic objects and arrays in mergeDeep while allowing shared DAGs', () => {
+    const cycOverride: Record<string, unknown> = { a: 1 };
+    cycOverride['self'] = cycOverride;
+    assert.throws(() => mergeDeep({}, cycOverride), /cyclic config object/);
+
+    const cycBase: Record<string, unknown> = { a: 1 };
+    cycBase['self'] = cycBase;
+    assert.throws(() => mergeDeep(cycBase, {}), /cyclic config object/);
+    assert.throws(() => mergeDeep(cycBase, undefined), /cyclic config object/);
+
+    const cycNested: Record<string, unknown> = { nested: {} };
+    (cycNested['nested'] as Record<string, unknown>)['back'] = cycNested;
+    assert.throws(() => mergeDeep(cycNested, { nested: { x: 1 } }), /cyclic config object/);
+    assert.throws(() => mergeDeep(cycBase, { self: { x: 1 } }), /cyclic config object/);
+    assert.throws(() => mergeDeep({ self: { x: 1 } }, cycOverride), /cyclic config object/);
+
+    const cycArr: unknown[] = [];
+    cycArr.push(cycArr);
+    assert.throws(() => mergeDeep({ list: cycArr }, undefined), /cyclic config object/);
+
+    const shared = { x: 1 };
+    assert.deepEqual(mergeDeep({}, { a: shared, b: shared }), { a: { x: 1 }, b: { x: 1 } });
+  });
+
+  it('rejects null or non-object config sections cleanly in resolveConfig and updateConfig', () => {
+    assert.throws(() => resolveConfig({ priceAxis: null } as unknown as DeepPartial<ChartConfig>), /invalid priceAxis config/);
+    assert.throws(() => resolveConfig({ priceAxis: { labels: null } } as unknown as DeepPartial<ChartConfig>), /invalid priceAxis\.labels config/);
+    assert.throws(() => resolveConfig({ priceAxis: { lines: null } } as unknown as DeepPartial<ChartConfig>), /invalid priceAxis\.lines config/);
+    const chart = createChart({ document: new MockDocument(), config: { wasm: false } });
+    assert.throws(() => chart.updateConfig({ priceAxis: null } as unknown as DeepPartial<ChartConfig>), /invalid priceAxis config/);
+    assert.equal(chart.getConfig().priceAxis.visible, true);
+    chart.destroy();
   });
 });

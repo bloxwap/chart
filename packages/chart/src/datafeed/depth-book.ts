@@ -153,8 +153,10 @@ function runNow(run: () => void): void {
 }
 
 function isValidDelta(delta: DepthDelta): boolean {
-  return Number.isSafeInteger(delta.firstUpdateId) && Number.isSafeInteger(delta.finalUpdateId) &&
-    delta.firstUpdateId <= delta.finalUpdateId;
+  return delta !== null && typeof delta === 'object' &&
+    Number.isSafeInteger(delta.firstUpdateId) && Number.isSafeInteger(delta.finalUpdateId) &&
+    delta.firstUpdateId <= delta.finalUpdateId &&
+    Array.isArray(delta.bids) && Array.isArray(delta.asks);
 }
 
 /**
@@ -287,6 +289,11 @@ export function createDepthBookManager(options: DepthBookManagerOptions): DepthB
     }
     fetching = false;
     if (disposed) return;
+    if (snapshot === null || typeof snapshot !== 'object' || !Array.isArray(snapshot.bids) || !Array.isArray(snapshot.asks)) {
+      retryAtMs = now() + Math.min(maxBackoffMs, backoffMs * 2 ** failures++);
+      report(new Error('chart-ts: depth snapshot must be an object with bids and asks arrays'));
+      return;
+    }
     if (!Number.isSafeInteger(snapshot.lastUpdateId) || snapshot.lastUpdateId < 0) {
       retryAtMs = now() + Math.min(maxBackoffMs, backoffMs * 2 ** failures++);
       report(new Error(`chart-ts: depth snapshot lastUpdateId must be a nonnegative safe integer, got ${snapshot.lastUpdateId}`));

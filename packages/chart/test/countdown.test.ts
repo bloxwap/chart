@@ -381,4 +381,10 @@ describe('refreshOverlay and the chart clock', () => {
     assert.ok(value >= before && value <= Date.now());
     wall.destroy();
   });
+
+  it('clamps non-finite countdown durations to 00:00 (FUZZ-014)', () => {
+    assert.equal(formatCountdown(Number.POSITIVE_INFINITY), '00:00');
+    assert.equal(formatCountdown(Number.NEGATIVE_INFINITY), '00:00');
+    assert.equal(formatCountdown(Number.NaN), '00:00');
+  });
 });

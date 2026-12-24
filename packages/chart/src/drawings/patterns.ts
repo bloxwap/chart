@@ -140,8 +140,10 @@ const MAX_CYCLES = 400;
 function visibleCycles(v: FullView, originX: number, periodPx: number): number[] {
   const lo = Math.ceil((0 - originX) / periodPx);
   const hi = Math.floor((v.width - originX) / periodPx);
+  const start = Math.max(lo, hi - MAX_CYCLES);
+  if (!(start <= hi && Number.isSafeInteger(start) && Number.isSafeInteger(hi))) return [];
   const out: number[] = [];
-  for (let k = Math.max(lo, hi - MAX_CYCLES); k <= hi; k++) out.push(k);
+  for (let k = start; k <= hi; k++) out.push(k);
   return out;
 }
 

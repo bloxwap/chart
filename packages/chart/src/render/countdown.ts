@@ -25,7 +25,7 @@ const MONTH_MS = 30.436875 * DAY_MS;
  * bar reads `00:00` only once it has closed; negative input clamps to `00:00`.
  */
 export function formatCountdown(ms: number): string {
-  const total = ms > 0 ? Math.ceil(ms / 1000) : 0;
+  const total = Number.isFinite(ms) && ms > 0 ? Math.ceil(ms / 1000) : 0;
   const seconds = total % 60;
   const minutes = Math.floor(total / 60) % 60;
   const hours = Math.floor(total / 3600) % 24;

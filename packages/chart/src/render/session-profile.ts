@@ -119,11 +119,15 @@ interface ResolvedSessionLevelsOptions extends ResolvedSessionProfileOptions {
   showLabels: boolean;
 }
 
+function positiveInt(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) ? Math.max(1, Math.floor(value)) : fallback;
+}
+
 function resolveProfileOptions(o: SessionProfileOptions): ResolvedSessionProfileOptions {
   return {
     mode: o.mode ?? 'volume',
-    rows: Math.max(1, Math.floor(o.rows ?? 24)),
-    sessionMs: o.sessionMs ?? DEFAULT_SESSION_MS,
+    rows: positiveInt(o.rows, 24),
+    sessionMs: o.sessionMs !== undefined && Number.isFinite(o.sessionMs) && o.sessionMs > 0 ? o.sessionMs : DEFAULT_SESSION_MS,
     composite: o.composite ?? false,
     valueAreaPercent: o.valueAreaPercent ?? DEFAULT_VALUE_AREA_PERCENT,
     showValueArea: o.showValueArea ?? true,
@@ -347,7 +351,7 @@ export function createSessionLevelsPrimitive(options: SessionLevelsOptions = {})
   const resolved: ResolvedSessionLevelsOptions = {
     ...resolveProfileOptions(options),
     enabled: true,
-    sessions: Math.max(1, Math.floor(options.sessions ?? 1)),
+    sessions: positiveInt(options.sessions, 1),
     showLabels: options.showLabels ?? true,
   };
   return { draw: (ctx, target) => drawSessionLevels(ctx, target, resolved) };
@@ -365,7 +369,7 @@ export function attachSessionProfile(chart: Chart, options: SessionProfileAttach
   const levels: ResolvedSessionLevelsOptions = {
     ...profile,
     enabled: options.projectLevels ?? true,
-    sessions: Math.max(1, Math.floor(options.projectedSessions ?? 1)),
+    sessions: positiveInt(options.projectedSessions, 1),
     showLabels: options.showLabels ?? true,
   };
   const pane = chart.addPane({
@@ -382,7 +386,7 @@ export function attachSessionProfile(chart: Chart, options: SessionProfileAttach
       Object.assign(profile, resolveProfileOptions({ ...options, ...next }));
       Object.assign(levels, profile, {
         enabled: next.projectLevels ?? options.projectLevels ?? true,
-        sessions: Math.max(1, Math.floor(next.projectedSessions ?? options.projectedSessions ?? 1)),
+        sessions: positiveInt(next.projectedSessions ?? options.projectedSessions, 1),
         showLabels: next.showLabels ?? options.showLabels ?? true,
       });
       if (next.width !== undefined) pane.setWidth(next.width);

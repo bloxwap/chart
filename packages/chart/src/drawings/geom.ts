@@ -45,7 +45,8 @@ function affineInverse(f: (v: number) => number): (p: number) => number {
 }
 
 function fallbackTime(time: number): string {
-  return new Date(time * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  const d = new Date(time * 1000);
+  return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 16).replace('T', ' ') : '';
 }
 
 const resolvedViews = new WeakSet<DrawingView>();
@@ -239,12 +240,13 @@ export function duration(seconds: number): string {
  */
 export function timeAt(candles: readonly Candle[], index: number): number | null {
   const n = candles.length;
-  if (n === 0) return null;
+  if (n === 0 || !Number.isFinite(index)) return null;
   const i = Math.round(index);
   if (i >= 0 && i < n) return candles[i]!.time;
   if (n === 1) return candles[0]!.time;
   const step = i < 0 ? candles[1]!.time - candles[0]!.time : candles[n - 1]!.time - candles[n - 2]!.time;
-  return i < 0 ? candles[0]!.time + i * step : candles[n - 1]!.time + (i - n + 1) * step;
+  const t = i < 0 ? candles[0]!.time + i * step : candles[n - 1]!.time + (i - n + 1) * step;
+  return Number.isFinite(t) ? t : null;
 }
 
 /** Sum of volume for bars in `[from, to]` (inclusive, clamped). */
@@ -267,7 +269,7 @@ export function compact(v: number): string {
 
 /** Bar index nearest a data point, clamped into the dataset (or -1 without data). */
 export function clampIndex(candles: readonly Candle[], index: number): number {
-  if (candles.length === 0) return -1;
+  if (candles.length === 0 || !Number.isFinite(index)) return -1;
   return Math.min(candles.length - 1, Math.max(0, Math.round(index)));
 }
 

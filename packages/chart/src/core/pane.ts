@@ -27,14 +27,20 @@ export const MAIN_PANE_WEIGHT = 3;
  * as 1; empty input yields an empty layout.
  */
 export function layoutPanes(specs: readonly PaneSpec[], totalHeight: number): PaneLayout[] {
-  if (specs.length === 0 || totalHeight <= 0) return [];
-  const weight = (s: PaneSpec): number => (s.weight > 0 ? s.weight : 1);
-  const totalWeight = specs.reduce((sum, s) => sum + weight(s), 0);
+  if (specs.length === 0 || !(Number.isFinite(totalHeight) && totalHeight > 0)) return [];
+  const weight = (s: PaneSpec): number => (Number.isFinite(s.weight) && s.weight > 0 ? s.weight : 1);
+  let totalWeight = 0;
+  for (const s of specs) totalWeight += weight(s);
+  const scale = Number.isFinite(totalWeight) ? 1 : 1 / Number.MAX_VALUE;
+  if (scale !== 1) {
+    totalWeight = 0;
+    for (const s of specs) totalWeight += weight(s) * scale;
+  }
   const layouts: PaneLayout[] = [];
   let y = 0;
   specs.forEach((spec, i) => {
     const height =
-      i === specs.length - 1 ? totalHeight - y : Math.floor((totalHeight * weight(spec)) / totalWeight);
+      i === specs.length - 1 ? totalHeight - y : Math.floor(totalHeight * ((weight(spec) * scale) / totalWeight));
     layouts.push({ ...spec, y, height });
     y += height;
   });

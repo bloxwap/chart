@@ -162,7 +162,7 @@ function rampSpec(colorLow: string, colorHigh: string, opacity: number, shape: H
     { at: 1, color: parseColor(colorHigh) ?? parseColor(DEFAULT_HEATMAP_COLOR_HIGH)! },
   ];
   const p3 = stops.some((stop) => stop.color.space === 'display-p3');
-  const unit = (v: number) => Math.min(1, Math.max(0, v));
+  const unit = (v: number) => (!(v > 0) ? 0 : v > 1 ? 1 : v);
   const peak = unit(opacity);
   const floor = unit(shape.minOpacity ?? DEFAULT_HEATMAP_MIN_OPACITY);
   const steps: RampStep[] = [];
@@ -213,6 +213,10 @@ export function heatmapRampRGBA(colorLow: string, colorHigh: string, opacity: nu
   return rampFromSpec(rampSpec(colorLow, colorHigh, opacity, shape)).lutRGBA;
 }
 
+function finiteInt(v: number | undefined, fallback: number): number {
+  return v !== undefined && Number.isFinite(v) ? Math.max(1, Math.floor(v)) : fallback;
+}
+
 function resolveHeatmapOptions(o: HeatmapOptions): ResolvedHeatmapOptions {
   const colorLow = o.colorLow ?? DEFAULT_HEATMAP_COLOR_LOW;
   const colorHigh = o.colorHigh ?? DEFAULT_HEATMAP_COLOR_HIGH;
@@ -220,10 +224,10 @@ function resolveHeatmapOptions(o: HeatmapOptions): ResolvedHeatmapOptions {
   const shape: HeatmapRampShape = { stops: o.stops, minOpacity: o.minOpacity };
   const { lut, lutRGBA } = rampFromSpec(rampSpec(colorLow, colorHigh, opacity, shape));
   return {
-    bucketMs: Math.max(1, Math.floor(o.bucketMs ?? DEFAULT_HEATMAP_BUCKET_MS)),
-    maxBuckets: Math.max(1, Math.floor(o.maxBuckets ?? DEFAULT_HEATMAP_MAX_BUCKETS)),
-    maxLevels: Math.max(1, Math.floor(o.maxLevels ?? DEFAULT_HEATMAP_MAX_LEVELS)),
-    gamma: Math.max(0.05, o.gamma ?? DEFAULT_HEATMAP_GAMMA),
+    bucketMs: finiteInt(o.bucketMs, DEFAULT_HEATMAP_BUCKET_MS),
+    maxBuckets: finiteInt(o.maxBuckets, DEFAULT_HEATMAP_MAX_BUCKETS),
+    maxLevels: finiteInt(o.maxLevels, DEFAULT_HEATMAP_MAX_LEVELS),
+    gamma: o.gamma !== undefined && Number.isFinite(o.gamma) ? Math.max(0.05, o.gamma) : DEFAULT_HEATMAP_GAMMA,
     lut,
     lutRGBA,
   };
@@ -447,9 +451,9 @@ function drawHeatmap(
       const yB = linY !== null ? baseY + (bandLow - scaleMin) * yPerUnit : ps.priceToY(bandLow);
       const yTop = yA < yB ? yA : yB;
       const yBottom = yA > yB ? yA : yB;
+      if (!(yBottom > 0 && yTop < rows)) continue;
       const r0 = Math.max(0, Math.floor(yTop));
-      let r1 = Math.min(rows, Math.ceil(yBottom));
-      if (r1 <= r0) r1 = r0 + 1;
+      const r1 = Math.min(rows, Math.max(r0 + 1, Math.ceil(yBottom)));
       for (let r = r0; r < r1; r++) if (step > grid[r]!) grid[r] = step;
       if (r0 < lo) lo = r0;
       if (r1 - 1 > hi) hi = r1 - 1;

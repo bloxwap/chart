@@ -168,7 +168,7 @@ export const ghostFeedDrawing = /*#__PURE__*/ drawing('ghost-feed', 2, (_p, v, p
       const hi = dir === 1 ? maxIdx - s.index : s.index - minIdx;
       const jStart = Math.max(1, Math.ceil(lo));
       const jEnd = Math.min(bars, Math.floor(hi), jStart + (MAX_GHOST_CANDLES - emitted) - 1);
-      if (jStart > jEnd) continue;
+      if (!(jStart <= jEnd && Number.isSafeInteger(jEnd))) continue;
       let open = s.price + ((e.price - s.price) * (jStart - 1)) / bars;
       for (let j = jStart; j <= jEnd; j++) {
         const close = s.price + ((e.price - s.price) * j) / bars;

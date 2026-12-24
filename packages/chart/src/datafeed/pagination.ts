@@ -156,6 +156,9 @@ export async function pageHistory(options: LoadHistoryOptions): Promise<HistoryR
   for (const [name, value] of [['pageSize', pageSize], ['maxEmptyPages', maxEmptyPages]] as const) {
     if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`chart-ts: ${name} must be a positive integer, got ${value}`);
   }
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || !Number.isFinite(options.countBack)) {
+    return { bars: [], exhausted: true };
+  }
   const wanted = Math.min(Math.floor(options.countBack), barsInWindow(intervalMs, fromMs, toMs));
   const pages: Candle[][] = [];
   let total = 0;
@@ -184,7 +187,12 @@ export async function pageHistory(options: LoadHistoryOptions): Promise<HistoryR
       break;
     }
     // Past an empty page the next window ends before this one; otherwise before the earliest bar.
-    endMs = (page.length === 0 ? span.fromMs : candleTimeMs(page[0]!)) - 1;
+    const nextEndMs = (page.length === 0 ? span.fromMs : candleTimeMs(page[0]!)) - 1;
+    if (!(nextEndMs < endMs)) {
+      exhausted = true;
+      break;
+    }
+    endMs = nextEndMs;
   }
   // Pages arrive newest first; copy each once into chronological order.
   const rows = new Array<Candle>(total);

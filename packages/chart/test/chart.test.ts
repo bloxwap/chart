@@ -407,3 +407,53 @@ describe('direction-colored indicators follow the series', () => {
     chart.destroy();
   });
 });
+
+describe('Chart fuzz robustness regressions', () => {
+  it('handles NaN crosshair in drawStatusLine and NaN coords in snapPoint (FUZZ-006)', () => {
+    const chart = createChart({
+      document: new MockDocument(),
+      config: { wasm: false, data: candles(10), statusLine: { visible: true } },
+    });
+    assert.doesNotThrow(() => chart.setCrosshair(Number.NaN, 100));
+    const snappedX = chart.snapPoint(Number.NaN, 100, 'strong');
+    assert.ok(Number.isNaN(snappedX.index));
+    const snappedY = chart.snapPoint(100, Number.NaN, 'strong');
+    assert.ok(Number.isNaN(snappedY.price));
+    chart.destroy();
+  });
+
+  it('rejects non-finite draft points and keeps drawings finite in translateDrawing (FUZZ-007)', () => {
+    const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: candles(10) } });
+    assert.throws(
+      () => chart.setDraft({ name: 'anchored-vwap', points: [{ index: Number.NaN, price: 100 }] }),
+      /must be finite/,
+    );
+    const id = chart.addDrawing({ name: 'anchored-vwap', points: [{ index: 2, price: 100 }] });
+    assert.equal(chart.translateDrawing(id, Number.NaN, 0), false);
+    assert.equal(chart.translateDrawing(id, 0, Number.POSITIVE_INFINITY), false);
+    assert.deepEqual(chart.getDrawing(id)!.points, [{ index: 2, price: 100 }]);
+    const farId = chart.addDrawing({ name: 'hline', points: [{ index: 1e307, price: 100 }] });
+    assert.equal(chart.translateDrawing(farId, 1.5e308, 0), false);
+    assert.deepEqual(chart.getDrawing(farId)!.points, [{ index: 1e307, price: 100 }]);
+    chart.destroy();
+
+    const zero = createChart({ document: new MockDocument(), config: { wasm: false, width: 800, height: 0, data: candles(10) } });
+    const zid = zero.addDrawing({ name: 'anchored-vwap', points: [{ index: 2, price: 100 }] });
+    assert.equal(zero.translateDrawing(zid, 10, 10), false);
+    assert.deepEqual(zero.getDrawing(zid)!.points, [{ index: 2, price: 100 }]);
+    zero.destroy();
+  });
+
+  it('guards addPane/setWeight/setWidth and indicatorPaneWeight against NaN/Infinity (FUZZ-014)', () => {
+    const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: candles(10) } });
+    const left = chart.addPane({ placement: 'left', width: Number.NaN });
+    const stacked = chart.addPane({ placement: 'stacked', weight: Number.POSITIVE_INFINITY });
+    assert.ok(Number.isFinite(chart.plotArea.left) && Number.isFinite(chart.plotArea.width) && Number.isFinite(chart.plotArea.height));
+    left.setWidth(Number.POSITIVE_INFINITY);
+    stacked.setWeight(Number.NaN);
+    chart.addIndicator({ name: 'rsi' });
+    chart.updateConfig({ indicatorPaneWeight: Number.POSITIVE_INFINITY });
+    assert.ok(Number.isFinite(chart.plotArea.left) && Number.isFinite(chart.plotArea.width) && Number.isFinite(chart.plotArea.height));
+    chart.destroy();
+  });
+});

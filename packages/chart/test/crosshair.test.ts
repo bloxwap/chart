@@ -29,4 +29,9 @@ describe('Crosshair', () => {
     c.update(scale.indexToX(5, 10), 0);
     assert.equal(c.snappedIndex(scale, 10), 5);
   });
+  it('snappedIndex returns -1 when x is NaN (FUZZ-006)', () => {
+    const c = new Crosshair();
+    c.update(Number.NaN, 50);
+    assert.equal(c.snappedIndex(new TimeScale(10, 100), 10), -1);
+  });
 });
