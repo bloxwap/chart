@@ -126,7 +126,7 @@ export function decodeBase64(input: string): Uint8Array {
   return out;
 }
 
-function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
+function wrapExports(raw: RawKernelExports): WasmKernels {
   let view = new Float32Array(raw.memory.buffer);
 
   const ensureCapacity = (bytes: number): void => {
@@ -155,7 +155,7 @@ function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
   };
 
   return {
-    usingSimd,
+    usingSimd: true,
     minmax(values: Float32Array): { min: number; max: number } {
       writeInput(values);
       const [min, max] = raw.minmax_f32(0, values.length);
@@ -198,7 +198,7 @@ export async function initWasm(options: WasmInitOptions = {}): Promise<WasmKerne
       ? await WebAssembly.compile(options.moduleBytes)
       : await (cachedModule ??= WebAssembly.compile(decodeBase64(KERNELS_BASE64)));
     const instance = await WebAssembly.instantiate(module, {});
-    return wrapExports(instance.exports as unknown as RawKernelExports, true);
+    return wrapExports(instance.exports as unknown as RawKernelExports);
   } catch {
     return null;
   }

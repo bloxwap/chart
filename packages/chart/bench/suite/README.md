@@ -32,11 +32,11 @@ Fisher–Yates shuffle. Every registered built-in indicator is discovered from
 BUILTIN_INDICATORS and computed with its default parameters. A proxy probe detects
 which definitions actually invoke kernels; only those receive a WASM comparison.
 Speedup is scalar median / WASM median, including marshalling for indicators.
-The raw kernel group covers all six function exports, typed-array JS equivalents
+The raw kernel group covers all five function exports, typed-array JS equivalents
 for the five algorithms, wrapper costs, object extraction and each copy direction.
 JS rolling extrema use a linear monotonic queue, not a quadratic window scan.
 JS calculations use double intermediates and WASM uses f32, so timings do not imply
-bit-identical numerical results. Minmax's scalar WASM export is shown separately.
+bit-identical numerical results.
 
 Ingestion separates DataStore from chart append/prepend work, page normalization,
 full-history pagination, and datafeed-chart loadMore. The immediate mock fetcher

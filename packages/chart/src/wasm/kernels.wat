@@ -78,32 +78,6 @@
     (return (local.get $min) (local.get $max)))
 
   ;; ---------------------------------------------------------------------------
-  ;; minmax_f32_scalar(ptr, len) -> (f32, f32)
-  ;; Scalar fallback export for engines without SIMD.
-  ;; ---------------------------------------------------------------------------
-  (func $minmax_f32_scalar (export "minmax_f32_scalar") (param $ptr i32) (param $len i32) (result f32 f32)
-    (local $p i32)
-    (local $end i32)
-    (local $min f32)
-    (local $max f32)
-    (local $v f32)
-    (if (i32.eqz (local.get $len))
-      (then (return (f32.const nan) (f32.const nan))))
-    (local.set $min (f32.load (local.get $ptr)))
-    (local.set $max (local.get $min))
-    (local.set $p (i32.add (local.get $ptr) (i32.const 4)))
-    (local.set $end (i32.add (local.get $ptr) (i32.shl (local.get $len) (i32.const 2))))
-    (block $done
-      (loop $loop
-        (br_if $done (i32.ge_u (local.get $p) (local.get $end)))
-        (local.set $v (f32.load (local.get $p)))
-        (local.set $min (f32.min (local.get $min) (local.get $v)))
-        (local.set $max (f32.max (local.get $max) (local.get $v)))
-        (local.set $p (i32.add (local.get $p) (i32.const 4)))
-        (br $loop)))
-    (return (local.get $min) (local.get $max)))
-
-  ;; ---------------------------------------------------------------------------
   ;; sma_f32(src, dst, len, period)
   ;; Simple moving average. dst[i] = NaN for i < period - 1.
   ;; Sliding-window update in f64; round to f32 on store.
