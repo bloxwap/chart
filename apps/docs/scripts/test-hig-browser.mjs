@@ -21,7 +21,7 @@ function waitForPreviewOrigin(child, timeoutMs = 15_000) {
     const detail = () => stderr.trim() || stdout.trim();
     const onStdout = (chunk) => {
       stdout += chunk.toString();
-      const match = stdout.match(/localhost:(\d+)/);
+      const match = stdout.match(/localhost:(\d+)\//);
       if (match) {
         cleanup();
         child.stdout.resume();
@@ -206,21 +206,24 @@ try {
   assert.match(demo.chartLabel, /Random walk.*\d+ bars loaded.*Latest close/);
   assert.match(demo.font, /Bloxwap Sans/);
   assert.ok(await sameColor(page.frames().find(f => f !== page.mainFrame()), demo.panel, cssColor('surface')), `demo panel ${demo.panel}`);
+  await waitForHydration(page, page.locator('.chart-preview'));
   const fullscreenToggle = page.getByRole('button', { name: 'Fullscreen', exact: true });
   if (await fullscreenToggle.count()) {
     await fullscreenToggle.click();
     await page.waitForFunction(() => document.fullscreenElement?.classList.contains('chart-preview'));
     const exit = page.locator('.chart-preview').getByRole('button', { name: 'Exit fullscreen', exact: true });
     await exit.waitFor();
+    await page.waitForFunction(() => document.activeElement?.textContent?.includes('Exit fullscreen'));
     assert.equal(await exit.evaluate(el => el === document.activeElement), true, 'Fullscreen moves focus to its Exit control');
     await exit.click();
     await page.waitForFunction(() => document.fullscreenElement === null);
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Fullscreen');
     assert.equal(await fullscreenToggle.evaluate(el => el === document.activeElement), true, 'Fullscreen restores focus to its entering control');
   }
   await frame.locator('button[title="Settings"]').click();
   await frame.getByRole('dialog', { name: 'Chart settings' }).waitFor();
   await page.keyboard.press('Escape');
-  assert.equal(await frame.getByRole('dialog', { name: 'Chart settings' }).isVisible(), false);
+  await frame.getByRole('dialog', { name: 'Chart settings' }).waitFor({ state: 'hidden' });
   await frame.locator('#chart').hover({ position: { x: 180, y: 160 } });
   await page.mouse.wheel(0, -120);
   await page.waitForFunction(() => {

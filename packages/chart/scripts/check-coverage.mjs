@@ -220,7 +220,7 @@ if (tests.length === 0) {
   process.exit(1);
 }
 
-// Files that mutate process-wide globals (GlobalRegistrator, --expose-gc, process.env, process.on('unhandledRejection')) stay in isolated processes.
+// Files that mutate process-wide globals (GlobalRegistrator, --expose-gc, Date timers, module warning flags, process.env, process.on('unhandledRejection')) stay in isolated processes.
 const ISOLATED_TESTS = new Set([
   'react.test.js',
   'polish-scheduling-react.test.js',
@@ -228,8 +228,12 @@ const ISOLATED_TESTS = new Set([
   'integration-polish.test.js',
   'audit-compat.test.js',
   'candle-invariants.test.js',
+  'countdown.test.js',
   'datafeed-chart.test.js',
   'depth-book.test.js',
+  'fuzz-regressions.test.js',
+  'live-bar-folder.test.js',
+  'security-regressions.test.js',
 ]);
 
 if (mode === 'test') {
