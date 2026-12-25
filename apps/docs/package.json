@@ -1,6 +1,6 @@
 {
   "name": "@bloxwap/chart-docs",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,7 @@
     "postinstall": "fumadocs-mdx"
   },
   "dependencies": {
-    "@bloxwap/chart": "0.5.2",
+    "@bloxwap/chart": "0.5.3",
     "@bloxwap/font": "0.1.2",
     "@bloxwap/hig": "0.2.0",
     "fumadocs-core": "16.20.6",

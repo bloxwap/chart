@@ -75,7 +75,7 @@ Configure the GitHub `npm-release` environment with required reviewers before re
    - `packages/chart/package.json` (`version`) and `packages/chart/src/index.ts` (`version` export — a test fails if they disagree).
    - Root `package.json` (`overrides["@bloxwap/hig"]["@bloxwap/chart"]`), workspace consumers (`apps/docs/package.json`, `apps/playground/package.json`), and `bun.lock` via `bun install` (`bun run lint` / `apps/docs/scripts/hig-tokens.mjs --check` fails if the HIG chart peer override or `bun.lock` disagrees).
    - Release-status and machine-readable doc strings in `README.md`, `packages/chart/README.md`, `apps/docs/content/docs/index.mdx`, `apps/docs/content/docs/getting-started.mdx`, `apps/docs/public/llms.txt`, `apps/docs/public/openapi.json`, and `docs/hig-adoption/README.md`.
-2. Create a GitHub release tagged `v<version>`, for example `v0.5.2`. The workflow fails if the tag and the package version disagree.
+2. Create a GitHub release tagged `v<version>`, for example `v0.5.3`. The workflow fails if the tag and the package version disagree.
 3. The workflow builds, runs the full test suite and invariants, and publishes. Versions with `-alpha`, `-beta`, or `-rc` go to that npm dist-tag, other prereleases to `prerelease`, and everything else to `latest`.
 
 See the [repository](https://github.com/bloxwap/chart) for the source and MIT license.
