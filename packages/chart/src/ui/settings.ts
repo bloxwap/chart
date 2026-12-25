@@ -6,7 +6,8 @@ import { scaleFontSize } from '../render/scale-font.js';
 import { CHART_THEMES, type ThemeName } from '../themes.js';
 import { DOWN_COLOR, UP_COLOR } from '../indicators/types.js';
 import type { UIDocument, UIElement, UIEvent, UITextInput } from './host.js';
-import { el, iconButton } from './menu.js';
+import { ICON_UNDO, ICON_X } from './icon-bodies.js';
+import { el, svgIconButton } from './menu.js';
 import { injectStyles } from './styles.js';
 import { matchesSettingsSearch } from './settings-search.js';
 
@@ -101,7 +102,7 @@ export function createChartSettings(options: ChartSettingsOptions): ChartSetting
   const head = el(doc, 'header', 'cts-settings-head');
   const heading = el(doc, 'div');
   heading.append(el(doc, 'h2', '', 'Chart settings'), el(doc, 'p', '', 'Make this chart your own. Changes apply live.'));
-  const closeButton = iconButton(doc, 'x', 'Close settings', 20);
+  const closeButton = svgIconButton(doc, ICON_X, 'Close settings', 20);
   closeButton.setAttribute('aria-label', 'Close settings');
   head.append(heading, closeButton);
   const searchBar = el(doc, 'div', 'cts-settings-search');
@@ -114,7 +115,7 @@ export function createChartSettings(options: ChartSettingsOptions): ChartSetting
   search.setAttribute('maxlength', '100');
   search.setAttribute('aria-controls', `${id}-body`);
   search.placeholder = 'Search settings…';
-  const clearSearchButton = iconButton(doc, 'x', 'Clear settings search', 16);
+  const clearSearchButton = svgIconButton(doc, ICON_X, 'Clear settings search', 16);
   clearSearchButton.setAttribute('aria-label', 'Clear settings search');
   clearSearchButton.setAttribute('hidden', '');
   searchBar.append(search, clearSearchButton);
@@ -317,7 +318,7 @@ export function createChartSettings(options: ChartSettingsOptions): ChartSetting
       color(pair, `volume-${key}`, label, () => { const value = get().volume[key]; return value === token ? get().series[series] : value; },
         (v) => change({ volume: { [key]: v } }), on);
     }
-    const follow = iconButton(doc, 'undo', 'Use the candle colors', 18) as Control;
+    const follow = svgIconButton(doc, ICON_UNDO, 'Use the candle colors', 18) as Control;
     follow.setAttribute('aria-label', 'Use the candle colors for volume');
     syncers.push(() => { const { overlay, upColor, downColor } = get().volume; follow.disabled = !overlay || (upColor === UP_COLOR && downColor === DOWN_COLOR); });
     follow.addEventListener('click', () => change({ volume: { upColor: UP_COLOR, downColor: DOWN_COLOR } }));

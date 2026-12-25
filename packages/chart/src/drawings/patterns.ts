@@ -68,9 +68,9 @@ function harmonic(name: string, cypher: boolean): DrawingDef {
 }
 
 /** XABCD harmonic pattern (5 points). */
-export const xabcdDrawing = harmonic('xabcd', false);
+export const xabcdDrawing = /*#__PURE__*/ harmonic('xabcd', false);
 /** Cypher harmonic pattern (5 points). */
-export const cypherDrawing = harmonic('cypher', true);
+export const cypherDrawing = /*#__PURE__*/ harmonic('cypher', true);
 
 /** ABCD pattern (4 points). */
 export const abcdDrawing = /*#__PURE__*/ drawing('abcd', 4, (p, _v, pts) => {
@@ -123,15 +123,15 @@ function elliott(name: string, labels: readonly string[]): DrawingDef {
 }
 
 /** Elliott impulse wave (12345), 6 points. */
-export const elliottImpulseDrawing = elliott('elliott-impulse', ['', '1', '2', '3', '4', '5']);
+export const elliottImpulseDrawing = /*#__PURE__*/ elliott('elliott-impulse', ['', '1', '2', '3', '4', '5']);
 /** Elliott correction wave (ABC), 4 points. */
-export const elliottCorrectionDrawing = elliott('elliott-correction', ['', 'A', 'B', 'C']);
+export const elliottCorrectionDrawing = /*#__PURE__*/ elliott('elliott-correction', ['', 'A', 'B', 'C']);
 /** Elliott triangle wave (ABCDE), 6 points. */
-export const elliottTriangleDrawing = elliott('elliott-triangle', ['', 'A', 'B', 'C', 'D', 'E']);
+export const elliottTriangleDrawing = /*#__PURE__*/ elliott('elliott-triangle', ['', 'A', 'B', 'C', 'D', 'E']);
 /** Elliott double combo wave (WXY), 4 points. */
-export const elliottDoubleComboDrawing = elliott('elliott-double-combo', ['', 'W', 'X', 'Y']);
+export const elliottDoubleComboDrawing = /*#__PURE__*/ elliott('elliott-double-combo', ['', 'W', 'X', 'Y']);
 /** Elliott triple combo wave (WXYXZ), 6 points. */
-export const elliottTripleComboDrawing = elliott('elliott-triple-combo', ['', 'W', 'X', 'Y', 'X', 'Z']);
+export const elliottTripleComboDrawing = /*#__PURE__*/ elliott('elliott-triple-combo', ['', 'W', 'X', 'Y', 'X', 'Z']);
 
 /** Max repetitions a cycle tool draws per frame. */
 const MAX_CYCLES = 400;
@@ -140,8 +140,10 @@ const MAX_CYCLES = 400;
 function visibleCycles(v: FullView, originX: number, periodPx: number): number[] {
   const lo = Math.ceil((0 - originX) / periodPx);
   const hi = Math.floor((v.width - originX) / periodPx);
+  const start = Math.max(lo, hi - MAX_CYCLES);
+  if (!(start <= hi && Number.isSafeInteger(start) && Number.isSafeInteger(hi))) return [];
   const out: number[] = [];
-  for (let k = Math.max(lo, hi - MAX_CYCLES); k <= hi; k++) out.push(k);
+  for (let k = start; k <= hi; k++) out.push(k);
   return out;
 }
 
@@ -173,14 +175,19 @@ export const timeCyclesDrawing = /*#__PURE__*/ drawing('time-cycles', 2, ([a, b]
     }));
   });
 
+/** Max samples emitted by {@link sineLineDrawing} per frame. */
+const MAX_SINE_POINTS = 4_000;
+
 /** Sine line (2 points): a at a crest/trough, b half a period later. */
 export const sineLineDrawing = /*#__PURE__*/ drawing('sine-line', 2, ([a, b], v) => {
     const half = b!.x - a!.x;
     if (Math.abs(half) < 1) return [seg(a!, b!)];
+    if (!(Number.isFinite(v.width) && v.width > 0)) return [];
     const amp = (b!.y - a!.y) / 2;
     const cy = (a!.y + b!.y) / 2;
+    const step = Math.max(2, v.width / MAX_SINE_POINTS);
     const pts: Pt[] = [];
-    for (let x = 0; x <= v.width; x += 2) {
+    for (let x = 0; x <= v.width; x += step) {
       pts.push({ x, y: cy - amp * Math.cos((Math.PI * (x - a!.x)) / half) });
     }
     return [poly(pts)];

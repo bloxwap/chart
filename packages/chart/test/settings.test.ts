@@ -1,15 +1,21 @@
-import { after, describe, it } from 'node:test';
+import { after, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window, type HTMLInputElement, type HTMLSelectElement } from 'happy-dom';
 import { createChart, MockDocument, MockCanvas, MockContext2D, PriceScale, TimeScale, resolveConfig, type Candle } from '../dist/index.js';
 import { drawCandlesticks } from '../dist/series/candlestick.js';
 import { createChartSettings, createDrawingToolbar, type UIDocument, type UIElement } from '../dist/ui/index.js';
 import { matchesSettingsSearch } from '../dist/ui/settings-search.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const data: Candle[] = Array.from({ length: 200 }, (_, i) => ({ time: 1700000000 + i * 60, open: 100 + i, high: 104 + i, low: 98 + i, close: 102 + i, volume: 1000 }));
 const near = (a: number, b: number): void => { assert.ok(Math.abs(a - b) < 1e-7, `${a} ≠ ${b}`); };
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+const activeCleanups: (() => void)[] = [];
+afterEach(() => { while (activeCleanups.length > 0) activeCleanups.pop()!(); });
+after(async () => {
+  while (activeCleanups.length > 0) activeCleanups.pop()!();
+  await Promise.all(windows.splice(0).map((win) => win.happyDOM.close()));
+});
 
 describe('price settings', () => {
   it('round-trips all scale modes, inverted axes and negative/zero data', () => {
@@ -149,6 +155,7 @@ describe('candle settings', () => {
 
 function mount(withExtras = false) {
   const win = new Window({ url: 'http://localhost/' }); windows.push(win);
+  stubWindowTimers(win);
   const doc = win.document, trigger = doc.createElement('button'); doc.body.append(trigger);
   const chart = createChart({ document: new MockDocument(), config: { wasm: false, data, series: { upColor: 'color(display-p3 0 1 0.55)' } } });
   let changed = 0;
@@ -156,6 +163,13 @@ function mount(withExtras = false) {
   extraContent.innerHTML = '<button type="button">Live feed</button><button type="button">Navigation arrows</button>';
   const settings = createChartSettings({ chart, document: doc as unknown as UIDocument, trigger: trigger as unknown as UIElement,
     ...(withExtras ? { extraContent: extraContent as unknown as UIElement } : {}), onChange: () => { changed++; } });
+  let destroyed = false;
+  const origDestroy = settings.destroy.bind(settings);
+  settings.destroy = () => { if (!destroyed) { destroyed = true; origDestroy(); } };
+  activeCleanups.push(() => {
+    settings.destroy();
+    chart.destroy();
+  });
   const input = (name: string) => doc.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
   const select = (name: string, value: string) => { const node = doc.querySelector<HTMLSelectElement>(`[name="${name}"]`)!; node.value = value; node.dispatchEvent(new win.Event('change')); };
   const check = (name: string) => input(name).click();
@@ -312,6 +326,10 @@ describe('unified settings card', () => {
       overlay: overlay as unknown as UIElement, rail: rail as unknown as UIElement,
       scheduler: { now: () => 0, request: (fn) => { callbacks.set(++seq, fn); return seq; }, cancel: (id) => { callbacks.delete(id); } },
     });
+    let tbDestroyed = false;
+    const origTbDestroy = toolbar.destroy.bind(toolbar);
+    toolbar.destroy = () => { if (!tbDestroyed) { tbDestroyed = true; origTbDestroy(); } };
+    activeCleanups.push(() => toolbar.destroy());
     const id = m.chart.addDrawing({ name: 'hline', points: [{ index: 0, price: 200 }] }); toolbar.controller.select(id);
     m.settings.open(); m.input('symbol').dispatchEvent(new m.win.KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); assert.ok(m.chart.getDrawing(id));
     m.check('plusButton'); m.settings.close();

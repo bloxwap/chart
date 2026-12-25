@@ -299,7 +299,7 @@ export class GLBackend implements GLQuadSink {
   }
 
   private composite(ctx: Canvas2DLike): void {
-    if (!this.flush()) return;
+    if (!this.flush() || !(this.canvas.width > 0 && this.canvas.height > 0)) return;
     ctx.drawImage(this.canvas, 0, 0, this.canvas.width / this.pixelRatio, this.canvas.height / this.pixelRatio);
     // Self-clear so a re-render of the same frame (the crosshair cache paints
     // the view again on a later task) never stacks quads onto a stale image.

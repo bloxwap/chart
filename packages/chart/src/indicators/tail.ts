@@ -1,5 +1,5 @@
 /** Maximum replay batch and history needed for replacement checkpoints. */
-export const MAX_TAIL_BATCH = 32;
+const MAX_TAIL_BATCH = 32;
 export const TAIL_HISTORY_MARGIN = MAX_TAIL_BATCH + 2;
 
 /** Private, output-owned recurrence checkpoints for append/replace updates. */

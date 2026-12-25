@@ -56,8 +56,8 @@ import {
   type FetchBars,
   type FetchBarsRequest,
 } from '../dist/datafeed/index.js';
-import { createChart, heikinAshi, type Chart, type CrosshairMoveEvent, type DataLoadEvent, type FrameScheduler } from '../dist/index.js';
-import { MockCanvas, MockDocument } from '../dist/dom.js';
+import { heikinAshi, type Chart, type CrosshairMoveEvent, type DataLoadEvent, type FrameScheduler } from '../dist/index.js';
+import { MockCanvas } from '../dist/dom.js';
 import {
   createChartHeader,
   createChartSettings,
@@ -376,56 +376,59 @@ describe('integration polish: config-change events with frame-scheduled live tic
     const t = await liveChart({ scheduler: frames.scheduler });
     frames.bind(t.chart);
     const ui = livePage(t.chart);
-    const rsi = t.chart.addIndicator({ name: 'rsi' });
-    const line = t.chart.addDrawing({ name: 'trendline', points: [{ index: 400, price: 100 }, { index: 450, price: 101 }] });
-    ui.dialog.openPicker();
-    const row = ui.activeRow(rsi);
-    assert.ok(row !== null);
-    const log: string[] = [];
-    t.chart.subscribeDataLoad((e) => log.push(`data:${e.reason}`));
-    t.chart.subscribeConfigChange((e) => log.push(`config:${e.keys.join(',')}`));
-    const renders = countRenders(t.chart);
+    try {
+      const rsi = t.chart.addIndicator({ name: 'rsi' });
+      const line = t.chart.addDrawing({ name: 'trendline', points: [{ index: 400, price: 100 }, { index: 450, price: 101 }] });
+      ui.dialog.openPicker();
+      const row = ui.activeRow(rsi);
+      assert.ok(row !== null);
+      const log: string[] = [];
+      t.chart.subscribeDataLoad((e) => log.push(`data:${e.reason}`));
+      t.chart.subscribeConfigChange((e) => log.push(`config:${e.keys.join(',')}`));
+      const renders = countRenders(t.chart);
 
-    // Ticks rolling into B + 1m: their frame loads data and changes no config.
-    tickEverySecond(t, 1, 40);
-    assert.deepEqual(log, [], 'nothing before the frame');
-    frames.frame(16);
-    assert.equal(renders.count, 1);
-    assert.deepEqual(log, ['data:update', 'data:append'], 'a tick frame sends no config event');
-    assert.equal(ui.activeRow(rsi), row, 'so the open picker rebuilds nothing');
-    assert.equal(ui.typeTitle(), 'Chart type: Candles');
-    assert.deepEqual(ui.modes(), [['Auto'], ['A']]);
+      // Ticks rolling into B + 1m: their frame loads data and changes no config.
+      tickEverySecond(t, 1, 40);
+      assert.deepEqual(log, [], 'nothing before the frame');
+      frames.frame(16);
+      assert.equal(renders.count, 1);
+      assert.deepEqual(log, ['data:update', 'data:append'], 'a tick frame sends no config event');
+      assert.equal(ui.activeRow(rsi), row, 'so the open picker rebuilds nothing');
+      assert.equal(ui.typeTitle(), 'Chart type: Candles');
+      assert.deepEqual(ui.modes(), [['Auto'], ['A']]);
 
-    // Lazy history landing while live bars wait: only the index-based drawing it moved is config.
-    log.length = 0;
-    tickEverySecond(t, 41, 45);
-    assert.equal(await t.datafeed.loadMore(100), 100);
-    assert.deepEqual(log, ['data:prepend', 'config:drawings']);
-    assert.equal(t.chart.getDrawing(line)!.points[0]!.index, 500, 'the line kept its bar');
-    assert.equal(ui.activeRow(rsi), row, "'drawings' leaves the picker alone");
-    frames.frame(16);
-    assert.deepEqual(log, ['data:prepend', 'config:drawings', 'data:update'], 'the waiting bar lands on its frame');
+      // Lazy history landing while live bars wait: only the index-based drawing it moved is config.
+      log.length = 0;
+      tickEverySecond(t, 41, 45);
+      assert.equal(await t.datafeed.loadMore(100), 100);
+      assert.deepEqual(log, ['data:prepend', 'config:drawings']);
+      assert.equal(t.chart.getDrawing(line)!.points[0]!.index, 500, 'the line kept its bar');
+      assert.equal(ui.activeRow(rsi), row, "'drawings' leaves the picker alone");
+      frames.frame(16);
+      assert.deepEqual(log, ['data:prepend', 'config:drawings', 'data:update'], 'the waiting bar lands on its frame');
 
-    // Config work sharing a frame with ticks (as pointer work does): one render, the data first, then one event.
-    log.length = 0;
-    tickEverySecond(t, 46, 50);
-    frames.scheduler.request(() => {
-      t.chart.updateConfig({ series: { type: 'line' }, priceAxis: { mode: 'logarithmic' } });
-      t.chart.updateIndicator(rsi, { params: { period: 21 } });
-    });
-    assert.equal(frames.raf.size, 1, 'one animation frame for both');
-    assert.equal(ui.typeTitle(), 'Chart type: Candles', 'nothing shows before the frame');
-    const before = renders.count;
-    frames.frame(16);
-    assert.equal(renders.count, before + 1, 'one render for the bars and the config');
-    assert.deepEqual(log, ['data:update', 'config:series,priceAxis,indicators']);
-    assert.equal(ui.typeTitle(), 'Chart type: Line');
-    assert.deepEqual(ui.modes(), [['Auto', 'Log'], ['A', 'L']]);
-    assert.deepEqual(ui.active(), ['RSI 21']);
-    assert.equal(t.chart.getData().at(-1)!.close, 250, 'with the latest tick applied');
-    assert.deepEqual(t.errors, []);
-    await ui.destroy();
-    t.destroy();
+      // Config work sharing a frame with ticks (as pointer work does): one render, the data first, then one event.
+      log.length = 0;
+      tickEverySecond(t, 46, 50);
+      frames.scheduler.request(() => {
+        t.chart.updateConfig({ series: { type: 'line' }, priceAxis: { mode: 'logarithmic' } });
+        t.chart.updateIndicator(rsi, { params: { period: 21 } });
+      });
+      assert.equal(frames.raf.size, 1, 'one animation frame for both');
+      assert.equal(ui.typeTitle(), 'Chart type: Candles', 'nothing shows before the frame');
+      const before = renders.count;
+      frames.frame(16);
+      assert.equal(renders.count, before + 1, 'one render for the bars and the config');
+      assert.deepEqual(log, ['data:update', 'config:series,priceAxis,indicators']);
+      assert.equal(ui.typeTitle(), 'Chart type: Line');
+      assert.deepEqual(ui.modes(), [['Auto', 'Log'], ['A', 'L']]);
+      assert.deepEqual(ui.active(), ['RSI 21']);
+      assert.equal(t.chart.getData().at(-1)!.close, 250, 'with the latest tick applied');
+      assert.deepEqual(t.errors, []);
+    } finally {
+      await ui.destroy();
+      t.destroy();
+    }
   });
 });
 
@@ -624,81 +627,84 @@ describe('integration polish: touch over drawings with config events and frame-s
     const t = await liveChart({ scheduler: frames.scheduler });
     frames.bind(t.chart);
     const page = touchPage(t.chart, frames.scheduler);
-    const { scale } = t.chart;
-    // Four flat trendlines across x 200–400, 60 px apart.
-    const [line] = [100, 160, 220, 280].map((y) => t.chart.addDrawing({
-      name: 'trendline',
-      points: [{ index: Math.round(scale.xToIndex(200)), price: scale.yToPrice(y) }, { index: Math.round(scale.xToIndex(400)), price: scale.yToPrice(y) }],
-    }));
-    page.tap(1, 300, 100);
-    assert.equal(t.chart.selectedDrawing, line);
-    const before = pointsOf(t.chart, line!);
-    const log: string[] = [];
-    t.chart.subscribeDataLoad((e) => log.push(`data:${e.reason}`));
-    t.chart.subscribeConfigChange((e) => log.push(`config:${e.keys.join(',')}:${t.chart.getConfig().drawings.length}`));
-    const renders = countRenders(t.chart);
+    try {
+      const { scale } = t.chart;
+      // Four flat trendlines across x 200–400, 60 px apart.
+      const [line] = [100, 160, 220, 280].map((y) => t.chart.addDrawing({
+        name: 'trendline',
+        points: [{ index: Math.round(scale.xToIndex(200)), price: scale.yToPrice(y) }, { index: Math.round(scale.xToIndex(400)), price: scale.yToPrice(y) }],
+      }));
+      page.tap(1, 300, 100);
+      assert.equal(t.chart.selectedDrawing, line);
+      const before = pointsOf(t.chart, line!);
+      const log: string[] = [];
+      t.chart.subscribeDataLoad((e) => log.push(`data:${e.reason}`));
+      t.chart.subscribeConfigChange((e) => log.push(`config:${e.keys.join(',')}:${t.chart.getConfig().drawings.length}`));
+      const renders = countRenders(t.chart);
 
-    // A jittery tap sharing its frame with a live tick (inside the bar's range, so nothing rescales).
-    page.pointer('pointerdown', 2, 300, 100);
-    t.setNow(T0 + 1000);
-    t.datafeed.pushTick(100.5);
-    page.pointer('pointermove', 2, 303, 102);
-    assert.deepEqual(log, [], 'nothing before the frame');
-    const frameRenders = renders.count;
-    frames.frame(16);
-    assert.equal(renders.count - frameRenders, 1, 'one render for the tick and the nudge');
-    assert.deepEqual(log, ['data:update', 'config:drawings:4'], 'the data first, then the nudge');
-    assert.notDeepEqual(pointsOf(t.chart, line!), before);
-    const upRenders = renders.count;
-    page.pointer('pointerup', 2, 303, 102);
-    assert.deepEqual(pointsOf(t.chart, line!), before, 'the release takes the nudge back');
-    assert.deepEqual(log.slice(2), ['config:drawings:4'], 'in one event with every drawing, never the empty or partial sets between');
-    assert.ok(renders.count - upRenders <= 3, `a render for the restore and the selection, not one per drawing (${renders.count - upRenders})`);
-    assert.equal(t.chart.selectedDrawing, line, 'the tap keeps the selection');
-    assert.equal(page.controller.history.canUndo, false);
-    assert.equal(t.chart.getData().at(-1)!.close, 100.5, 'and the tick stays');
-
-    // Holding still on it: the press is taken back the same way, and the finger shows the crosshair.
-    log.length = 0;
-    page.pointer('pointerdown', 3, 300, 100);
-    page.pointer('pointermove', 3, 301, 102);
-    frames.frame(16);
-    assert.deepEqual(log, ['config:drawings:4']);
-    page.timers.tick(LONG_PRESS_MS);
-    assert.deepEqual(log, ['config:drawings:4', 'config:drawings:4']);
-    assert.equal(crosshairShown(t.chart), true);
-    assert.deepEqual(pointsOf(t.chart, line!), before);
-    assert.equal(t.chart.selectedDrawing, line);
-    page.pointer('pointerup', 3, 301, 102);
-    page.tap(4, 600, 330); // hides the crosshair
-    assert.equal(crosshairShown(t.chart), false);
-    assert.equal(t.chart.selectedDrawing, line);
-
-    // Undo and redo after a touch drag: one render and one event each, with the whole set.
-    page.pointer('pointerdown', 5, 300, 100);
-    for (const y of [120, 140]) {
-      page.pointer('pointermove', 5, 300, y);
+      // A jittery tap sharing its frame with a live tick (inside the bar's range, so nothing rescales).
+      page.pointer('pointerdown', 2, 300, 100);
+      t.setNow(T0 + 1000);
+      t.datafeed.pushTick(100.5);
+      page.pointer('pointermove', 2, 303, 102);
+      assert.deepEqual(log, [], 'nothing before the frame');
+      const frameRenders = renders.count;
       frames.frame(16);
+      assert.equal(renders.count - frameRenders, 1, 'one render for the tick and the nudge');
+      assert.deepEqual(log, ['data:update', 'config:drawings:4'], 'the data first, then the nudge');
+      assert.notDeepEqual(pointsOf(t.chart, line!), before);
+      const upRenders = renders.count;
+      page.pointer('pointerup', 2, 303, 102);
+      assert.deepEqual(pointsOf(t.chart, line!), before, 'the release takes the nudge back');
+      assert.deepEqual(log.slice(2), ['config:drawings:4'], 'in one event with every drawing, never the empty or partial sets between');
+      assert.ok(renders.count - upRenders <= 3, `a render for the restore and the selection, not one per drawing (${renders.count - upRenders})`);
+      assert.equal(t.chart.selectedDrawing, line, 'the tap keeps the selection');
+      assert.equal(page.controller.history.canUndo, false);
+      assert.equal(t.chart.getData().at(-1)!.close, 100.5, 'and the tick stays');
+
+      // Holding still on it: the press is taken back the same way, and the finger shows the crosshair.
+      log.length = 0;
+      page.pointer('pointerdown', 3, 300, 100);
+      page.pointer('pointermove', 3, 301, 102);
+      frames.frame(16);
+      assert.deepEqual(log, ['config:drawings:4']);
+      page.timers.tick(LONG_PRESS_MS);
+      assert.deepEqual(log, ['config:drawings:4', 'config:drawings:4']);
+      assert.equal(crosshairShown(t.chart), true);
+      assert.deepEqual(pointsOf(t.chart, line!), before);
+      assert.equal(t.chart.selectedDrawing, line);
+      page.pointer('pointerup', 3, 301, 102);
+      page.tap(4, 600, 330); // hides the crosshair
+      assert.equal(crosshairShown(t.chart), false);
+      assert.equal(t.chart.selectedDrawing, line);
+
+      // Undo and redo after a touch drag: one render and one event each, with the whole set.
+      page.pointer('pointerdown', 5, 300, 100);
+      for (const y of [120, 140]) {
+        page.pointer('pointermove', 5, 300, y);
+        frames.frame(16);
+      }
+      page.pointer('pointerup', 5, 300, 140);
+      const moved = pointsOf(t.chart, line!);
+      assert.notDeepEqual(moved, before);
+      assert.equal(page.controller.history.canUndo, true);
+      log.length = 0;
+      let r = renders.count;
+      page.controller.undo();
+      assert.equal(renders.count - r, 1, 'undo renders once');
+      assert.deepEqual(log, ['config:drawings:4']);
+      assert.deepEqual(pointsOf(t.chart, line!), before);
+      assert.equal(t.chart.selectedDrawing, line);
+      r = renders.count;
+      page.controller.redo();
+      assert.equal(renders.count - r, 1, 'redo renders once');
+      assert.deepEqual(log, ['config:drawings:4', 'config:drawings:4']);
+      assert.deepEqual(pointsOf(t.chart, line!), moved);
+      assert.deepEqual(t.errors, []);
+    } finally {
+      await page.destroy();
+      t.destroy();
     }
-    page.pointer('pointerup', 5, 300, 140);
-    const moved = pointsOf(t.chart, line!);
-    assert.notDeepEqual(moved, before);
-    assert.equal(page.controller.history.canUndo, true);
-    log.length = 0;
-    let r = renders.count;
-    page.controller.undo();
-    assert.equal(renders.count - r, 1, 'undo renders once');
-    assert.deepEqual(log, ['config:drawings:4']);
-    assert.deepEqual(pointsOf(t.chart, line!), before);
-    assert.equal(t.chart.selectedDrawing, line);
-    r = renders.count;
-    page.controller.redo();
-    assert.equal(renders.count - r, 1, 'redo renders once');
-    assert.deepEqual(log, ['config:drawings:4', 'config:drawings:4']);
-    assert.deepEqual(pointsOf(t.chart, line!), moved);
-    assert.deepEqual(t.errors, []);
-    await page.destroy();
-    t.destroy();
   });
 
   it('points the context menu at the selection under another drawing after a finger press, and at the top one for a mouse', async () => {
@@ -706,31 +712,34 @@ describe('integration polish: touch over drawings with config events and frame-s
     const t = await liveChart({ scheduler: frames.scheduler });
     frames.bind(t.chart);
     const page = touchPage(t.chart, frames.scheduler);
-    const { scale } = t.chart;
-    const at = (x: number): number => Math.round(scale.xToIndex(x));
-    // Fib bands across x 350–480 under a long position across x 400–520.
-    const bands = t.chart.addDrawing({ name: 'fib', points: [{ index: at(350), price: scale.yToPrice(340) }, { index: at(480), price: scale.yToPrice(100) }] });
-    const box = t.chart.addDrawing({ name: 'long-position', points: [{ index: at(400), price: scale.yToPrice(250) }, { index: at(520), price: scale.yToPrice(150) }] });
-    page.tap(1, 370, 200); // the bands alone
-    assert.equal(t.chart.selectedDrawing, bands);
-    assert.equal(page.controller.touch, true);
-    assert.equal(t.chart.drawingAt(440, 200), box, 'the box lies on top there');
-    assert.deepEqual(page.menu.targetAt(440, 200), { kind: 'drawing', id: bands, x: 440, y: 200 }, 'a finger targets the selection, as its drag there would');
-    assert.deepEqual(page.menu.targetAt(500, 200), { kind: 'drawing', id: box, x: 500, y: 200 }, 'and the top one where the selection misses');
-    page.menu.open(440, 200);
-    assert.equal(t.chart.selectedDrawing, bands, 'opening the menu there keeps the selection');
-    assert.equal((page.menu.element as unknown as HTMLElement).querySelector('.cts-menu-label')?.textContent, page.controller.label('fib'));
-    page.menu.close();
+    try {
+      const { scale } = t.chart;
+      const at = (x: number): number => Math.round(scale.xToIndex(x));
+      // Fib bands across x 350–480 under a long position across x 400–520.
+      const bands = t.chart.addDrawing({ name: 'fib', points: [{ index: at(350), price: scale.yToPrice(340) }, { index: at(480), price: scale.yToPrice(100) }] });
+      const box = t.chart.addDrawing({ name: 'long-position', points: [{ index: at(400), price: scale.yToPrice(250) }, { index: at(520), price: scale.yToPrice(150) }] });
+      page.tap(1, 370, 200); // the bands alone
+      assert.equal(t.chart.selectedDrawing, bands);
+      assert.equal(page.controller.touch, true);
+      assert.equal(t.chart.drawingAt(440, 200), box, 'the box lies on top there');
+      assert.deepEqual(page.menu.targetAt(440, 200), { kind: 'drawing', id: bands, x: 440, y: 200 }, 'a finger targets the selection, as its drag there would');
+      assert.deepEqual(page.menu.targetAt(500, 200), { kind: 'drawing', id: box, x: 500, y: 200 }, 'and the top one where the selection misses');
+      page.menu.open(440, 200);
+      assert.equal(t.chart.selectedDrawing, bands, 'opening the menu there keeps the selection');
+      assert.equal((page.menu.element as unknown as HTMLElement).querySelector('.cts-menu-label')?.textContent, page.controller.label('fib'));
+      page.menu.close();
 
-    // A mouse right-click at the same spot keeps its topmost-first target.
-    page.rightClick(440, 200);
-    assert.equal(page.controller.touch, false);
-    assert.deepEqual(page.menu.target, { kind: 'drawing', id: box, x: 440, y: 200 });
-    assert.equal(t.chart.selectedDrawing, box);
-    page.menu.close();
-    assert.deepEqual(t.errors, []);
-    await page.destroy();
-    t.destroy();
+      // A mouse right-click at the same spot keeps its topmost-first target.
+      page.rightClick(440, 200);
+      assert.equal(page.controller.touch, false);
+      assert.deepEqual(page.menu.target, { kind: 'drawing', id: box, x: 440, y: 200 });
+      assert.equal(t.chart.selectedDrawing, box);
+      page.menu.close();
+      assert.deepEqual(t.errors, []);
+    } finally {
+      await page.destroy();
+      t.destroy();
+    }
   });
 });
 

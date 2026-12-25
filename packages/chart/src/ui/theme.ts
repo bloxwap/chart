@@ -1,6 +1,7 @@
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
-import { Flyouts, iconButton, menuLabel, setButtonIcon } from './menu.js';
+import { ICON_MONITOR, ICON_MOON, ICON_SUN } from './icon-bodies.js';
+import { Flyouts, menuLabel, setButtonSvgIcon, svgIconButton } from './menu.js';
 import { menuControls } from './menu-controls.js';
 
 export type ThemeMode = ThemeName | 'system';
@@ -26,7 +27,7 @@ export interface ThemeControl {
   destroy(): void;
 }
 
-const MODES = [['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['system', 'System', 'monitor']] as const;
+const MODES = [['light', 'Light', ICON_SUN], ['dark', 'Dark', ICON_MOON], ['system', 'System', ICON_MONITOR]] as const;
 
 /** A theme picker that can be removed entirely for an embedded, host-themed chart. */
 export function createThemeControl(options: ThemeControlOptions): ThemeControl {
@@ -34,18 +35,18 @@ export function createThemeControl(options: ThemeControlOptions): ThemeControl {
   const locked = options.lockedTheme !== undefined;
   let mode: ThemeMode = options.lockedTheme ?? options.theme ?? 'system';
   const query = locked ? undefined : doc.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
-  const button = locked ? null : iconButton(doc, 'monitor', 'Theme', 20);
+  const button = locked ? null : svgIconButton(doc, ICON_MONITOR, 'Theme', 20);
   const menu = locked ? null : flyouts.create();
   const items: UIElement[] = [];
   const cleanups: (() => void)[] = [];
   const { dropdown, radioItem } = menuControls(doc, flyouts, cleanups);
   const apply = (): void => {
     options.onChange(mode === 'system' ? (query?.matches ? 'dark' : 'light') : mode);
-    if (button !== null) MODES.forEach(([value, label, icon], i) => {
+    if (button !== null) MODES.forEach(([value, label, iconBody], i) => {
       items[i].classList.toggle('cts-active', value === mode);
       items[i].setAttribute('aria-checked', String(value === mode));
       if (value === mode) {
-        setButtonIcon(button, icon, 20);
+        setButtonSvgIcon(button, iconBody, 20);
         button.title = `Theme: ${label}`;
         button.setAttribute('aria-label', button.title);
       }
@@ -53,8 +54,8 @@ export function createThemeControl(options: ThemeControlOptions): ThemeControl {
   };
   if (menu !== null && button !== null) {
     menu.append(menuLabel(doc, 'Theme'));
-    for (const [value, label, icon] of MODES) {
-      items.push(radioItem(menu, button, label, icon, () => {
+    for (const [value, label, iconBody] of MODES) {
+      items.push(radioItem(menu, button, label, iconBody, () => {
         mode = value;
         options.onSelect?.(mode);
         apply();

@@ -15,12 +15,13 @@
  * @module
  */
 
-import type { Chart, LayoutChangeEvent } from '../core/chart.js';
+import type { Chart } from '../core/chart.js';
+import type { LayoutChangeEvent } from '../core/events.js';
 import type { PriceAxisConfig } from '../config.js';
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
 import { el, requireWindow } from './menu.js';
-import { headerTokensFor, injectHeaderStyles, swapTokens, type HeaderTokens, type ThemedHeaderTokens } from './header-styles.js';
+import { headerTokensFor, injectScaleButtonStyles, swapTokens, type HeaderTokens, type ThemedHeaderTokens } from './header-styles.js';
 
 /** A price-scale quick toggle. */
 export type ScaleToggle = 'auto' | 'percent' | 'log';
@@ -165,7 +166,7 @@ export interface ScaleButtons {
 export function createScaleButtons(options: ScaleButtonsOptions): ScaleButtons {
   const { chart, document: doc, overlay, canvas } = options;
   const win = requireWindow(doc);
-  injectHeaderStyles(doc);
+  injectScaleButtonStyles(doc);
   const root = el(doc, 'div', 'cts-theme cts-scale-buttons');
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'Price scale');

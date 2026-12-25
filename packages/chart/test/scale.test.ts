@@ -150,6 +150,31 @@ describe('PriceScale', () => {
     assert.ok(ticks.length >= 2);
     assert.ok(ticks.every((t) => t >= 3 && t <= 97.0001));
   });
+  it('stays finite under degenerate log/percent ranges and MAX_VALUE padding (FUZZ-014)', () => {
+    const log = new PriceScale();
+    log.mode = 'logarithmic';
+    log.height = 400;
+    log.setRange(1e16, 1e16 + 2);
+    assert.ok(Number.isFinite(log.priceToY(1e16)));
+    assert.ok(Number.isFinite(log.yToPrice(200)));
+
+    const maxPos = new PriceScale();
+    maxPos.setRange(Number.MAX_VALUE, Number.MAX_VALUE);
+    assert.ok(Number.isFinite(maxPos.minPrice) && Number.isFinite(maxPos.maxPrice) && maxPos.minPrice < maxPos.maxPrice);
+
+    const maxNeg = new PriceScale();
+    maxNeg.setRange(-Number.MAX_VALUE, -Number.MAX_VALUE);
+    assert.ok(Number.isFinite(maxNeg.minPrice) && Number.isFinite(maxNeg.maxPrice) && maxNeg.minPrice < maxNeg.maxPrice);
+
+    const pct = new PriceScale();
+    pct.mode = 'percent';
+    pct.height = 400;
+    pct.basePrice = 1e-320;
+    pct.setRange(1e-320, 2);
+    assert.ok(Number.isFinite(pct.priceToY(1)));
+    pct.setRange(-1, 2);
+    assert.ok(Number.isFinite(pct.priceToY(1)));
+  });
 });
 
 describe('niceStep / priceTicks', () => {
@@ -174,6 +199,11 @@ describe('niceStep / priceTicks', () => {
     assert.deepEqual(priceTicks(5, 1, 6), []);
     assert.deepEqual(priceTicks(0, 10, 0), []);
     assert.deepEqual(priceTicks(NaN, 10, 5), []);
+  });
+  it('handles subnormal steps and omits overflowing Infinity ticks (FUZZ-008)', () => {
+    assert.equal(niceStep(5e-324), 5e-324);
+    const ticks = priceTicks(-1e16, Number.MAX_VALUE, 1e-10);
+    assert.ok(ticks.length > 0 && ticks.every((t) => Number.isFinite(t)));
   });
 });
 

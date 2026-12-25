@@ -20,26 +20,41 @@ import {
   type UIDocument,
   type UIElement,
 } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const data: Candle[] = Array.from({ length: 40 }, (_, i) => ({ time: 1_700_000_000 + i * 900, open: 100 + i, high: 104 + i, low: 98 + i, close: 102 + i, volume: 10 }));
 const sharedWin = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+const sharedTimers = stubWindowTimers(sharedWin);
 const origInnerWidth = Object.getOwnPropertyDescriptor(sharedWin, 'innerWidth');
 const origResizeObserver = Object.getOwnPropertyDescriptor(sharedWin, 'ResizeObserver');
 const activeCleanups: (() => void)[] = [];
 
+function registerCleanup(fn: () => void): () => void {
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  activeCleanups.push(once);
+  return once;
+}
+
 function resetSharedWindow(): void {
   while (activeCleanups.length > 0) activeCleanups.pop()!();
+  sharedTimers.clear();
   sharedWin.document.body.textContent = '';
   if (origInnerWidth) Object.defineProperty(sharedWin, 'innerWidth', { ...origInnerWidth, configurable: true });
   else delete (sharedWin as unknown as Record<string, unknown>).innerWidth;
   if (origResizeObserver) Object.defineProperty(sharedWin, 'ResizeObserver', { ...origResizeObserver, configurable: true });
   else delete (sharedWin as unknown as Record<string, unknown>).ResizeObserver;
+  stubWindowTimers(sharedWin, sharedTimers);
 }
 
 afterEach(resetSharedWindow);
-after(() => {
+after(async () => {
   resetSharedWindow();
-  void sharedWin.happyDOM.close();
+  await sharedWin.happyDOM.close();
 });
 
 type Observer = { callback: () => void; targets: unknown[]; disconnected: boolean };
@@ -530,6 +545,7 @@ describe('chart header: scale toggles', () => {
     m.doc.body.append(rail, stage);
     const toolbar = createDrawingToolbar({ chart: m.chart, document: m.doc as unknown as UIDocument, canvas: stage as unknown as UIElement,
       rail: rail as unknown as UIElement, overlay: stage as unknown as UIElement, navigation: false, applyChartTheme: false });
+    const destroyToolbar = registerCleanup(() => toolbar.destroy());
     const pressed = () => m.qa('.cts-header-scale-btn').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
     const alt = (code: string) => m.doc.dispatchEvent(new m.win.KeyboardEvent('keydown', { key: code.slice(3).toLowerCase(), code, altKey: true, bubbles: true }));
     alt('KeyL');
@@ -539,7 +555,7 @@ describe('chart header: scale toggles', () => {
     assert.deepEqual(pressed(), ['Auto', '%'], 'Alt+P shows at once');
     m.chart.updateConfig({ priceAxis: { autoScale: false, mode: 'regular' } });
     assert.deepEqual(pressed(), [], 'so does a settings-panel or host updateConfig');
-    toolbar.destroy();
+    destroyToolbar();
     m.header.destroy();
   });
 
@@ -582,8 +598,10 @@ describe('chart header: flyouts, theme and tokens', () => {
     m.doc.body.append(rail, stage);
     const toolbar = createDrawingToolbar({ chart: m.chart, document: m.doc as unknown as UIDocument, canvas: canvasEl as unknown as UIElement,
       rail: rail as unknown as UIElement, overlay: stage as unknown as UIElement, navigation: false, applyChartTheme: false });
+    const destroyToolbar = registerCleanup(() => toolbar.destroy());
     const before = m.doc.body.children.length;
     const header = createChartHeader({ chart: m.chart, document: m.doc as unknown as UIDocument, container: m.host as unknown as UIElement, flyouts: toolbar.flyouts, theme: 'light' });
+    const destroyHeader = registerCleanup(() => header.destroy());
     assert.equal(m.doc.body.children.length, before, 'no extra portal');
     const menus = m.qa('.cts-header-menu');
     assert.equal(menus.length, 2);
@@ -596,14 +614,14 @@ describe('chart header: flyouts, theme and tokens', () => {
     m.doc.body.dispatchEvent(new m.win.PointerEvent('pointerdown', { bubbles: true }));
     assert.equal(toolbar.flyouts.open, null, 'outside press closes it');
     m.click(type);
-    header.destroy();
+    destroyHeader();
     assert.equal(toolbar.flyouts.open, null, 'destroy closes its open menu');
     assert.equal(m.qa('.cts-header-menu').length, 0);
     assert.equal(m.qa('.cts-header').length, 0);
     const menu = toolbar.flyouts.create();
     toolbar.flyouts.show(menu, rail as unknown as UIElement);
     assert.equal(toolbar.flyouts.open, menu, 'the shared flyouts still work');
-    toolbar.destroy();
+    destroyToolbar();
   });
 
   it('owns and removes its own portal, themes it and applies tokens', () => {
@@ -637,8 +655,10 @@ describe('chart header: flyouts, theme and tokens', () => {
     m.doc.body.append(rail, stage);
     const toolbar = createDrawingToolbar({ chart: m.chart, document: m.doc as unknown as UIDocument, canvas: stage as unknown as UIElement,
       rail: rail as unknown as UIElement, overlay: stage as unknown as UIElement, navigation: false, applyChartTheme: false });
+    const destroyToolbar = registerCleanup(() => toolbar.destroy());
     const header = createChartHeader({ chart: m.chart, document: m.doc as unknown as UIDocument, container: m.host as unknown as UIElement,
       flyouts: toolbar.flyouts, tokens: BLOXWAP_HEADER_TOKENS });
+    const destroyHeader = registerCleanup(() => header.destroy());
     const menus = m.qa('.cts-header-menu');
     assert.ok(menus.every((menu) => menu.parentElement === toolbar.flyouts.portal as unknown as HTMLElement));
     for (const menu of menus) {
@@ -649,8 +669,8 @@ describe('chart header: flyouts, theme and tokens', () => {
     m.click(m.q('.cts-header-type'));
     const menu = menus[1]!;
     assert.ok(menu.style.top !== '' && menu.style.getPropertyValue('--cts-accent') === '#00ff3f', 'placement keeps the tokens');
-    header.destroy();
-    toolbar.destroy();
+    destroyHeader();
+    destroyToolbar();
   });
 
   it('removes every listener on destroy', () => {
@@ -790,6 +810,8 @@ describe('Flyouts placement', () => {
     const portal = win.document.createElement('div');
     win.document.body.append(portal);
     const f = new Flyouts(doc, portal as unknown as UIElement);
+    const origDestroy = f.destroy.bind(f);
+    f.destroy = registerCleanup(origDestroy);
     const anchor = win.document.createElement('button') as unknown as UIElement;
     return { win, f, anchor, at(rect: object) { Object.defineProperty(anchor, 'getBoundingClientRect', { configurable: true, value: () => rect }); } };
   }

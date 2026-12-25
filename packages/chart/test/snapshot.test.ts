@@ -274,4 +274,14 @@ describe('Chart.toBlob and toDataURL', () => {
     assert.equal(chart.takeScreenshot(options).width, 800);
     chart.destroy();
   });
+
+  it('throws a clean chart-ts error if the 2D context is lost after a cached render (FUZZ-011)', () => {
+    let calls = 0;
+    const canvas = new MockCanvas(800, 500);
+    const orig = canvas.getContext.bind(canvas);
+    canvas.getContext = ((type: '2d') => (++calls <= 1 ? orig(type) : null)) as typeof canvas.getContext;
+    const chart = createChart({ container: canvas, document: new MockDocument(), config: { wasm: false, data: data() } });
+    assert.throws(() => chart.takeScreenshot(), /^Error: chart-ts: cannot take a screenshot without a 2D context$/);
+    chart.destroy();
+  });
 });

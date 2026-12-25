@@ -33,7 +33,7 @@ import type { DrawingController } from './controller.js';
 import { createFrameScheduler } from './frames.js';
 import type { UIDocument, UIElement, UIEvent, UITimers, UIWindow } from './host.js';
 import { requireWindow } from './menu.js';
-import { injectStyles } from './styles.js';
+import { injectTouchStyles } from './base-styles.js';
 
 /** Hold still this long (ms) to show the crosshair. */
 export const LONG_PRESS_MS = 450;
@@ -362,7 +362,8 @@ export function claimTouch(controller: DrawingController, x: number, y: number):
   if (controller.cursor === 'eraser') return 'drawing';
   const chart = controller.chart;
   const selected = chart.selectedDrawing;
-  if (controller.locked || selected === null || chart.getDrawing(selected)!.locked) return null;
+  const selectedDrawing = selected === null ? undefined : chart.getDrawing(selected);
+  if (controller.locked || selectedDrawing === undefined || selectedDrawing.locked) return null;
   if (chart.handleAt(x, y, TOUCH_HANDLE_HIT_PX) >= 0) return 'selected';
   return chart.drawingAt(x, y, TOUCH_HIT_PX, selected) === selected ? 'selected' : null;
 }
@@ -662,7 +663,7 @@ export interface TouchGestures {
 export function attachTouchGestures(options: TouchGesturesOptions): TouchGestures {
   const { chart, canvas, document: doc } = options;
   const win = requireWindow(doc);
-  injectStyles(doc);
+  injectTouchStyles(doc);
   const router = createTouchRouter({
     chart,
     canvas,

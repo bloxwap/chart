@@ -1,12 +1,12 @@
 # Node benchmark suite
 
-Run from the repository root with Node 24:
+Run from the repository root with Node 24 and Bun:
 
 ```sh
-npm run build
-npm run bench:suite --workspace @bloxwap/chart
-npm run bench:suite --workspace @bloxwap/chart -- --samples=5 --json=/tmp/chart-suite.json
-npm run bench:suite --workspace @bloxwap/chart -- --filter='indicators/.*sma' --sizes=10000,100000
+bun run build
+bun run --cwd packages/chart bench:suite
+bun run --cwd packages/chart bench:suite -- --samples=5 --json=/tmp/chart-suite.json
+bun run --cwd packages/chart bench:suite -- --filter='indicators/.*sma' --sizes=10000,100000
 ```
 
 No library source changes or additional dependencies are needed. The suite imports
@@ -32,11 +32,11 @@ Fisher–Yates shuffle. Every registered built-in indicator is discovered from
 BUILTIN_INDICATORS and computed with its default parameters. A proxy probe detects
 which definitions actually invoke kernels; only those receive a WASM comparison.
 Speedup is scalar median / WASM median, including marshalling for indicators.
-The raw kernel group covers all six function exports, typed-array JS equivalents
+The raw kernel group covers all five function exports, typed-array JS equivalents
 for the five algorithms, wrapper costs, object extraction and each copy direction.
 JS rolling extrema use a linear monotonic queue, not a quadratic window scan.
 JS calculations use double intermediates and WASM uses f32, so timings do not imply
-bit-identical numerical results. Minmax's scalar WASM export is shown separately.
+bit-identical numerical results.
 
 Ingestion separates DataStore from chart append/prepend work, page normalization,
 full-history pagination, and datafeed-chart loadMore. The immediate mock fetcher
@@ -49,7 +49,7 @@ The `live` group (sizes >=100k) builds one chart per built-in indicator and
 replaces the last bar with `appendData`, the path a streaming feed takes on every
 tick. Cases are labelled `(no update hook)` when the definition has no
 `IndicatorDef.update`, i.e. the tick recomputes the full history.
-Example: `npm run bench:suite --workspace @bloxwap/chart -- --filter='^live/' --sizes=100000,1000000`.
+Example: `bun run --cwd packages/chart bench:suite -- --filter='^live/' --sizes=100000,1000000`.
 `normalizeCandles sorted` measures the common already-ordered feed page case.
 
 Rendering uses candlesticks plus SMA/BOLL/KDJ/VOL at 200/1000/5000 requested visible

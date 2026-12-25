@@ -8,17 +8,14 @@
  */
 
 import type { UIDocument, UIElement } from './host.js';
+import { BASE_THEME_CSS, TOUCH_CSS, injectStyleBlock } from './base-styles.js';
 
 /** Marker attribute on the injected `<style>` element. */
 export const STYLE_MARKER = 'data-chart-ts-ui';
 
 /** The complete toolbar stylesheet. */
-export const TOOLBAR_CSS = `
-.cts-theme { box-sizing: border-box; --cts-bg: #0a0a0a; --cts-panel: #171717; --cts-panel-raised: #262626; --cts-edge: #262626; --cts-idle: #a1a1a1; --cts-muted: #949494; --cts-hover: #fafafa; --cts-accent: #2962ff; --cts-accent-soft: rgba(41, 98, 255, 0.18); --cts-on-accent: #ffffff; --cts-favorite: #f7b500; --cts-overlay: rgba(23, 23, 23, 0.9); --cts-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); --cts-radius-sm: 4px; --cts-radius-md: 8px; --cts-ease: cubic-bezier(0.2, 0.8, 0.2, 1); --cts-font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif; --cts-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace; font: 13px/1.4 var(--cts-font); color: var(--cts-idle); -webkit-font-smoothing: antialiased; }
-.cts-theme.cts-light { --cts-bg: #f5f7fa; --cts-panel: #ffffff; --cts-panel-raised: #f0f3fa; --cts-edge: #d8dee6; --cts-idle: #5a6472; --cts-muted: #637085; --cts-hover: #131722; --cts-accent-soft: rgba(41, 98, 255, 0.12); --cts-overlay: rgba(255, 255, 255, 0.94); --cts-shadow: 0 8px 24px rgba(15, 23, 42, 0.15); }
-.cts-theme *, .cts-theme *::before, .cts-theme *::after { box-sizing: border-box; }
-.cts-theme svg { display: block; flex: none; }
-.cts-theme button { font: inherit; } 
+export const TOOLBAR_CSS: string = `
+${BASE_THEME_CSS}
 .cts-settings { position: fixed; z-index: 1100; left: 60px; bottom: 12px; width: min(470px, calc(100vw - 72px)); max-height: min(820px, calc(100dvh - 24px)); display: flex; flex-direction: column; overflow: hidden; color: var(--cts-hover); background: var(--cts-panel); border: 1px solid var(--cts-edge); border-radius: 12px; color-scheme: dark; box-shadow: 0 16px 64px rgba(0, 0, 0, .38); }
 .cts-settings.cts-light { color-scheme: light; }
 .cts-settings [hidden] { display: none; }
@@ -182,7 +179,7 @@ export const TOOLBAR_CSS = `
 .cts-cursor-eraser { cursor: cell; }
 .cts-over-drawing { cursor: pointer; }
 .cts-dragging { cursor: grabbing; } 
-.cts-touch { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+${TOUCH_CSS}
 @media (pointer: coarse) { .cts-more::before { inset: -4px -8px; } .cts-fav::before { content: ''; position: absolute; inset: -4px; } }
 @media (prefers-reduced-motion: reduce) { .cts-menu, .cts-panel, .cts-toast { animation: none; }  .cts-style-bar, .cts-style-scroll-track, .cts-rail-scroll-button, .cts-hint { transition: none; } }
 @media (prefers-reduced-transparency: reduce) { .cts-panel { background: var(--cts-panel); backdrop-filter: none; } }
@@ -190,11 +187,5 @@ export const TOOLBAR_CSS = `
 
 /** Injects {@link TOOLBAR_CSS} into `doc` once; returns the `<style>` element. */
 export function injectStyles(doc: UIDocument): UIElement {
-  const existing = doc.head.querySelector(`style[${STYLE_MARKER}]`) as UIElement | null;
-  if (existing !== null) return existing;
-  const style = doc.createElement('style');
-  style.setAttribute(STYLE_MARKER, '');
-  style.textContent = TOOLBAR_CSS;
-  doc.head.append(style);
-  return style;
+  return injectStyleBlock(doc, STYLE_MARKER, TOOLBAR_CSS);
 }

@@ -117,49 +117,55 @@ describe('<Chart> countdown ticker', () => {
     // Under GlobalRegistrator the page window is the global: a separate window tells them apart.
     t.mock.timers.enable({ apis: ['setTimeout'] }); // a ticker on the global timers would park its timer here
     const view = new Window({ url: 'http://localhost/', width: 1024, height: 768 });
-    const armed = new Map<number, () => void>();
-    const cleared: number[] = [];
-    let seq = 0;
-    Object.assign(view, {
-      setTimeout: (handler: () => void) => {
-        armed.set(++seq, handler);
-        return seq;
-      },
-      clearTimeout: (id: number) => {
-        cleared.push(id);
-        armed.delete(id);
-      },
-    });
-    let nowMs = T0 * 1000 + 400, refreshes = 0;
-    const onReady = (chart: ChartInstance): void => {
-      const refresh = chart.refreshOverlay.bind(chart);
-      chart.refreshOverlay = () => {
-        refreshes++;
-        refresh();
+    let root: ReturnType<typeof createRoot> | null = null;
+    try {
+      const armed = new Map<number, () => void>();
+      const cleared: number[] = [];
+      let seq = 0;
+      Object.assign(view, {
+        setTimeout: (handler: () => void) => {
+          armed.set(++seq, handler);
+          return seq;
+        },
+        clearTimeout: (id: number) => {
+          cleared.push(id);
+          armed.delete(id);
+        },
+      });
+      let nowMs = T0 * 1000 + 400, refreshes = 0;
+      const onReady = (chart: ChartInstance): void => {
+        const refresh = chart.refreshOverlay.bind(chart);
+        chart.refreshOverlay = () => {
+          refreshes++;
+          refresh();
+        };
       };
-    };
-    const host = view.document.createElement('div');
-    view.document.body.appendChild(host);
-    const root = createRoot(host as never);
-    act(() => root.render(React.createElement(Chart, {
-      data: candles, theme: 'dark', now: () => nowMs, onReady,
-      config: { wasm: false, statusLine: { visible: true, countdown: true } },
-    })));
-    assert.equal(armed.size, 1, 'the first second is armed on the canvas window');
-    t.mock.timers.tick(5000);
-    assert.equal(refreshes, 0, 'nothing waits on the global timers');
+      const host = view.document.createElement('div');
+      view.document.body.appendChild(host);
+      root = createRoot(host as never);
+      act(() => root!.render(React.createElement(Chart, {
+        data: candles, theme: 'dark', now: () => nowMs, onReady,
+        config: { wasm: false, statusLine: { visible: true, countdown: true } },
+      })));
+      assert.equal(armed.size, 1, 'the first second is armed on the canvas window');
+      t.mock.timers.tick(5000);
+      assert.equal(refreshes, 0, 'nothing waits on the global timers');
 
-    const [[first, tick]] = [...armed];
-    armed.delete(first);
-    nowMs += 600;
-    tick();
-    assert.equal(refreshes, 1);
-    assert.equal(armed.size, 1, 'and re-armed there');
+      const [[first, tick]] = [...armed];
+      armed.delete(first);
+      nowMs += 600;
+      tick();
+      assert.equal(refreshes, 1);
+      assert.equal(armed.size, 1, 'and re-armed there');
 
-    const [[pending]] = [...armed];
-    act(() => root.unmount());
-    assert.deepEqual(cleared, [pending], 'unmount clears it on the same window');
-    assert.equal(armed.size, 0);
-    await view.happyDOM.close();
+      const [[pending]] = [...armed];
+      act(() => root!.unmount());
+      root = null;
+      assert.deepEqual(cleared, [pending], 'unmount clears it on the same window');
+      assert.equal(armed.size, 0);
+    } finally {
+      if (root !== null) act(() => root!.unmount());
+      await view.happyDOM.close();
+    }
   });
 });

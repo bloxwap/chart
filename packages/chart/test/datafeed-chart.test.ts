@@ -145,6 +145,7 @@ const onUnhandled = (reason: unknown): void => {
   unhandled.push(reason);
 };
 before(() => {
+  unhandled = [];
   process.on('unhandledRejection', onUnhandled);
 });
 after(() => {

@@ -23,7 +23,7 @@ import {
   type IndicatorDef,
   type IndicatorOutput,
 } from '../dist/indicators/index.js';
-import { windowExtremes, windowMid } from '../dist/indicators/donchian.js';
+import { windowExtremes } from '../dist/indicators/donchian.js';
 import { lengthParam, numberParam } from '../dist/indicators/params.js';
 
 /** Five hand-checkable bars used by the worked examples below. */
@@ -389,12 +389,8 @@ describe('Donchian', () => {
     near(v.lower, [null, null, null, 7, 7]);
     near(v.basis, [null, null, null, 9.5, 11]);
   });
-  it('window helpers scan directly', () => {
+  it('windowExtremes scans directly', () => {
     assert.deepEqual(windowExtremes(BARS, 3, 3), { high: 12, low: 7 });
-    assert.equal(windowMid(BARS, 1, 3), null);
-    assert.equal(windowMid(BARS, 4, 2), 11);
-    const withNaN = BARS.map((b, j) => (j === 4 ? { ...b, high: NaN } : b));
-    assert.equal(windowMid(withNaN, 4, 2), null);
   });
   it('tail updates equal full computation across warmup, NaN and fallbacks', () => {
     const c = walk(80, 6);

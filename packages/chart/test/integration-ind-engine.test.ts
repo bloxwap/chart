@@ -60,10 +60,11 @@ import { PriceScale, TimeScale, type VisibleRange } from '../dist/core/scale.js'
 import type { Candle } from '../dist/core/data.js';
 import { drawHistogramBars } from '../dist/series/histogram.js';
 import { createDrawingToolbar, type UIDocument, type UIElement } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 const MIN = 60_000;
@@ -506,6 +507,7 @@ describe('integration: touch pan x Ichimoku offsets', () => {
   it('a finger pan into the whitespace reveals the forward spans there and keeps them in the autoscale', () => {
     const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
     windows.push(win);
+    stubWindowTimers(win);
     const doc = win.document;
     const rail = doc.createElement('div');
     const stage = doc.createElement('div');
@@ -530,54 +532,57 @@ describe('integration: touch pan x Ichimoku offsets', () => {
       overlay: stage as unknown as UIElement,
       scheduler: frames,
     });
-    const finger = (type: string, x: number) =>
-      canvas.dispatchEvent(new win.PointerEvent(type, { pointerId: 1, clientX: x, clientY: 200, button: 0, pointerType: 'touch', bubbles: true, cancelable: true }));
-    const SENKOU_A = '#5e5e01';
-    const params = { conversion: 3, base: 3, span: 3, displacement: 150 };
-    const colors = ['#5e5e00', '#5e5e00', '#5e5e00', SENKOU_A, '#5e5e02', 'transparent', 'transparent'];
-    chart.addIndicator({ name: 'ichimoku', params, colors });
-    const spans = ichimokuIndicator.compute(data, params, colors, null).lines.filter((l) => l.key.startsWith('senkou'));
-    const spikeTop = Math.max(...spans.flatMap((l) => l.values.slice(SPIKE[0], SPIKE[1]! + 3) as number[]));
+    try {
+      const finger = (type: string, x: number) =>
+        canvas.dispatchEvent(new win.PointerEvent(type, { pointerId: 1, clientX: x, clientY: 200, button: 0, pointerType: 'touch', bubbles: true, cancelable: true }));
+      const SENKOU_A = '#5e5e01';
+      const params = { conversion: 3, base: 3, span: 3, displacement: 150 };
+      const colors = ['#5e5e00', '#5e5e00', '#5e5e00', SENKOU_A, '#5e5e02', 'transparent', 'transparent'];
+      chart.addIndicator({ name: 'ichimoku', params, colors });
+      const spans = ichimokuIndicator.compute(data, params, colors, null).lines.filter((l) => l.key.startsWith('senkou'));
+      const spikeTop = Math.max(...spans.flatMap((l) => l.values.slice(SPIKE[0], SPIKE[1]! + 3) as number[]));
 
-    // Track the stroke color so the forward span's points can be told apart from other paths.
-    const ctx = live.context;
-    let style: unknown = ctx.strokeStyle;
-    Object.defineProperty(ctx, 'strokeStyle', {
-      get: () => style,
-      set: (value: unknown) => { style = value; ctx.calls.push(['set:strokeStyle', value]); },
-      configurable: true,
-    });
-    const spanXs = (): number[] => {
-      const xs: number[] = [];
-      let current: unknown = null;
-      for (const call of ctx.calls) {
-        if (call[0] === 'set:strokeStyle') current = call[1];
-        else if (call[0] === 'stroke') current = null;
-        else if (current === SENKOU_A && (call[0] === 'moveTo' || call[0] === 'lineTo')) xs.push(Number(call[1]));
-      }
-      return xs;
-    };
-    const top = () => view(chart).panes[0]!.priceScale.maxPrice;
+      // Track the stroke color so the forward span's points can be told apart from other paths.
+      const ctx = live.context;
+      let style: unknown = ctx.strokeStyle;
+      Object.defineProperty(ctx, 'strokeStyle', {
+        get: () => style,
+        set: (value: unknown) => { style = value; ctx.calls.push(['set:strokeStyle', value]); },
+        configurable: true,
+      });
+      const spanXs = (): number[] => {
+        const xs: number[] = [];
+        let current: unknown = null;
+        for (const call of ctx.calls) {
+          if (call[0] === 'set:strokeStyle') current = call[1];
+          else if (call[0] === 'stroke') current = null;
+          else if (current === SENKOU_A && (call[0] === 'moveTo' || call[0] === 'lineTo')) xs.push(Number(call[1]));
+        }
+        return xs;
+      };
+      const top = () => view(chart).panes[0]!.priceScale.maxPrice;
 
-    ctx.calls.length = 0;
-    chart.render();
-    assert.ok(Math.abs(Math.max(...spanXs()) - chart.scale.indexToX(299)) < 1e-6, 'at the latest bar the span ends at the last candle');
-    assert.ok(top() < spikeTop, 'the spike is out of view and out of the autoscale');
+      ctx.calls.length = 0;
+      chart.render();
+      assert.ok(Math.abs(Math.max(...spanXs()) - chart.scale.indexToX(299)) < 1e-6, 'at the latest bar the span ends at the last candle');
+      assert.ok(top() < spikeTop, 'the spike is out of view and out of the autoscale');
 
-    ctx.calls.length = 0;
-    finger('pointerdown', 600);
-    finger('pointermove', 300);
-    frames.tick();
-    frames.time += 200; // rest before lifting: no fling
-    finger('pointerup', 300);
-    const spacing = chart.scale.indexToX(1) - chart.scale.indexToX(0);
-    assert.equal(spacing, 6);
-    assert.ok(Math.abs(chart.scale.indexToX(299) - (chart.plotArea.width - 3 - 300)) < 1e-6, 'the finger dragged the last bar 300px left');
-    const reach = Math.max(...spanXs());
-    assert.ok(Math.abs(reach - chart.scale.indexToX(349)) < 1e-6, `the span fills the 50 whitespace bars (${reach})`);
-    assert.ok(view(chart).range.from > SPIKE[1]!, 'the spike candles stay out of view');
-    assert.ok(top() >= spikeTop, 'the spike spans plotted in the whitespace widen the autoscale');
-    tb.destroy();
-    chart.destroy();
+      ctx.calls.length = 0;
+      finger('pointerdown', 600);
+      finger('pointermove', 300);
+      frames.tick();
+      frames.time += 200; // rest before lifting: no fling
+      finger('pointerup', 300);
+      const spacing = chart.scale.indexToX(1) - chart.scale.indexToX(0);
+      assert.equal(spacing, 6);
+      assert.ok(Math.abs(chart.scale.indexToX(299) - (chart.plotArea.width - 3 - 300)) < 1e-6, 'the finger dragged the last bar 300px left');
+      const reach = Math.max(...spanXs());
+      assert.ok(Math.abs(reach - chart.scale.indexToX(349)) < 1e-6, `the span fills the 50 whitespace bars (${reach})`);
+      assert.ok(view(chart).range.from > SPIKE[1]!, 'the spike candles stay out of view');
+      assert.ok(top() >= spikeTop, 'the spike spans plotted in the whitespace widen the autoscale');
+    } finally {
+      tb.destroy();
+      chart.destroy();
+    }
   });
 });

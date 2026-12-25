@@ -457,18 +457,18 @@ function renderOverlayLayers(ctx: Canvas2DLike, view: RenderView): void {
     }
     // Time label box on the time axis, clamped inside the plot horizontally.
     if (config.timeAxis.visible && view.candles.length > 0) {
-      const idx = Math.min(
-        view.candles.length - 1,
-        Math.max(0, view.timeScale.xToIndex(view.crosshair.x, view.candles.length)),
-      );
-      const text = config.formatters.time(view.candles[idx].time);
-      const w = ctx.measureText(text).width + pad * 2;
-      const bx = Math.min(Math.max(view.crosshair.x - w / 2, 0), plotWidth - w);
-      ctx.fillStyle = config.crosshair.labelBackground;
-      ctx.fillRect(bx, plotHeight, w, labelH);
-      ctx.fillStyle = labelColor;
-      ctx.textAlign = 'center';
-      ctx.fillText(text, bx + w / 2, plotHeight + labelH / 2);
+      const rawIdx = view.timeScale.xToIndex(view.crosshair.x, view.candles.length);
+      if (Number.isFinite(rawIdx)) {
+        const idx = Math.min(view.candles.length - 1, Math.max(0, rawIdx));
+        const text = config.formatters.time(view.candles[idx].time);
+        const w = ctx.measureText(text).width + pad * 2;
+        const bx = Math.min(Math.max(view.crosshair.x - w / 2, 0), plotWidth - w);
+        ctx.fillStyle = config.crosshair.labelBackground;
+        ctx.fillRect(bx, plotHeight, w, labelH);
+        ctx.fillStyle = labelColor;
+        ctx.textAlign = 'center';
+        ctx.fillText(text, bx + w / 2, plotHeight + labelH / 2);
+      }
     }
     ctx.restore();
   }

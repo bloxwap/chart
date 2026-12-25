@@ -99,10 +99,11 @@ import {
   type UIDocument,
   type UIElement,
 } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const windows: Window[] = [];
-after(() => {
-  for (const win of windows) void win.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((win) => win.happyDOM.close()));
 });
 
 const T0 = 1_700_000_040; // a 1m boundary, in seconds
@@ -1247,6 +1248,7 @@ describe('integration: P2.12 context menus on the toolbar page', () => {
     m.destroy();
     const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
     windows.push(win);
+    stubWindowTimers(win);
     const doc = win.document;
     const surface = doc.createElement('div');
     const rail = doc.createElement('div');
@@ -1256,14 +1258,17 @@ describe('integration: P2.12 context menus on the toolbar page', () => {
       chart, document: doc as unknown as UIDocument, canvas: surface as unknown as UIElement, rail: rail as unknown as UIElement,
       overlay: surface as unknown as UIElement, scheduler: new TestFrames(), contextMenu: { onDrawingSettings: (id) => opened.push(id) },
     });
-    const trend = chart.addDrawing({ name: 'trendline', points: [{ index: 100, price: 95 }, { index: 140, price: 105 }] });
-    tb.contextMenu!.open(chart.scale.indexToX(120), chart.scale.priceToY(100));
-    const settings = Array.from((tb.contextMenu!.element as unknown as HTMLElement).querySelectorAll('.cts-item')).find((row) => row.textContent === 'Settings…');
-    (settings as unknown as HTMLElement).click();
-    assert.deepEqual(opened, [trend]);
-    assert.ok(doc.activeElement !== doc.querySelector('.cts-style-bar'), 'the host took Settings…');
-    tb.destroy();
-    chart.destroy();
+    try {
+      const trend = chart.addDrawing({ name: 'trendline', points: [{ index: 100, price: 95 }, { index: 140, price: 105 }] });
+      tb.contextMenu!.open(chart.scale.indexToX(120), chart.scale.priceToY(100));
+      const settings = Array.from((tb.contextMenu!.element as unknown as HTMLElement).querySelectorAll('.cts-item')).find((row) => row.textContent === 'Settings…');
+      (settings as unknown as HTMLElement).click();
+      assert.deepEqual(opened, [trend]);
+      assert.ok(doc.activeElement !== doc.querySelector('.cts-style-bar'), 'the host took Settings…');
+    } finally {
+      tb.destroy();
+      chart.destroy();
+    }
   });
 
   it('keeps the menu, the header, the on-chart strip and the settings card on one price scale', () => {

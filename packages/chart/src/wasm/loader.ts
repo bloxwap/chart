@@ -91,8 +91,11 @@ export function detectSimd(probeBytes: Uint8Array = SIMD_PROBE_BYTES): boolean {
 }
 
 const B64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-const B64_LUT = new Int8Array(128).fill(-1);
-for (let i = 0; i < B64_ALPHABET.length; i++) B64_LUT[B64_ALPHABET.charCodeAt(i)] = i;
+const B64_LUT = /*#__PURE__*/ (() => {
+  const lut = new Int8Array(128).fill(-1);
+  for (let i = 0; i < B64_ALPHABET.length; i++) lut[B64_ALPHABET.charCodeAt(i)] = i;
+  return lut;
+})();
 
 /**
  * Dependency-free base64 decoder (no `atob`/`Buffer`, so it works in
@@ -126,7 +129,7 @@ export function decodeBase64(input: string): Uint8Array {
   return out;
 }
 
-function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
+function wrapExports(raw: RawKernelExports): WasmKernels {
   let view = new Float32Array(raw.memory.buffer);
 
   const ensureCapacity = (bytes: number): void => {
@@ -155,7 +158,7 @@ function wrapExports(raw: RawKernelExports, usingSimd: boolean): WasmKernels {
   };
 
   return {
-    usingSimd,
+    usingSimd: true,
     minmax(values: Float32Array): { min: number; max: number } {
       writeInput(values);
       const [min, max] = raw.minmax_f32(0, values.length);
@@ -198,7 +201,7 @@ export async function initWasm(options: WasmInitOptions = {}): Promise<WasmKerne
       ? await WebAssembly.compile(options.moduleBytes)
       : await (cachedModule ??= WebAssembly.compile(decodeBase64(KERNELS_BASE64)));
     const instance = await WebAssembly.instantiate(module, {});
-    return wrapExports(instance.exports as unknown as RawKernelExports, true);
+    return wrapExports(instance.exports as unknown as RawKernelExports);
   } catch {
     return null;
   }

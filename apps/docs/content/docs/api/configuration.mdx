@@ -36,6 +36,8 @@ Nested objects merge recursively. Arrays and functions replace. `undefined` entr
 | `statusLine` | Hidden | Symbol and candle/indicator information |
 | `theme`, `grid`, `crosshair` | See defaults | Canvas styling |
 | `volume` | Off | Volume overlay at the bottom of the main pane |
+| `inlineBook` | Off | Inline L2 order book ladder docked beside the price axis or overlaid on the plot |
+| `heatmap` | Off | Liquidity heatmap behind the main series from retained depth history |
 | `watermark` | Hidden | Text/image behind the chart |
 | `formatters` | Built-in functions | Price and UNIX-second time label formatting |
 
@@ -43,7 +45,7 @@ Nested objects merge recursively. Arrays and functions replace. `undefined` entr
 
 | Field | Default | Purpose |
 | --- | --- | --- |
-| `type` | `candlestick` | `candlestick`, `hollow-candlestick`, `heikin-ashi`, `line`, `area`, `bar`, `histogram` |
+| `type` | `candlestick` | `candlestick`, `hollow-candlestick`, `heikin-ashi`, `line`, `area`, `bar`, `histogram`, or any custom type registered via `chart.registerSeries` (such as `'footprint'`) |
 | `upColor`, `downColor` | `#26a69a`, `#ef5350` | Direction colors |
 | `colorByPreviousClose` | `false` | Determine direction from previous close |
 | `bodyVisible`, `wickVisible` | `true` | Candle body and wick visibility |
@@ -118,6 +120,38 @@ Use `chart.updateIndicator(id, patch)` to change one. See [indicators](/docs/gui
 | `height` | `0.2` | Fraction of the pane height reached by the tallest visible bar |
 
 The overlay has its own vertical scale, so it never changes the price range. It is independent of the `vol` sub-pane indicator. On a Heikin Ashi series, bars take the Heikin Ashi direction.
+
+## Inline order book
+
+`inlineBook` (`InlineBookConfig`) attaches a live bid/ask depth ladder while `enabled` is `true`, fed by `chart.setDepth` (or the [datafeed depth channel](/docs/guides/datafeed#depth-book-channel)):
+
+| Field | Default | Purpose |
+| --- | --- | --- |
+| `enabled` | `false` | Attach the inline order book sharing the main price scale |
+| `maxLevels` | `16` | Levels shown per side (`DEFAULT_INLINE_BOOK_MAX_LEVELS`) |
+| `bidColor`, `askColor` | `'up'`, `'down'` | Bid/ask bar colors; `'up'` and `'down'` follow `series.upColor` and `series.downColor` |
+| `cumulative` | `true` | Shade cumulative depth behind each level bar |
+| `showLabels` | `true` | Draw level size labels when rows are tall enough |
+| `placement` | `'dock'` | `'dock'` reserves a strip beside the price axis; `'overlay'` paints behind the series along the plot's right edge |
+| `layout` | `'ladder'` | `'ladder'` grows bars inward from the price-axis edge; `'mirrored'` grows bids left and asks right from a central label column |
+| `width` | `96` | Width in CSS pixels (`DEFAULT_INLINE_BOOK_WIDTH`) |
+| `inset` | `0` | Overlay only: gap in CSS pixels between the band and the price axis |
+
+## Liquidity heatmap
+
+`heatmap` (`HeatmapConfig`) retains a bounded window of time-bucketed book snapshots while `enabled` is `true` and paints resting order-book size behind the main series:
+
+| Field | Default | Purpose |
+| --- | --- | --- |
+| `enabled` | `false` | Paint resting depth history behind the candles |
+| `bucketMs` | `1000` | Wall-clock bucket width in milliseconds (`DEFAULT_HEATMAP_BUCKET_MS`) |
+| `maxBuckets` | `500` | Retained buckets in the FIFO history window (`DEFAULT_HEATMAP_MAX_BUCKETS`) |
+| `maxLevels` | `50` | Levels retained per side per snapshot (`DEFAULT_HEATMAP_MAX_LEVELS`) |
+| `colorLow`, `colorHigh` | `'#2962ff'`, `'#ffd54f'` | Two-color intensity ramp when `stops` is empty |
+| `stops` | `[]` | Custom gradient (`HeatmapStop[]`: color strings or `{ color, at }`) replacing `colorLow` → `colorHigh` |
+| `opacity` | `0.85` | Peak cell alpha at full intensity, 0 to 1 (`DEFAULT_HEATMAP_OPACITY`) |
+| `minOpacity` | `0` | Cell alpha at zero intensity, 0 to 1 (`DEFAULT_HEATMAP_MIN_OPACITY`) |
+| `gamma` | `0.5` | Intensity curve exponent; values below 1 lift smaller sizes (`DEFAULT_HEATMAP_GAMMA`) |
 
 ## Canvas styling
 

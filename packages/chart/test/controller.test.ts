@@ -461,4 +461,63 @@ describe('interrupting active tools', () => {
     assert.equal(c.tool, null);
     chart.destroy();
   });
+
+  it('survives mid-drag drawing removal/tool clearing and ignores non-finite rollback counts (FUZZ-010)', () => {
+    const { chart, c, at } = setup();
+    const id = chart.addDrawing({ name: 'trendline', points: [{ index: 5, price: 105 }, { index: 10, price: 110 }] });
+    c.select(id);
+    const [hx, hy] = at(5, 105);
+    c.pointerDown(hx, hy);
+    chart.removeDrawing(id);
+    assert.doesNotThrow(() => c.pointerMove(hx + 10, hy + 10));
+    c.pointerUp(hx + 10, hy + 10);
+
+    // Clearing or mutating tool mid-place-drag.
+    c.arm('trendline');
+    c.pointerDown(100, 100);
+    c.tool = null;
+    assert.doesNotThrow(() => c.pointerUp(200, 200));
+
+    c.arm('trendline');
+    c.pointerDown(100, 100);
+    c.tool = 'nonexistent-tool';
+    assert.doesNotThrow(() => c.pointerUp(200, 200));
+    c.tool = null;
+
+    // Clearing tool or re-arming mid-freehand-drag (nullifies tool or freehand buffer).
+    c.arm('brush');
+    c.pointerDown(100, 100);
+    c.tool = null;
+    assert.doesNotThrow(() => c.pointerMove(110, 110));
+    assert.doesNotThrow(() => c.pointerUp(120, 120));
+
+    c.arm('brush');
+    c.pointerDown(100, 100);
+    c.arm('trendline');
+    assert.doesNotThrow(() => c.pointerMove(110, 110));
+
+    c.arm('brush');
+    c.pointerDown(100, 100);
+    c.tool = null;
+    assert.doesNotThrow(() => c.pointerUp(120, 120));
+
+    c.arm('brush');
+    c.pointerDown(100, 100);
+    c.arm('trendline');
+    assert.doesNotThrow(() => c.pointerUp(120, 120));
+
+    // DrawingHistory.rollback ignores NaN, Infinity, 0, and negative counts.
+    const hist = new DrawingHistory(chart);
+    hist.checkpoint();
+    chart.addDrawing({ name: 'hline', points: [{ index: 1, price: 100 }] });
+    hist.checkpoint();
+    chart.addDrawing({ name: 'hline', points: [{ index: 2, price: 105 }] });
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0, -2]) {
+      hist.rollback(bad);
+    }
+    assert.equal(chart.getConfig().drawings.length, 2);
+    assert.equal(hist.canUndo, true);
+    hist.dispose();
+    chart.destroy();
+  });
 });

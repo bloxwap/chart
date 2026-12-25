@@ -5,14 +5,14 @@ description: Explore the complete chart on live Hyperliquid data, with the heade
 
 <ChartPreview />
 
-This is the same playground served by `npm run demo`, using the local `@bloxwap/chart` build. Open it in fullscreen or a separate tab for more room.
+This is the same playground served by `bun run demo`, using the local `@bloxwap/chart` build. Open it in fullscreen or a separate tab for more room.
 
 ## Try the controls
 
 1. Drag the canvas to pan and scroll to zoom. Scroll toward the left edge and older history pages in.
-2. Pick a timeframe from **1m** to **1M** in the header. The [paging datafeed](/docs/guides/datafeed) reloads the chart for it.
-3. Open the header's chart-type menu to try six series types, including Heikin Ashi and hollow candles, or **Indicators** to search and add any of the 20 built-in indicators.
-4. Switch the price scale between **Auto**, **%**, and **Log** in the header or at the foot of the price axis, and save a PNG with the snapshot button.
+2. Pick a timeframe from **1m** to **1M** in the control rail (or the header on narrow screens). The [paging datafeed](/docs/guides/datafeed) reloads the chart for it.
+3. Open the chart-type menu to try six series types, including Heikin Ashi and hollow candles, or **Indicators** to search and add any of the 20 built-in indicators.
+4. Switch the price scale between **Auto**, **%**, and **Log** in the control rail (or header on narrow screens), switch the right-edge panel between **Volume profile** (shown by default), live **Order book**, and **None**, and save a PNG with the snapshot button.
 5. Choose a drawing tool in the rail and place its points on the chart. Use **Undo** and **Redo** to experiment with your drawings.
 6. Right-click the chart, an indicator, or a drawing for its [context menu](/docs/guides/toolbar-settings#context-menus). **Settings…** opens the chart settings, the study's settings, or the drawing's style bar.
 7. Open the gear at the bottom of the control rail to change candles, scales, labels, and canvas appearance.
@@ -22,9 +22,9 @@ On screens under 600px wide, the control rail's buttons move into the header and
 
 ## Data
 
-The chart shows the BTC perpetual from Hyperliquid, with live prices from its websocket. A dashed blue **mark** line follows the live price. A dotted **last** line starts on the latest close and moves to the previous bar's close each time a new bar opens, read back with `chart.getData()` as in [the migration guide](/docs/guides/tradingview-migration#price-lines). If Hyperliquid can't be reached, the playground switches to a simulated random walk served through the same datafeed.
+The chart shows the BTC perpetual from Hyperliquid, with live mid prices from its `allMids` WebSocket and live order-book depth from `l2Book` and `bbo`. A visible-range **Volume profile** floats along the right edge by default, and the built-in current-price axis label tracks the latest price. Optional dashed blue **mark** and dotted **last** price lines can be turned on in **Settings → Playback and data → Mark price line / Last close line** (the **last** line follows the previous bar's close via `chart.getData()`, as in [the migration guide](/docs/guides/tradingview-migration#price-lines)). If Hyperliquid can't be reached, the playground switches to a simulated random walk with synthetic depth deltas served through the same datafeed.
 
-The settings card's **Playback and data** section pauses prices with **Live feed**, toggles the navigation arrows, and switches datasets. **Gaps (1h)** turns on the [continuous time axis](/docs/guides/time-scale), so missing buckets show as gaps. Volume, markers, and example drawings are included to get you started.
+The settings card's **Playback and data** section pauses prices with **Live feed**, toggles **Navigation arrows**, **Mark price line**, **Last close line**, **Volume profile**, **Order book**, **Liquidity heatmap**, **Footprint + delta/CVD** (live Binance `aggTrade` tape), and **WebGL2 renderer** (or open with `?renderer=canvas2d`), and switches datasets. **Gaps (1h)** turns on the [continuous time axis](/docs/guides/time-scale), so missing buckets show as gaps. Volume, markers, and example drawings are included to get you started.
 
 Click inside the chart to use its keyboard shortcuts, including undo/redo. The embedded playground keeps those shortcuts separate from documentation search and page navigation.
 

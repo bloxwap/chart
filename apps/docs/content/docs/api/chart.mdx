@@ -25,13 +25,20 @@ Provide either `container` or `document`. `container` takes precedence if both a
 | `animation` | `{ scheduler, duration? }` | Optional injected frame clock; default duration 240ms |
 | `now` | `() => number` | Wall clock in milliseconds for the bar-close countdown; default `() => Date.now()` |
 | `crosshairCache` | `boolean` | Cache static pixels during pointer movement on browser canvases; default `true` |
-| `registries` | `{ indicators?, drawings? }` | Custom registries; omitted registries include built-ins |
+| `renderer` | `'canvas2d' \| 'webgl2'` | Render backend preference; default `'canvas2d'`. `'webgl2'` draws dense main-pane geometry (heatmap cells, candle bodies/wicks) as instanced quads and footprint labels via a GPU glyph atlas on an offscreen WebGL2 canvas composited at the series layer, falling back silently to `'canvas2d'` when unavailable (check `chart.renderBackend`) |
+| `registries` | `{ indicators?, drawings?, series? }` | Custom registries; omitted registries include built-ins |
+
+For smaller tree-shaken bundles that register only the studies and tools you use, import `createCoreChart` instead of `createChart`. It accepts the same `CreateChartOptions`, leaving omitted `indicators` and `drawings` registries empty (built-in series renderers are still included unless a custom `series` registry is supplied).
 
 ## State and lifecycle
 
 | Member | Returns | Purpose |
 | --- | --- | --- |
 | `ready` | `Promise<Chart>` | Resolves after WASM setup or JS fallback |
+| `renderBackend` | `'canvas2d' \| 'webgl2'` | Active render backend (`'webgl2'` when requested and available, otherwise `'canvas2d'`) |
+| `seriesRenderers` | `SeriesRegistry` | Registered main-series renderers (built-ins plus any added via `registerSeries`) |
+| `depth` | `DepthBook \| null` | Latest L2 order book, stored outside the candle store, or `null` |
+| `setDepth(book)` | `void` | Replace the L2 order book (`DepthBook \| null`) and redraw; driven by the datafeed's depth channel |
 | `getConfig()` | `ChartConfig` | Current resolved configuration; treat as read-only |
 | `dataLength` | `number` | Number of candles in the internal store |
 | `plotArea` | `{ left, width, height }` | Main-pane bounds in canvas CSS pixels |
@@ -100,6 +107,19 @@ Register calculations using `chart.indicators.register(definition)`. See [indica
 | `translateDrawing(id, dx, dy)` | Move an entire drawing by a CSS-pixel delta |
 
 Drawing edits return `false` when the requested instance or point does not exist. Register custom models through `chart.drawings.register(definition)`.
+
+## Custom series, panes, and primitives
+
+Host code can extend the renderer with custom main series, additional panes, and canvas layers:
+
+| Method | Purpose |
+| --- | --- |
+| `registerSeries(type, drawFn)` | Register (or replace) a custom main-series renderer selectable via `series: { type }` and redraw |
+| `addPane(options?)` | Add a `'stacked'` host pane (weighted slice of the plot height) or a `'left'` / `'right'` docked full-height strip (`width`, default `80` / `DEFAULT_DOCK_WIDTH`), with optional `id`, `weight` (default `1`), `sharePriceScale` (default `false`), or `autoscale(range, candles)`. Returns a `PaneApi` (`id`, `attachPrimitive(primitive)`, `setWeight(weight)`, `setWidth(width)`, `remove()`) |
+| `removePane(id)` | Remove a host pane added via `addPane`; returns whether it existed |
+| `attachPrimitive(primitive)` | Attach a `PanePrimitive` (`{ zOrder?: 'behind' \| 'above', draw(ctx, target) }`) to the main pane and redraw; returns a `PanePrimitiveHandle` (`detach()`, `requestUpdate()`) |
+
+Built-in order-flow views are built on these extension points and exported from `@bloxwap/chart`: `attachInlineBook`, `attachHeatmap`, `attachRangeProfile`, `attachSessionProfile`, `createTradePrintsPrimitive`, and `createFootprintSeries`.
 
 ## Crosshair and navigation
 

@@ -207,5 +207,7 @@ function ChartComponent(props: ChartProps, ref: ForwardedRef<ChartInstance | nul
 }
 
 /** A financial chart that fills its box. See the module docs for usage. */
-export const Chart = forwardRef<ChartInstance | null, ChartProps>(ChartComponent);
-Chart.displayName = 'Chart';
+export const Chart = /*#__PURE__*/ Object.assign(
+  /*#__PURE__*/ forwardRef<ChartInstance | null, ChartProps>(ChartComponent),
+  { displayName: 'Chart' },
+);

@@ -118,6 +118,7 @@ describe('isValidColor / withAlpha', () => {
   it('withAlpha clamps and passes through unknown colors', () => {
     assert.equal(withAlpha('#ff0000', 7), 'rgb(255, 0, 0)');
     assert.equal(withAlpha('#ff0000', -1), 'rgba(255, 0, 0, 0)');
+    assert.equal(withAlpha('#000', Number.NaN), 'rgba(0, 0, 0, 0)');
     assert.equal(withAlpha('var(--x)', 0.5), 'var(--x)');
   });
 });

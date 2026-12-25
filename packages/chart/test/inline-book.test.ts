@@ -8,7 +8,6 @@ import type { PrimitiveDrawTarget } from '../dist/render/primitive.js';
 import {
   computeInlineBookRows,
   inlineBookRowAt,
-  DEFAULT_INLINE_BOOK_MAX_LEVELS,
   DEFAULT_INLINE_BOOK_WIDTH,
 } from '../dist/core/inline-book.js';
 import {

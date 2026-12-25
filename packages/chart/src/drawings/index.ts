@@ -6,7 +6,8 @@
  */
 
 export type { DrawingDef, DrawingView, DrawingMeta, DrawPrimitive, PrimitiveStyle, TextStyle } from './types.js';
-export { DrawingRegistry, createDrawingRegistry, BUILTIN_DRAWINGS } from './registry.js';
+export { DrawingRegistry } from './registry-store.js';
+export { createDrawingRegistry, BUILTIN_DRAWINGS } from './registry.js';
 export { defineDrawing, EMPTY_META } from './define.js';
 export type { DrawingSpec } from './define.js';
 export * from './geom.js';

@@ -70,6 +70,7 @@ function lowerBoundLevel(side: readonly DepthLevel[], price: number, descending:
 export function applyDepthLevels(side: DepthLevel[], levels: readonly DepthLevel[], descending: boolean): void {
   for (let i = 0; i < levels.length; i++) {
     const level = levels[i]!;
+    if (!Array.isArray(level)) continue;
     const price = level[0], size = level[1];
     if (!Number.isFinite(price) || !Number.isFinite(size) || size < 0) continue;
     const at = lowerBoundLevel(side, price, descending);
@@ -89,6 +90,7 @@ export function normalizeDepthSide(levels: readonly DepthLevel[], descending: bo
   const byPrice = new Map<number, DepthLevel>();
   for (let i = 0; i < levels.length; i++) {
     const level = levels[i]!;
+    if (!Array.isArray(level)) continue;
     const price = level[0], size = level[1];
     if (!Number.isFinite(price) || !Number.isFinite(size) || size < 0) continue;
     if (size === 0) byPrice.delete(price);
@@ -153,8 +155,10 @@ function runNow(run: () => void): void {
 }
 
 function isValidDelta(delta: DepthDelta): boolean {
-  return Number.isSafeInteger(delta.firstUpdateId) && Number.isSafeInteger(delta.finalUpdateId) &&
-    delta.firstUpdateId <= delta.finalUpdateId;
+  return delta !== null && typeof delta === 'object' &&
+    Number.isSafeInteger(delta.firstUpdateId) && Number.isSafeInteger(delta.finalUpdateId) &&
+    delta.firstUpdateId <= delta.finalUpdateId &&
+    Array.isArray(delta.bids) && Array.isArray(delta.asks);
 }
 
 /**
@@ -172,11 +176,16 @@ function isValidDelta(delta: DepthDelta): boolean {
  * A settle's `onBook` burst runs inside `batch`, so a chart can redraw once
  * per resync.
  */
+function finiteNonNeg(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
 export function createDepthBookManager(options: DepthBookManagerOptions): DepthBookManager {
   const now = options.now ?? Date.now;
-  const maxBuffered = options.maxBufferedDeltas ?? MAX_BUFFERED_DELTAS;
-  const backoffMs = options.retryBackoffMs ?? DEPTH_RETRY_BACKOFF_MS;
-  const maxBackoffMs = options.maxRetryBackoffMs ?? DEPTH_MAX_RETRY_BACKOFF_MS;
+  const maxBuffered = Math.max(1, Math.floor(finiteNonNeg(options.maxBufferedDeltas, MAX_BUFFERED_DELTAS)));
+  const backoffMs = finiteNonNeg(options.retryBackoffMs, DEPTH_RETRY_BACKOFF_MS);
+  const maxBackoffMs = finiteNonNeg(options.maxRetryBackoffMs, DEPTH_MAX_RETRY_BACKOFF_MS);
+  const nextRetryAt = (): number => now() + Math.min(maxBackoffMs, backoffMs * 2 ** Math.min(30, failures++));
   const batch = options.batch ?? runNow;
   const report = (error: unknown): void => {
     try {
@@ -238,7 +247,7 @@ export function createDepthBookManager(options: DepthBookManagerOptions): DepthB
    */
   function resyncAfterBackoff(): void {
     lastUpdateId = null;
-    retryAtMs = now() + Math.min(maxBackoffMs, backoffMs * 2 ** failures++);
+    retryAtMs = nextRetryAt();
   }
 
   /**
@@ -281,14 +290,19 @@ export function createDepthBookManager(options: DepthBookManagerOptions): DepthB
       fetching = false;
       if (disposed) return;
       // A delta storm would otherwise retry a rate-limited source on every event.
-      retryAtMs = now() + Math.min(maxBackoffMs, backoffMs * 2 ** failures++);
+      retryAtMs = nextRetryAt();
       report(error);
       return;
     }
     fetching = false;
     if (disposed) return;
+    if (snapshot === null || typeof snapshot !== 'object' || !Array.isArray(snapshot.bids) || !Array.isArray(snapshot.asks)) {
+      retryAtMs = nextRetryAt();
+      report(new Error('chart-ts: depth snapshot must be an object with bids and asks arrays'));
+      return;
+    }
     if (!Number.isSafeInteger(snapshot.lastUpdateId) || snapshot.lastUpdateId < 0) {
-      retryAtMs = now() + Math.min(maxBackoffMs, backoffMs * 2 ** failures++);
+      retryAtMs = nextRetryAt();
       report(new Error(`chart-ts: depth snapshot lastUpdateId must be a nonnegative safe integer, got ${snapshot.lastUpdateId}`));
       return;
     }

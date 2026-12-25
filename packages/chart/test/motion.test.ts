@@ -520,4 +520,12 @@ describe('live candle animation', () => {
     assert.equal(frames.callbacks.size, 0);
     chart.destroy();
   });
+
+  it('rejects non-finite and negative durations in RangeAnimation and CandleAnimation (FUZZ-014)', () => {
+    const frames = new Frames();
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
+      assert.throws(() => new RangeAnimation(frames, () => {}, bad), /animation duration must be finite and nonnegative/);
+      assert.throws(() => new CandleAnimation(frames, () => {}, bad), /animation duration must be finite and nonnegative/);
+    }
+  });
 });

@@ -391,4 +391,32 @@ describe('attachSessionProfile', () => {
     attachSessionProfile(chart).remove();
     chart.destroy();
   });
+
+  it('handles non-finite/fractional rows, fractional ranges, and negative valueArea totals safely (FUZZ-008)', () => {
+    const data = candles(10);
+    assert.equal(computeVolumeProfile(data, 0, 5, 10.5)?.rows, 10);
+    assert.equal(computeVolumeProfile(data, 0.5, 5.5, 10)?.rows, 10);
+    assert.equal(computeTpoProfile(data, 0.5, 5.5, 10.5)?.rows, 10);
+    assert.equal(volumeProfileRows(data, 0, 5, Number.NaN), null);
+    assert.equal(volumeProfileRows(data, 0, 5, Number.POSITIVE_INFINITY), null);
+    assert.equal(tpoProfileRows(data, Number.NaN, 5, 10), null);
+    assert.equal(tpoProfileRows(data, 0, Number.POSITIVE_INFINITY, 10), null);
+    assert.ok(sessionRanges(data, 0.5, 5.5).length >= 1);
+    assert.deepEqual(sessionRanges([], 0, 5), []);
+    assert.deepEqual(sessionRanges(data, Number.NaN, 5), []);
+    assert.deepEqual(sessionRanges(data, 0, Number.POSITIVE_INFINITY), []);
+    assert.deepEqual(sessionRanges(data, 0, 5, 0), []);
+    assert.deepEqual(sessionRanges(data, 0, 5, Number.NaN), []);
+
+    // Negative totals never push valueArea indices out of [0, totals.length - 1].
+    assert.deepEqual(valueArea([10, -2, 5], 0.9), { poc: 0, low: 0, high: 2 });
+    assert.deepEqual(valueArea([5, -2, 10], 0.9), { poc: 2, low: 0, high: 2 });
+
+    const ctx = new MockContext2D();
+    assert.doesNotThrow(() => {
+      createSessionProfilePrimitive({ rows: Number.NaN, sessionMs: Number.NaN }).draw(ctx, fakeTarget(data));
+      createSessionProfilePrimitive({ rows: Number.POSITIVE_INFINITY, sessionMs: -1 }).draw(ctx, fakeTarget(data));
+      createSessionLevelsPrimitive({ sessions: Number.NaN, rows: Number.NaN }).draw(ctx, fakeTarget(data));
+    });
+  });
 });

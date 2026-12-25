@@ -7,7 +7,7 @@
  */
 
 import type { DrawingPoint } from '../config.js';
-import { valueArea, volumeProfileRows } from '../core/profile.js';
+import { clampProfileRows, valueArea, volumeProfileRows } from '../core/profile.js';
 import { drawing } from './define.js';
 import type { DrawingDef, DrawPrimitive } from './types.js';
 import {
@@ -83,17 +83,20 @@ function position(name: string, long: boolean): DrawingDef {
       }
       return out;
     }, { maxPoints: 2, normalize: (pts) => {
+      if (pts.length === 0) return [];
       const entry = pts[0]!;
-      const target = pts[1] ?? { index: entry.index + 20, price: entry.price * (long ? 1.02 : 0.98) };
-      const stop = pts[2] ?? { index: target.index, price: entry.price - (target.price - entry.price) / 2 };
+      const targetPrice = entry.price * (long ? 1.02 : 0.98);
+      const target = pts[1] ?? { index: entry.index + 20, price: Number.isFinite(targetPrice) ? targetPrice : entry.price };
+      const stopPrice = entry.price - (target.price - entry.price) / 2;
+      const stop = pts[2] ?? { index: target.index, price: Number.isFinite(stopPrice) ? stopPrice : entry.price };
       return [entry, target, stop];
     } });
 }
 
 /** Long position (entry, target; stop defaults to 2:1). */
-export const longPositionDrawing = position('long-position', true);
+export const longPositionDrawing = /*#__PURE__*/ position('long-position', true);
 /** Short position (entry, target; stop defaults to 2:1). */
-export const shortPositionDrawing = position('short-position', false);
+export const shortPositionDrawing = /*#__PURE__*/ position('short-position', false);
 
 /** Forecast (2 points): source → target with change and time labels. */
 export const forecastDrawing = /*#__PURE__*/ drawing('forecast', 2, ([a, b], v, pts) => {
@@ -168,7 +171,7 @@ export const ghostFeedDrawing = /*#__PURE__*/ drawing('ghost-feed', 2, (_p, v, p
       const hi = dir === 1 ? maxIdx - s.index : s.index - minIdx;
       const jStart = Math.max(1, Math.ceil(lo));
       const jEnd = Math.min(bars, Math.floor(hi), jStart + (MAX_GHOST_CANDLES - emitted) - 1);
-      if (jStart > jEnd) continue;
+      if (!(jStart <= jEnd && Number.isSafeInteger(jEnd))) continue;
       let open = s.price + ((e.price - s.price) * (jStart - 1)) / bars;
       for (let j = jStart; j <= jEnd; j++) {
         const close = s.price + ((e.price - s.price) * j) / bars;
@@ -251,7 +254,9 @@ export function volumeProfile(
   rows: number,
 ): { lo: number; hi: number; up: number[]; down: number[] } {
   const prof = volumeProfileRows(v.candles, from, to, rows);
-  return prof ?? { lo: 0, hi: 0, up: new Array<number>(rows).fill(0), down: new Array<number>(rows).fill(0) };
+  if (prof) return prof;
+  const count = clampProfileRows(rows);
+  return { lo: 0, hi: 0, up: new Array<number>(count).fill(0), down: new Array<number>(count).fill(0) };
 }
 
 /** Fixed range volume profile (2 points): volume by price over bars a..b, with POC and value area. */

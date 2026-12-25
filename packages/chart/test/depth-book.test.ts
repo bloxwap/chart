@@ -166,6 +166,7 @@ const onUnhandled = (reason: unknown): void => {
   unhandled.push(reason);
 };
 before(() => {
+  unhandled = [];
   process.on('unhandledRejection', onUnhandled);
 });
 after(() => {
@@ -521,7 +522,8 @@ describe('createDepthBookManager', () => {
     assert.deepEqual(t.manager.book!.bids, [[100, 5]]);
   });
 
-  it('drops errors thrown by onError itself, and defaults the clock to Date.now', async () => {
+  it('drops errors thrown by onError itself, and defaults the clock to Date.now', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1_700_000_000_000 });
     const src = new FakeSnapshotSource(snap(100));
     src.plan(new Error('offline'));
     let calls = 0;
@@ -537,6 +539,10 @@ describe('createDepthBookManager', () => {
     assert.equal(calls, 1);
     manager.pushDelta(delta(101, 101));
     assert.equal(src.reads, 1, 'Date.now has not moved past the default backoff');
+    t.mock.timers.tick(DEPTH_RETRY_BACKOFF_MS);
+    manager.pushDelta(delta(102, 102));
+    await idle();
+    assert.equal(src.reads, 2, 'default Date.now clock retries once backoff elapses');
     manager.dispose();
   });
 });
@@ -716,5 +722,50 @@ describe('datafeed depth channel', () => {
     // Only the last 2 deltas (103, 104) survived eviction; 103 > 100+1 triggers a gap resync.
     assert.equal(manager.syncing, true);
     manager.dispose();
+  });
+
+  it('reports null, undefined, and malformed snapshots via onError without unhandled rejections (FUZZ-004)', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown): void => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const clk = clock();
+      const malformed: unknown[] = [
+        null,
+        undefined,
+        { lastUpdateId: 1, bids: null, asks: [] },
+        { lastUpdateId: 1, bids: [], asks: 'bad' },
+      ];
+      let idx = 0;
+      const errors: unknown[] = [];
+      const books: DepthBook[] = [];
+      const manager = createDepthBookManager({
+        fetchSnapshot: async () => (idx < malformed.length ? malformed[idx++] as DepthSnapshot : snap(10, [[100, 1]], [])),
+        onBook: (b) => books.push(b),
+        onError: (e) => errors.push(e),
+        now: () => clk.now(),
+      });
+      await idle();
+      assert.equal(errors.length, 1);
+      assert.match(String(errors[0]), /depth snapshot must be an object with bids and asks arrays/);
+      for (let i = 1; i <= malformed.length; i++) {
+        clk.advance(DEPTH_MAX_RETRY_BACKOFF_MS);
+        manager.pushDelta(delta(11, 11, [[100, 2]]));
+        await idle();
+      }
+      assert.equal(errors.length, malformed.length);
+      assert.equal(books.length, 2);
+      // Malformed deltas are safely ignored without throwing.
+      assert.doesNotThrow(() => {
+        manager.pushDelta(null as unknown as DepthDelta);
+        manager.pushDelta(undefined as unknown as DepthDelta);
+        manager.pushDelta({ firstUpdateId: 12, finalUpdateId: 12, bids: null, asks: [] } as unknown as DepthDelta);
+        manager.pushDelta({ firstUpdateId: 12, finalUpdateId: 12, bids: [], asks: null } as unknown as DepthDelta);
+      });
+      assert.deepEqual(unhandled, []);
+      manager.dispose();
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });

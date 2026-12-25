@@ -62,6 +62,10 @@ export interface HeatmapSnapshot {
  * (same `book.time`, e.g. re-renders that did not change the book) and
  * out-of-order books are ignored.
  */
+function positiveInt(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) ? Math.max(1, Math.floor(value)) : fallback;
+}
+
 export class DepthHistory {
   /** Wall-clock bucket width in ms. Applies to newly recorded books; retained buckets keep their original grid. */
   bucketMs: number;
@@ -75,9 +79,9 @@ export class DepthHistory {
   private lastBookTime = -Infinity;
 
   constructor(options: { bucketMs?: number; maxBuckets?: number; maxLevels?: number } = {}) {
-    this.bucketMs = Math.max(1, Math.floor(options.bucketMs ?? DEFAULT_HEATMAP_BUCKET_MS));
-    this.maxBuckets = Math.max(1, Math.floor(options.maxBuckets ?? DEFAULT_HEATMAP_MAX_BUCKETS));
-    this.maxLevels = Math.max(1, Math.floor(options.maxLevels ?? DEFAULT_HEATMAP_MAX_LEVELS));
+    this.bucketMs = positiveInt(options.bucketMs, DEFAULT_HEATMAP_BUCKET_MS);
+    this.maxBuckets = positiveInt(options.maxBuckets, DEFAULT_HEATMAP_MAX_BUCKETS);
+    this.maxLevels = positiveInt(options.maxLevels, DEFAULT_HEATMAP_MAX_LEVELS);
   }
 
   /** Retained bucket count. */
@@ -140,9 +144,9 @@ export class DepthHistory {
 
   /** Applies new grid knobs to future records; shrinking `maxBuckets` evicts the oldest buckets now. */
   configure(options: { bucketMs?: number; maxBuckets?: number; maxLevels?: number }): void {
-    if (options.bucketMs !== undefined) this.bucketMs = Math.max(1, Math.floor(options.bucketMs));
-    if (options.maxBuckets !== undefined) this.maxBuckets = Math.max(1, Math.floor(options.maxBuckets));
-    if (options.maxLevels !== undefined) this.maxLevels = Math.max(1, Math.floor(options.maxLevels));
+    if (options.bucketMs !== undefined) this.bucketMs = positiveInt(options.bucketMs, this.bucketMs);
+    if (options.maxBuckets !== undefined) this.maxBuckets = positiveInt(options.maxBuckets, this.maxBuckets);
+    if (options.maxLevels !== undefined) this.maxLevels = positiveInt(options.maxLevels, this.maxLevels);
     this.evict();
   }
 
@@ -171,7 +175,7 @@ function trimLevels(levels: readonly DepthLevel[], maxLevels: number): DepthLeve
 export function heatmapIntensity(size: number, max: number, gamma: number): number {
   if (!(size > 0) || !(max > 0)) return 0;
   const r = size >= max ? 1 : size / max;
-  const g = Math.max(0.05, gamma);
+  const g = Number.isFinite(gamma) ? Math.max(0.05, gamma) : DEFAULT_HEATMAP_GAMMA;
   return g === 0.5 ? Math.sqrt(r) : r ** g;
 }
 
@@ -205,7 +209,7 @@ export function heatPositionAt(candles: readonly Candle[], slots: ArrayLike<numb
  */
 export function heatPosition(candles: readonly Candle[], slots: ArrayLike<number> | null, timeMs: number): number | null {
   const n = candles.length;
-  if (n === 0) return null;
+  if (n === 0 || !Number.isFinite(timeMs)) return null;
   const t = timeMs / 1000;
   if (t < candles[0]!.time) return null;
   let lo = 0;

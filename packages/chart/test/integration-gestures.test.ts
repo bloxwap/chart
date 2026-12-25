@@ -30,8 +30,8 @@ import type { Candle } from '../dist/core/data.js';
 import { createDrawingToolbar, LONG_PRESS_MS, startCountdownTicker, type UIDocument, type UIElement } from '../dist/ui/index.js';
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 const T0 = 1_700_000_040; // a 1m boundary, in seconds

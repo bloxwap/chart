@@ -302,10 +302,18 @@ export class PriceScale {
     this.usable = this._height * (1 - this._topMargin - this._bottomMargin);
     const min = this._mode === 'regular' ? this.min : this.toScale(this.min);
     const max = this._mode === 'regular' ? this.max : this.toScale(this.max);
-    this.scaleMin = min;
-    this.scaleSpan = max - min;
-    this.baseY = this._inverted ? this.topPx : this.topPx + this.usable;
-    this.yPerUnit = (this._inverted ? this.usable : -this.usable) / this.scaleSpan;
+    const span = max - min;
+    if (Number.isFinite(span) && span !== 0) {
+      this.scaleMin = min;
+      this.scaleSpan = span;
+      this.baseY = this._inverted ? this.topPx : this.topPx + this.usable;
+      this.yPerUnit = (this._inverted ? this.usable : -this.usable) / span;
+    } else {
+      this.scaleMin = Number.isFinite(min) ? min : 0;
+      this.scaleSpan = 0;
+      this.baseY = this.topPx + this.usable / 2;
+      this.yPerUnit = 0;
+    }
     this.linear.baseY = this.baseY;
     this.linear.scaleMin = this.scaleMin;
     this.linear.yPerUnit = this.yPerUnit;
@@ -359,8 +367,10 @@ export class PriceScale {
     }
     if (min === max) {
       const pad = Math.abs(min) * 0.01 || 1;
-      this.min = min - pad;
-      this.max = max + pad;
+      const lo = min - pad;
+      const hi = max + pad;
+      this.min = Number.isFinite(lo) ? lo : -Number.MAX_VALUE;
+      this.max = Number.isFinite(hi) ? hi : Number.MAX_VALUE;
       return;
     }
     this.min = Math.min(min, max);
@@ -380,6 +390,7 @@ export class PriceScale {
   /** Y pixel for `price`. */
   priceToY(price: number): number {
     if (this.dirty) this.sync();
+    if (this.yPerUnit === 0) return this.baseY;
     const scaled = this._mode === 'regular' ? price : this.toScale(price);
     return this.baseY + (scaled - this.scaleMin) * this.yPerUnit;
   }
@@ -406,6 +417,7 @@ export class PriceScale {
 export function niceStep(raw: number): number {
   if (!Number.isFinite(raw) || raw <= 0) return 1;
   const mag = 10 ** Math.floor(Math.log10(raw));
+  if (!(mag > 0)) return raw;
   const norm = raw / mag;
   const nice = norm >= 5 ? 5 : norm >= 2 ? 2 : 1;
   return nice * mag;
@@ -424,7 +436,7 @@ export function priceTicks(min: number, max: number, count = 6): number[] {
   const start = Math.ceil(min / step) * step;
   const limit = max + step * 1e-9;
   const maxTicks = MAX_PRICE_TICKS * 2;
-  for (let v = start, prev = -Infinity; v <= limit && v > prev && ticks.length < maxTicks; prev = v, v += step) {
+  for (let v = start, prev = -Infinity; Number.isFinite(v) && v <= limit && v > prev && ticks.length < maxTicks; prev = v, v += step) {
     ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
   }
   return ticks;
@@ -440,8 +452,9 @@ export function visibleMinMax(
   to: number,
   kernels: WasmKernels | null,
 ): { min: number; max: number } {
-  const start = Math.max(0, from);
-  const end = Math.min(candles.length, to);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return { min: 0, max: 1 };
+  const start = Math.max(0, Math.floor(from));
+  const end = Math.min(candles.length, Math.ceil(to));
   if (end <= start) return { min: 0, max: 1 };
   // The SIMD kernel propagates NaN. Use it only when this window is finite;
   // otherwise the scalar loop below skips non-finite highs and lows.
@@ -453,7 +466,11 @@ export function visibleMinMax(
       buf[i - start] = c.low;
       buf[n + i - start] = c.high;
     }
-    return kernels.minmax(buf);
+    try {
+      return kernels.minmax(buf);
+    } catch {
+      // Fall back to scalar JS if WASM linear memory cannot grow for this window.
+    }
   }
   let min = Infinity;
   let max = -Infinity;

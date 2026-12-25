@@ -7,9 +7,20 @@ description: Understand batching, calculation caches, animation, and the injecte
 
 The renderer redraws the canvas in layers: background, watermark, grid, series, indicators, drawings, axes, labels, and crosshair. It does not create a DOM element for each candle.
 
-Indicator calculations are cached across panning, zooming, drawing edits, and theme changes. Changing data, parameters, colors, or a registered indicator definition invalidates the relevant calculation. Crosshair moves reuse prepared layout and drawing geometry.
+Indicator calculations are cached across panning, zooming, drawing edits, and theme changes, and all 20 built-in indicators (plus delta and CVD) update incrementally on streaming tails via `IndicatorDef.update`. Changing data history, parameters, colors, or a registered indicator definition invalidates the relevant calculation. Crosshair moves reuse prepared layout and drawing geometry.
 
 Use `chart.batch` for related synchronous mutations. Use `appendData` for a streaming candle update instead of replacing an entire history array.
+
+## WebGL2 renderer
+
+For dense candle, liquidity heatmap, and footprint workloads, request the WebGL2 backend:
+
+```ts
+const chart = createChart({ container: canvas, renderer: 'webgl2', config: { data: candles } });
+console.log(chart.renderBackend); // 'webgl2' when available, otherwise 'canvas2d'
+```
+
+When active, WebGL2 renders main-pane heatmap cells and candle bodies/wicks as instanced quads on an offscreen WebGL2 canvas composited at the series layer, and paints footprint labels through a GPU glyph atlas. Axes, drawings, and other overlays remain on Canvas2D. In environments without WebGL2 (workers, SSR, tests) or when setup fails, the chart falls back silently to `'canvas2d'`.
 
 ## WASM fallback
 
@@ -60,4 +71,4 @@ chart.destroy();
 
 `MockDocument` records canvas operations; it does not produce a rendered PNG. For an image or worker render, provide a canvas implementation that satisfies the exported interfaces.
 
-Measured benchmarks and instructions are in [PERFORMANCE.md](https://github.com/bloxwap/chart/blob/main/packages/chart/PERFORMANCE.md). Run `npm run bench` from the repository to measure the current implementation.
+Measured benchmarks and instructions are in [PERFORMANCE.md](https://github.com/bloxwap/chart/blob/main/packages/chart/PERFORMANCE.md). Run `bun run bench` from the repository to measure the current implementation.

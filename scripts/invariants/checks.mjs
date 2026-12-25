@@ -98,7 +98,7 @@ export function checkDependencies(root) {
   // React in devDependencies is intentional for testing the optional adapter.
   const dist = join(root, 'packages/chart/dist');
   const files = readdirSync(dist, { recursive: true }).filter((path) => path.endsWith('.js'));
-  if (!files.includes('index.js')) fail('missing dist/index.js; run npm run build first');
+  if (!files.includes('index.js')) fail('missing dist/index.js; run bun run build first');
   for (const file of files) {
     for (const specifier of moduleSpecifiers(read(join(dist, file)))) {
       if (specifier.startsWith('./') || specifier.startsWith('../')) continue;
@@ -123,6 +123,8 @@ export async function checkTreeShaking(root) {
     const cases = [
       ['parseColor', '', 2400, false],
       ['smaValues', '/indicators', 800, false],
+      ['detectSimd', '/wasm', 500, false],
+      ['createCoreChart', '', 165000, true],
       ['createChart', '', 240000, true],
     ];
     const results = await Promise.all(cases.map(async ([symbol, subpath, budget, expectedKernel]) => {

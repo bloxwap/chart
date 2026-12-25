@@ -17,7 +17,7 @@ const sums = new WeakMap<readonly (number | null)[], TailState<number>>();
 /** Scalar SMA: `out[i] = mean(values[i-period+1 .. i])`, null during warmup. */
 export function smaValues(values: readonly number[], period: number): (number | null)[] {
   const out: (number | null)[] = new Array<number | null>(values.length).fill(null);
-  if (period <= 0 || values.length < period) return out;
+  if (!Number.isInteger(period) || period <= 0 || values.length < period) return out;
   const state = new TailState<number>(value => value);
   sums.set(out, state);
   let sum = 0;
@@ -32,9 +32,8 @@ export function smaValues(values: readonly number[], period: number): (number | 
 
 /** Full compute directly from candle closes, retaining recurrence checkpoints. */
 export function smaCandleValues(candles: readonly Candle[], period: number): (number | null)[] {
-  if (Number.isNaN(period)) return smaValues(candles.map(c => c.close), period);
   const out: (number | null)[] = new Array<number | null>(candles.length);
-  if (period <= 0 || candles.length < period) return out.fill(null);
+  if (!Number.isInteger(period) || period <= 0 || candles.length < period) return out.fill(null);
   out.fill(null, 0, period - 1);
   const state = new TailState<number>(value => value);
   sums.set(out, state);

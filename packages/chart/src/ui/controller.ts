@@ -444,8 +444,13 @@ export class DrawingController {
 
   private updateDraft(x: number, y: number): void {
     if (this.tool === null || this.tool === ZOOM_TOOL) return;
-    const pts = this.freehand ?? [...this.points, this.pointAt(x, y, this.tool)];
-    this.chart.setDraft({ name: this.tool, points: pts, color: this.color, text: this.pendingText });
+    if (this.freehand !== null) {
+      this.chart.setDraft({ name: this.tool, points: this.freehand, color: this.color, text: this.pendingText });
+      return;
+    }
+    const pt = this.pointAt(x, y, this.tool);
+    if (!Number.isFinite(pt.index) || !Number.isFinite(pt.price)) return;
+    this.chart.setDraft({ name: this.tool, points: [...this.points, pt], color: this.color, text: this.pendingText });
   }
 
   /**
@@ -479,7 +484,9 @@ export class DrawingController {
     }
     if (this.tool !== null) {
       if (this.def(this.tool)!.freehand === true) {
-        this.freehand = [this.pointAt(x, y, this.tool)];
+        const pt = this.pointAt(x, y, this.tool);
+        if (!Number.isFinite(pt.index) || !Number.isFinite(pt.price)) return;
+        this.freehand = [pt];
         this.drag = { kind: 'freehand' };
         this.updateDraft(x, y);
         return;
@@ -493,10 +500,11 @@ export class DrawingController {
       return;
     }
     const selected = this.chart.selectedDrawing;
-    if (selected !== null && !this.locked && !this.chart.getDrawing(selected)!.locked) {
+    const selectedDrawing = selected === null ? undefined : this.chart.getDrawing(selected);
+    if (selectedDrawing !== undefined && !this.locked && !selectedDrawing.locked) {
       const h = this.chart.handleAt(x, y, this.handleTolerance ?? this.hitTolerance);
       if (h >= 0) {
-        this.drag = { kind: 'handle', id: selected, index: h, checkpointed: false };
+        this.drag = { kind: 'handle', id: selected!, index: h, checkpointed: false };
         this.emit('change', undefined);
         return;
       }
@@ -504,7 +512,8 @@ export class DrawingController {
     const hit = this.editableAt(x, y);
     if (hit !== null) {
       this.select(hit);
-      this.drag = this.chart.getDrawing(hit)!.locked ? null : { kind: 'move', id: hit, lastX: x, lastY: y, checkpointed: false };
+      const hitDrawing = this.chart.getDrawing(hit);
+      this.drag = hitDrawing === undefined || hitDrawing.locked ? null : { kind: 'move', id: hit, lastX: x, lastY: y, checkpointed: false };
       return;
     }
     this.select(null);
@@ -534,10 +543,18 @@ export class DrawingController {
         this.emit('viewport', undefined);
         break;
       }
-      case 'handle':
+      case 'handle': {
+        const drw = this.chart.getDrawing(d.id);
+        if (drw === undefined) {
+          this.drag = null;
+          break;
+        }
+        const pt = this.pointAt(x, y, drw.name);
+        if (!Number.isFinite(pt.index) || !Number.isFinite(pt.price)) break;
         this.checkpointDrag(d);
-        this.chart.moveDrawingPoint(d.id, d.index, this.pointAt(x, y, this.chart.getDrawing(d.id)!.name));
+        this.chart.moveDrawingPoint(d.id, d.index, pt);
         break;
+      }
       case 'move':
         this.checkpointDrag(d);
         this.chart.translateDrawing(d.id, x - d.lastX, y - d.lastY);
@@ -551,10 +568,17 @@ export class DrawingController {
       case 'erase':
         this.eraseAt(x, y);
         break;
-      case 'freehand':
-        this.freehand!.push(this.pointAt(x, y, this.tool!));
+      case 'freehand': {
+        if (this.tool === null || this.freehand === null) {
+          this.drag = null;
+          break;
+        }
+        const pt = this.pointAt(x, y, this.tool);
+        if (!Number.isFinite(pt.index) || !Number.isFinite(pt.price)) break;
+        this.freehand.push(pt);
         this.updateDraft(x, y);
         break;
+      }
       default:
         if (Math.hypot(x - d.x0, y - d.y0) > DRAG_THRESHOLD_PX) d.moved = true;
         this.updateDraft(x, y);
@@ -575,13 +599,21 @@ export class DrawingController {
         else this.emit('change', undefined);
         return;
       case 'freehand':
-        this.finish(this.freehand!);
+        if (this.tool !== null && this.freehand !== null) this.finish(this.freehand);
         return;
       case 'place': {
-        const total = DrawingController.placeCount(this.def(this.tool!)!);
+        const def = this.tool === null ? undefined : this.def(this.tool);
+        if (def === undefined) return;
+        const endPt = this.pointAt(x, y, this.tool!);
+        if (!Number.isFinite(endPt.index) || !Number.isFinite(endPt.price)) return;
+        const total = DrawingController.placeCount(def);
         // A press-drag-release places both ends of a multi-point tool.
-        if (d.moved && this.points.length === 0 && total >= 2) this.points.push(this.pointAt(d.x0, d.y0, this.tool!));
-        this.points.push(this.pointAt(x, y, this.tool!));
+        if (d.moved && this.points.length === 0 && total >= 2) {
+          const startPt = this.pointAt(d.x0, d.y0, this.tool!);
+          if (!Number.isFinite(startPt.index) || !Number.isFinite(startPt.price)) return;
+          this.points.push(startPt);
+        }
+        this.points.push(endPt);
         if (this.points.length >= total) this.finish(this.points);
         else {
           this.updateDraft(x, y);

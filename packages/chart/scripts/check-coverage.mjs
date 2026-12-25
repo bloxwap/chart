@@ -87,13 +87,14 @@ async function runAsyncOrExit(command, commandArgs) {
 async function ensureBuild() {
   const iconsDir = join(root, 'assets/icons');
   const iconsOut = join(root, 'src/ui/icons.ts');
+  const iconBodiesOut = join(root, 'src/ui/icon-bodies.ts');
   const iconsScript = join(root, 'scripts/build-icons.mjs');
   const wasmWat = join(root, 'src/wasm/kernels.wat');
   const wasmOut = join(root, 'src/wasm/kernels.base64.ts');
   const wasmScript = join(root, 'scripts/build-wasm.mjs');
 
-  const iconsStale = !existsSync(iconsOut) || (() => {
-    const outMtime = statSync(iconsOut).mtimeMs;
+  const iconsStale = !existsSync(iconsOut) || !existsSync(iconBodiesOut) || (() => {
+    const outMtime = Math.min(statSync(iconsOut).mtimeMs, statSync(iconBodiesOut).mtimeMs);
     if (statSync(iconsScript).mtimeMs > outMtime || statSync(iconsDir).mtimeMs > outMtime) return true;
     return readdirSync(iconsDir).some((f) => f.endsWith('.svg') && statSync(join(iconsDir, f)).mtimeMs > outMtime);
   })();
@@ -120,17 +121,28 @@ async function ensureBuild() {
   );
   for (const f of srcFiles) if (f.rel.endsWith('.d.ts')) srcConfigMtime = Math.max(srcConfigMtime, f.mtimeMs);
 
+  const needSourceMaps = mode === 'lcov';
   const srcRelSet = new Set(srcFiles.filter((f) => !f.rel.endsWith('.d.ts')).map((f) => f.rel.slice(0, -3)));
   let distFresh = existsSync(join(distDir, 'index.js')) && existsSync(join(distDir, 'index.d.ts'));
+  if (!needSourceMaps) {
+    for (const f of walkFiles(distDir)) {
+      if (f.rel.endsWith('.map')) {
+        rmSync(f.full, { force: true });
+        distFresh = false;
+      }
+    }
+  }
   if (distFresh) {
     for (const f of srcFiles) {
       if (f.rel.endsWith('.d.ts')) continue;
       const base = f.rel.slice(0, -3);
       const jsPath = join(distDir, `${base}.js`);
       const dtsPath = join(distDir, `${base}.d.ts`);
+      const mapPath = join(distDir, `${base}.js.map`);
       const minMtime = Math.max(f.mtimeMs, srcConfigMtime);
       if (!existsSync(jsPath) || !existsSync(dtsPath)
-        || statSync(jsPath).mtimeMs < minMtime || statSync(dtsPath).mtimeMs < minMtime) {
+        || statSync(jsPath).mtimeMs < minMtime || statSync(dtsPath).mtimeMs < minMtime
+        || (needSourceMaps && (!existsSync(mapPath) || statSync(mapPath).mtimeMs < minMtime))) {
         distFresh = false;
         break;
       }
@@ -144,7 +156,9 @@ async function ensureBuild() {
       }
     }
   }
-  if (!distFresh) runSyncOrExit(tsrs, ['-p', 'tsconfig.json']);
+  if (!distFresh) {
+    runSyncOrExit(tsrs, needSourceMaps ? ['-p', 'tsconfig.json', '--sourceMap'] : ['-p', 'tsconfig.json']);
+  }
 
   const testDir = join(root, 'test');
   const distTestDir = join(root, 'dist-test');
@@ -206,7 +220,7 @@ if (tests.length === 0) {
   process.exit(1);
 }
 
-// Files that mutate process-wide globals (GlobalRegistrator, --expose-gc, process.env) stay in isolated processes.
+// Files that mutate process-wide globals (GlobalRegistrator, --expose-gc, Date timers, module warning flags, process.env, process.on('unhandledRejection')) stay in isolated processes.
 const ISOLATED_TESTS = new Set([
   'react.test.js',
   'polish-scheduling-react.test.js',
@@ -214,6 +228,12 @@ const ISOLATED_TESTS = new Set([
   'integration-polish.test.js',
   'audit-compat.test.js',
   'candle-invariants.test.js',
+  'countdown.test.js',
+  'datafeed-chart.test.js',
+  'depth-book.test.js',
+  'fuzz-regressions.test.js',
+  'live-bar-folder.test.js',
+  'security-regressions.test.js',
 ]);
 
 if (mode === 'test') {
@@ -266,19 +286,35 @@ if (mode === 'test') {
 
 if (mode === 'lcov') {
   mkdirSync(join(root, 'coverage'), { recursive: true });
-  runSyncOrExit(process.execPath, [
-    '--enable-source-maps',
-    '--test',
-    '--experimental-test-coverage',
-    ...COVERAGE_EXCLUDES,
-    '--test-reporter=dot',
-    '--test-reporter=lcov',
-    '--test-reporter-destination=stdout',
-    '--test-reporter-destination=coverage/lcov.info',
-    ...tests,
-  ]);
-  runSyncOrExit(process.execPath, [join(root, 'scripts/lcov-sanitize.mjs')]);
-  process.exit(0);
+  const tsrs = resolveTsrs();
+  const distDir = join(root, 'dist');
+  let exitCode = 0;
+  try {
+    const res = spawnSync(process.execPath, [
+      '--enable-source-maps',
+      '--test',
+      '--experimental-test-coverage',
+      ...COVERAGE_EXCLUDES,
+      '--test-reporter=dot',
+      '--test-reporter=lcov',
+      '--test-reporter-destination=stdout',
+      '--test-reporter-destination=coverage/lcov.info',
+      ...tests,
+    ], { cwd: root, stdio: 'inherit' });
+    if (res.status !== 0) {
+      exitCode = res.status ?? 1;
+    } else {
+      const san = spawnSync(process.execPath, [join(root, 'scripts/lcov-sanitize.mjs')], { cwd: root, stdio: 'inherit' });
+      if (san.status !== 0) exitCode = san.status ?? 1;
+    }
+  } finally {
+    // Restore clean map-free dist/ so subsequent packing never ships temporary LCOV source maps.
+    for (const f of walkFiles(distDir)) {
+      if (f.rel.endsWith('.map')) rmSync(f.full, { force: true });
+    }
+    spawnSync(tsrs, ['-p', 'tsconfig.json'], { cwd: root, stdio: 'inherit' });
+  }
+  process.exit(exitCode);
 }
 
 const result = spawnSync(

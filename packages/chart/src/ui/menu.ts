@@ -8,10 +8,11 @@
  */
 
 import { icon } from './icons.js';
+import { ICON_CHECK, svgIcon } from './icon-bodies.js';
 import { targetWithin, type UIDocument, type UIElement, type UIEvent, type UIWindow } from './host.js';
 
 /** Muted disclosure chevron (4×8) shown beside every flyout button. */
-export const DISCLOSURE_SVG =
+export const DISCLOSURE_SVG: string =
   '<svg width="4" height="8" viewBox="0 0 4 8" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1 3 4 1 7"/></svg>';
 
 /** Hover-intent delay before a flyout opens (ms). */
@@ -36,12 +37,21 @@ export function el(doc: UIDocument, tag: string, className = '', html?: string):
   return node;
 }
 
-/** A 36px icon button. */
-export function iconButton(doc: UIDocument, iconName: string, title: string, size = 22): UIElement {
-  const btn = el(doc, 'button', 'cts-btn', icon(iconName, size));
+function makeIconButton(doc: UIDocument, html: string, title: string): UIElement {
+  const btn = el(doc, 'button', 'cts-btn', html);
   btn.title = title;
   btn.setAttribute('type', 'button');
   return btn;
+}
+
+/** A 36px icon button. */
+export function iconButton(doc: UIDocument, iconName: string, title: string, size = 22): UIElement {
+  return makeIconButton(doc, icon(iconName, size), title);
+}
+
+/** @internal Tree-shakeable {@link iconButton} taking a pre-imported icon body. */
+export function svgIconButton(doc: UIDocument, body: string, title: string, size: number): UIElement {
+  return makeIconButton(doc, svgIcon(body, size), title);
 }
 
 /** A 36px button showing a short mono text label (e.g. a timeframe). */
@@ -58,16 +68,24 @@ export function setButtonLabel(btn: UIElement, label: string): void {
   (btn.querySelector('.cts-btn-label') as UIElement).textContent = label;
 }
 
-const buttonIcons = new WeakMap<UIElement, string>();
+const buttonIcons = /*#__PURE__*/ new WeakMap<UIElement, string>();
 
-/** Swaps a button's icon, keeping its disclosure chevron. */
-export function setButtonIcon(btn: UIElement, iconName: string, size = 22): void {
-  const key = `${iconName}:${size}`;
+function applyButtonIcon(btn: UIElement, key: string, html: string): void {
   if (buttonIcons.get(btn) === key) return;
   buttonIcons.set(btn, key);
   const caret = btn.querySelector('.cts-caret') as UIElement | null;
-  btn.innerHTML = icon(iconName, size);
+  btn.innerHTML = html;
   if (caret !== null) btn.append(caret);
+}
+
+/** Swaps a button's icon, keeping its disclosure chevron. */
+export function setButtonIcon(btn: UIElement, iconName: string, size = 22): void {
+  applyButtonIcon(btn, `n:${iconName}:${size}`, icon(iconName, size));
+}
+
+/** @internal Tree-shakeable {@link setButtonIcon} taking a pre-imported icon body. */
+export function setButtonSvgIcon(btn: UIElement, body: string, size: number): void {
+  applyButtonIcon(btn, `b:${body}:${size}`, svgIcon(body, size));
 }
 
 /** Appends the disclosure chevron to a button that opens a flyout. */
@@ -103,11 +121,9 @@ export interface MenuItemOptions {
   tick?: boolean;
 }
 
-/** A menu row: optional icon, label, meta text and check mark. */
-export function menuItem(doc: UIDocument, options: MenuItemOptions): UIElement {
-  const iconHtml = options.icon !== undefined ? icon(options.icon, 20) : '';
+function buildMenuItem(doc: UIDocument, options: Omit<MenuItemOptions, 'icon'>, iconHtml: string): UIElement {
   const meta = options.meta !== undefined ? '<span class="cts-item-meta"></span>' : '';
-  const tick = options.tick === true ? icon('check', 16).replace('<svg ', '<svg class="cts-tick" ') : '';
+  const tick = options.tick === true ? svgIcon(ICON_CHECK, 16).replace('<svg ', '<svg class="cts-tick" ') : '';
   const item = el(doc, 'button', 'cts-item', `${iconHtml}<span class="cts-item-label"></span>${meta}${tick}`);
   (item.querySelector('.cts-item-label') as UIElement).textContent = options.label;
   if (options.meta !== undefined) (item.querySelector('.cts-item-meta') as UIElement).textContent = options.meta;
@@ -115,6 +131,16 @@ export function menuItem(doc: UIDocument, options: MenuItemOptions): UIElement {
   item.setAttribute('role', 'menuitem');
   item.addEventListener('click', options.onClick);
   return item;
+}
+
+/** A menu row: optional icon, label, meta text and check mark. */
+export function menuItem(doc: UIDocument, options: MenuItemOptions): UIElement {
+  return buildMenuItem(doc, options, options.icon !== undefined ? icon(options.icon, 20) : '');
+}
+
+/** @internal Tree-shakeable {@link menuItem} taking a pre-imported icon body. */
+export function svgMenuItem(doc: UIDocument, options: Omit<MenuItemOptions, 'icon'> & { iconBody?: string }): UIElement {
+  return buildMenuItem(doc, options, options.iconBody !== undefined ? svgIcon(options.iconBody, 20) : '');
 }
 
 /**

@@ -20,25 +20,40 @@ import {
   type UIDocument,
   type UIElement,
 } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const sharedWin = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+const sharedTimers = stubWindowTimers(sharedWin);
 const origInnerWidth = Object.getOwnPropertyDescriptor(sharedWin, 'innerWidth');
 const activeCleanups: (() => void)[] = [];
 
+function registerCleanup(fn: () => void): () => void {
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  activeCleanups.push(once);
+  return once;
+}
+
 function resetSharedWindow(): void {
   while (activeCleanups.length > 0) activeCleanups.pop()!();
+  sharedTimers.clear();
   sharedWin.document.body.textContent = '';
   delete (sharedWin.document as unknown as Record<string, unknown>).activeElement;
   delete (sharedWin.document as unknown as Record<string, unknown>).addEventListener;
   delete (sharedWin.document as unknown as Record<string, unknown>).removeEventListener;
   if (origInnerWidth) Object.defineProperty(sharedWin, 'innerWidth', { ...origInnerWidth, configurable: true });
   else delete (sharedWin as unknown as Record<string, unknown>).innerWidth;
+  stubWindowTimers(sharedWin, sharedTimers);
 }
 
 afterEach(resetSharedWindow);
-after(() => {
+after(async () => {
   resetSharedWindow();
-  void sharedWin.happyDOM.close();
+  await sharedWin.happyDOM.close();
 });
 
 const N = 200;
@@ -463,24 +478,28 @@ describe('context menu input precedence', () => {
   it('stays out of touch: the gestures swallow the compat contextmenu after a finger press', () => {
     const p = page();
     const gestures = attachTouchGestures({ chart: p.chart, canvas: p.ucanvas, document: p.udoc, scheduler: new TestFrames() });
+    const destroyGestures = registerCleanup(() => gestures.destroy());
     const menu = createChartContextMenu({ chart: p.chart, document: p.udoc, canvas: p.ucanvas });
+    registerCleanup(() => menu.destroy());
     p.canvas.dispatchEvent(new p.win.PointerEvent('pointerdown', { clientX: 300, clientY: 200, pointerId: 1, pointerType: 'touch', bubbles: true, cancelable: true }));
     const compat = new p.win.MouseEvent('contextmenu', { clientX: 300, clientY: 200, bubbles: true, cancelable: true });
     p.canvas.dispatchEvent(compat);
     assert.equal(compat.defaultPrevented, true);
     assert.equal(menu.target, null);
-    gestures.destroy();
+    destroyGestures();
   });
 
   it('reads a compat contextmenu by the press before it, whichever listener runs first', () => {
     const p = page();
     // Created before the gestures, so it sees the compat event before they swallow it.
     const menu = createChartContextMenu({ chart: p.chart, document: p.udoc, canvas: p.ucanvas });
+    const destroyMenu = registerCleanup(() => menu.destroy());
     const gestures = attachTouchGestures({ chart: p.chart, canvas: p.ucanvas, document: p.udoc, scheduler: new TestFrames() });
+    const destroyGestures = registerCleanup(() => gestures.destroy());
     p.press('touch');
     assert.equal(p.compat().defaultPrevented, true, 'the gestures still swallow it');
     assert.equal(menu.target, null);
-    gestures.destroy();
+    destroyGestures();
     // No gestures at all: still no menu after a finger press, and the browser keeps the event.
     p.press('touch');
     assert.equal(p.compat().defaultPrevented, false);
@@ -492,10 +511,11 @@ describe('context menu input precedence', () => {
     menu.close();
     const fresh = page();
     const other = createChartContextMenu({ chart: fresh.chart, document: fresh.udoc, canvas: fresh.ucanvas });
+    const destroyOther = registerCleanup(() => other.destroy());
     fresh.compat();
     assert.equal(kindOf(other), 'chart');
-    menu.destroy();
-    other.destroy();
+    destroyMenu();
+    destroyOther();
   });
 
   it('with listen: false only opens on demand', () => {
@@ -889,8 +909,11 @@ describe('drawing toolbar contextMenu option', () => {
   });
 
   it('never opens from a finger press with navigation off, with or without host gestures', () => {
-    const gestures = (p: ReturnType<typeof page>) =>
-      attachTouchGestures({ chart: p.chart, canvas: p.ucanvas, document: p.udoc, scheduler: new TestFrames() });
+    const gestures = (p: ReturnType<typeof page>) => {
+      const g = attachTouchGestures({ chart: p.chart, canvas: p.ucanvas, document: p.udoc, scheduler: new TestFrames() });
+      const destroy = registerCleanup(() => g.destroy());
+      return { destroy };
+    };
     // The toolbar's own router ignores fingers here, so only the menu's own check stands in the way.
     const bare = toolbar({ navigation: false, contextMenu: true });
     const menu = bare.tb.contextMenu!;
@@ -926,17 +949,20 @@ describe('drawing toolbar contextMenu option', () => {
     const openMenus = (t: { doc: { querySelectorAll(s: string): { length: number } } }) =>
       t.doc.querySelectorAll('.cts-context-menu.cts-open').length;
     let standalone: ChartContextMenu | undefined;
+    let destroyStandalone: (() => void) | undefined;
     const before = toolbar({ contextMenu: true }, (p) => {
       standalone = createChartContextMenu({ chart: p.chart, document: p.udoc, canvas: p.ucanvas });
+      destroyStandalone = registerCleanup(() => standalone!.destroy());
     });
     before.rightClick(400, 20);
     assert.equal(openMenus(before), 1);
     assert.equal(kindOf(standalone!), 'chart');
     assert.equal(before.tb.contextMenu!.target, null);
-    standalone!.destroy();
+    destroyStandalone!();
     before.tb.destroy();
     const t = toolbar({ contextMenu: true });
     const late = createChartContextMenu({ chart: t.chart, document: t.udoc, canvas: t.ucanvas, controller: t.tb.controller });
+    const destroyLate = registerCleanup(() => late.destroy());
     t.rightClick(400, 20);
     assert.equal(openMenus(t), 1);
     assert.equal(kindOf(t.tb.contextMenu!), 'chart');
@@ -947,7 +973,7 @@ describe('drawing toolbar contextMenu option', () => {
     assert.equal(t.rightClick(400, 20).defaultPrevented, true);
     assert.equal(t.tb.controller.tool, null);
     assert.equal(openMenus(t), 0);
-    late.destroy();
+    destroyLate();
   });
 
   it('commits the text editor before selecting the drawing it opens on', () => {

@@ -80,13 +80,15 @@ function drawShape(ctx: Canvas2DLike, shape: SeriesMarkerShape, x: number, y: nu
 export function drawMarkers(ctx: Canvas2DLike, view: RenderView, scale: PriceScale): void {
   const markers = view.markers;
   const { range, timeScale } = view, candles = view.displayCandles ?? view.candles;
-  if (markers === undefined || markers.length === 0 || range.to <= range.from) return;
+  if (markers === undefined || markers.length === 0 || candles.length === 0 || !(range.to > range.from)) return;
   const { theme, series } = view.config;
-  const box = Math.min(Math.max(timeScale.barSpacing, MARKER_MIN_SIZE), MARKER_MAX_SIZE);
-  const fontSize = theme.fontSize;
-  const reach = Math.ceil((box * 2 + fontSize * CAPTION_REACH_EM) / timeScale.barSpacing);
+  const spacing = Number.isFinite(timeScale.barSpacing) && timeScale.barSpacing > 0 ? timeScale.barSpacing : 1;
+  const box = Math.min(Math.max(spacing, MARKER_MIN_SIZE), MARKER_MAX_SIZE);
+  const fontSize = Number.isFinite(theme.fontSize) && theme.fontSize >= 0 ? theme.fontSize : 12;
+  const reach = Math.ceil((box * 2 + fontSize * CAPTION_REACH_EM) / spacing);
   const from = Math.max(0, range.from - reach);
   const to = Math.min(candles.length, range.to + reach);
+  if (!(from < to)) return;
   let m = firstMarkerAtOrAfter(markers, candles[from]!.time);
   const end = to < candles.length ? candles[to]!.time : Infinity;
   if (m >= markers.length || markers[m]!.time >= end) return;

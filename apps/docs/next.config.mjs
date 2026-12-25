@@ -13,6 +13,6 @@ export default withMDX({
   turbopack: { root: new URL('../..', import.meta.url).pathname },
   // Unified HIG package. Subpath imports replace the retired @bloxwap/hig-* names.
   transpilePackages: ['@bloxwap/chart', '@bloxwap/hig'],
-  // Type checking runs through tsrs in `npm run check` (prebuild), so Next skips its own tsc pass.
+  // Type checking runs through tsrs in `bun run check` (prebuild), so Next skips its own tsc pass.
   typescript: { ignoreBuildErrors: true },
 });

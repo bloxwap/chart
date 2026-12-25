@@ -15,6 +15,7 @@ import { DataStore, type Candle } from '../dist/core/data.js';
 import { olderCandles, shiftPoints } from '../dist/core/prepend.js';
 import { MockCanvas, MockDocument } from '../dist/dom.js';
 import { createDrawingToolbar, DrawingController, ZOOM_TOOL, type UIDocument, type UIElement } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const T0 = 1_700_000_000;
 const HOUR = 3600;
@@ -482,8 +483,8 @@ describe('navigation animations across prepends', () => {
 });
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 describe('drawing UI teardown', () => {
@@ -515,29 +516,36 @@ describe('drawing UI teardown', () => {
 
   it('destroying a toolbar leaves no data-load listeners on a chart that lives on', () => {
     const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: bars(0, 200) } });
-    const base = listeners(chart);
-    for (let i = 0; i < 3; i++) {
-      const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
-      windows.push(win);
-      const doc = win.document;
-      const rail = doc.createElement('div');
-      const stage = doc.createElement('div');
-      const canvas = doc.createElement('div');
-      stage.append(canvas);
-      doc.body.append(rail, stage);
-      const toolbar = createDrawingToolbar({
-        chart,
-        document: doc as unknown as UIDocument,
-        canvas: canvas as unknown as UIElement,
-        rail: rail as unknown as UIElement,
-        overlay: stage as unknown as UIElement,
-        scheduler: new Frames(),
-      });
-      assert.ok(listeners(chart) > base);
-      toolbar.destroy();
-      assert.equal(listeners(chart), base, `after toolbar ${i + 1}`);
+    try {
+      const base = listeners(chart);
+      for (let i = 0; i < 3; i++) {
+        const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+        windows.push(win);
+        stubWindowTimers(win);
+        const doc = win.document;
+        const rail = doc.createElement('div');
+        const stage = doc.createElement('div');
+        const canvas = doc.createElement('div');
+        stage.append(canvas);
+        doc.body.append(rail, stage);
+        const toolbar = createDrawingToolbar({
+          chart,
+          document: doc as unknown as UIDocument,
+          canvas: canvas as unknown as UIElement,
+          rail: rail as unknown as UIElement,
+          overlay: stage as unknown as UIElement,
+          scheduler: new Frames(),
+        });
+        try {
+          assert.ok(listeners(chart) > base);
+        } finally {
+          toolbar.destroy();
+        }
+        assert.equal(listeners(chart), base, `after toolbar ${i + 1}`);
+      }
+      assert.equal(chart.prependData(bars(-10, 0)), 10);
+    } finally {
+      chart.destroy();
     }
-    assert.equal(chart.prependData(bars(-10, 0)), 10);
-    chart.destroy();
   });
 });

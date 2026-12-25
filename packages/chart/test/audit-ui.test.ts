@@ -39,7 +39,7 @@ import {
 } from '../dist/ui/index.js';
 
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+after(async () => { await Promise.all(windows.splice(0).map((win) => win.happyDOM.close())); });
 
 const data: Candle[] = Array.from({ length: 400 }, (_, i) => {
   const base = 100 + Math.sin(i / 5) * 10;
@@ -51,9 +51,12 @@ function focusedOn(doc: { activeElement: unknown }, expected: unknown, message: 
   assert.ok(doc.activeElement === expected, message);
 }
 
+import { stubWindowTimers } from './fake-timers.js';
+
 function page() {
   const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
   windows.push(win);
+  stubWindowTimers(win);
   const doc = win.document;
   const press = (node: { dispatchEvent(e: unknown): boolean }, pointerType: string) =>
     node.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType }));

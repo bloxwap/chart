@@ -1,5 +1,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { Window, type HTMLButtonElement } from 'happy-dom';
 import {
   BUILTIN_DRAWINGS,
@@ -13,6 +15,7 @@ import {
   MockCanvas,
   MockContext2D,
   MockDocument,
+  parseColor,
   priceTicks,
   resolveConfig,
   TimeScale,
@@ -31,15 +34,17 @@ import {
   type UIDocument,
   type UIElement,
 } from '../dist/ui/index.js';
+import { stubWindowTimers } from './fake-timers.js';
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 function domHost() {
   const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
   windows.push(win);
+  stubWindowTimers(win);
   return { win, doc: win.document as unknown as UIDocument };
 }
 
@@ -97,15 +102,18 @@ describe('security: UI DOM XSS hardening', () => {
       rail: rail as unknown as UIElement,
       overlay: overlay as unknown as UIElement,
     });
-    tb.controller.arm(payload);
-    const hint = overlay.querySelector('.cts-hint')!;
-    assert.equal(hint.querySelector('img'), null);
-    assert.equal(hint.querySelector('b')?.textContent, payload);
-    assert.ok(hint.textContent?.startsWith(`${payload} — `));
-    tb.controller.disarm();
-    assert.equal(hint.querySelector('b'), null);
-    tb.destroy();
-    chart.destroy();
+    try {
+      tb.controller.arm(payload);
+      const hint = overlay.querySelector('.cts-hint')!;
+      assert.equal(hint.querySelector('img'), null);
+      assert.equal(hint.querySelector('b')?.textContent, payload);
+      assert.ok(hint.textContent?.startsWith(`${payload} — `));
+      tb.controller.disarm();
+      assert.equal(hint.querySelector('b'), null);
+    } finally {
+      tb.destroy();
+      chart.destroy();
+    }
   });
 });
 
@@ -368,14 +376,93 @@ describe('security: prototype-injection guards in config & settings', () => {
         '{"__proto__":{"polluted":true},"theme":{"__proto__":{"polluted":true},"background":"#123456"},"ignored":true}',
       ) as DeepPartial<ChartConfig>,
     });
-    settings.setTheme('light');
-    settings.open();
-    const reset = settings.element.querySelector('.cts-settings-reset') as unknown as HTMLButtonElement;
-    reset.click();
-    assert.equal(Object.getPrototypeOf(chart.getConfig().theme), Object.prototype);
-    assert.equal('polluted' in chart.getConfig().theme, false);
-    assert.equal(chart.getConfig().theme.background, '#123456');
-    settings.destroy();
+    try {
+      settings.setTheme('light');
+      settings.open();
+      const reset = settings.element.querySelector('.cts-settings-reset') as unknown as HTMLButtonElement;
+      reset.click();
+      assert.equal(Object.getPrototypeOf(chart.getConfig().theme), Object.prototype);
+      assert.equal('polluted' in chart.getConfig().theme, false);
+      assert.equal(chart.getConfig().theme.background, '#123456');
+    } finally {
+      settings.destroy();
+      chart.destroy();
+    }
+  });
+});
+
+describe('security: fuzz crash & DoS regressions', () => {
+  it('rejects malformed long color strings in linear time without ReDoS (FUZZ-001)', () => {
+    for (const payload of [
+      `rgb(${' '.repeat(50_000)}1`,
+      `color(display-p3 ${' '.repeat(50_000)}1`,
+      `color(${' '.repeat(50_000)}display-p3 1`,
+    ]) {
+      const t0 = performance.now();
+      assert.equal(parseColor(payload), null);
+      assert.ok(performance.now() - t0 < 2_000, `ReDoS regression on ${payload.slice(0, 24)}`);
+    }
+    assert.deepEqual(parseColor('rgb(  10, 20, 30  )'), { space: 'srgb', r: 10, g: 20, b: 30, a: 1 });
+    assert.deepEqual(parseColor('color(  display-p3   1 0.5 0 / 0.5  )'), {
+      space: 'display-p3', r: 1, g: 0.5, b: 0, a: 0.5,
+    });
+  });
+
+  it('prevents float64 ULP-stall infinite loops in ghost-feed, cyclic-lines, and time-cycles (FUZZ-002)', () => {
+    const chart = createChart({
+      document: new MockDocument(),
+      config: { wasm: false, data: [candle(1_700_000_000), candle(1_700_000_060)] },
+    });
+    chart.addDrawing({ name: 'ghost-feed', points: [{ index: -1e16, price: 100 }, { index: 0, price: 110 }] });
+    chart.scale.zoom(10 / 6);
+    chart.addDrawing({
+      name: 'cyclic-lines',
+      points: [{ index: -900_719_925_474_098, price: 100 }, { index: -900_719_925_474_097.9, price: 100 }],
+    });
+    chart.addDrawing({
+      name: 'time-cycles',
+      points: [{ index: -900_719_925_474_098, price: 100 }, { index: -900_719_925_474_097.9, price: 105 }],
+    });
+    // Negative unsafe start and off-plot cycle span (start > hi).
+    chart.addDrawing({
+      name: 'cyclic-lines',
+      points: [{ index: 900_719_925_474_100, price: 100 }, { index: 900_719_925_474_100.1, price: 100 }],
+    });
+    const cyclic = BUILTIN_DRAWINGS.find((d) => d.name === 'cyclic-lines')!;
+    const noVisible = cyclic.geometry(
+      [{ index: -5, price: 100 }, { index: 200, price: 100 }],
+      { indexToX: (i) => i * 10, priceToY: (p) => 100 - p, width: 100, height: 100 },
+    );
+    assert.deepEqual(noVisible, []);
     chart.destroy();
+  });
+
+  it('bounds Chart.indicatorAt against Infinity, NaN, and extreme tolerances (FUZZ-003)', () => {
+    const data = Array.from({ length: 20 }, (_, i) => candle(1_700_000_000 + i * 60, 100 + i));
+    const chart = createChart({ document: new MockDocument(), config: { wasm: false, data } });
+    const sma = chart.addIndicator({ name: 'sma', params: { period: 5 } });
+    chart.addIndicator({ name: 'vol' });
+    assert.equal(chart.indicatorAt(100, 100, Infinity), null);
+    assert.equal(chart.indicatorAt(100, 100, -Infinity), null);
+    assert.equal(chart.indicatorAt(100, 100, NaN), null);
+    assert.equal(chart.indicatorAt(100, NaN, 6), null);
+    assert.equal(chart.indicatorAt(NaN, 100, 6), null);
+    const huge = chart.indicatorAt(100, 100, 1e16);
+    assert.ok(huge !== null && huge.id === sma);
+    chart.destroy();
+  });
+
+  it('rejects encoded null bytes (%00) with HTTP 400 in apps/playground/serve.ts (FUZZ-013)', () => {
+    const servePath = fileURLToPath(new URL('../../../apps/playground/serve.ts', import.meta.url));
+    const script = [
+      `import { handleRequest } from ${JSON.stringify(servePath)};`,
+      `const r1 = await handleRequest(new Request('http://localhost/demo/index%00.html'));`,
+      `const r2 = await handleRequest(new Request('http://localhost/demo/index.html'));`,
+      `console.log(JSON.stringify({ nullByte: r1.status, ok: r2.status }));`,
+    ].join('\n');
+    const out = execFileSync('bun', ['-e', script], { encoding: 'utf8' });
+    const parsed = JSON.parse(out.trim()) as { nullByte: number; ok: number };
+    assert.equal(parsed.nullByte, 400);
+    assert.equal(parsed.ok, 200);
   });
 });

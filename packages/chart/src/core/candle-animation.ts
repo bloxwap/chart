@@ -14,7 +14,9 @@ export class CandleAnimation {
   private start = 0;
   private frame: number | null = null;
 
-  constructor(private readonly scheduler: FrameScheduler, private readonly invalidate: () => void, private readonly duration: number) {}
+  constructor(private readonly scheduler: FrameScheduler, private readonly invalidate: () => void, private readonly duration: number) {
+    if (!Number.isFinite(duration) || duration < 0) throw new Error('chart-ts: animation duration must be finite and nonnegative');
+  }
 
   update(candle: Candle | undefined, animate = true): Candle | undefined {
     if (candle === undefined) { this.clear(); return undefined; }

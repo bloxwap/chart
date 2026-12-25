@@ -316,4 +316,33 @@ describe('pageHistory assembly', () => {
     });
     assert.deepEqual(await pageHistory({ ...options, fetchBars: async () => [] }), { bars: [], exhausted: true });
   });
+
+  it('guards against ULP stalls, non-finite windows, and non-finite countBack (FUZZ-012)', async () => {
+    let calls = 0;
+    const stalled = await pageHistory({
+      symbol: 'BTC', intervalMs: 1_000, fromMs: 0, toMs: 1e20, countBack: 5, pageSize: 10,
+      fetchBars: async (req) => {
+        calls++;
+        return [{ time: req.toMs / 1000, open: 1, high: 2, low: 0.5, close: 1.5 }];
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(stalled.bars.length, 1);
+    assert.equal(stalled.exhausted, true);
+
+    calls = 0;
+    const spyFetch: FetchBars = async () => { calls++; return []; };
+    for (const bad of [
+      { fromMs: Number.NaN, toMs: 10_000, countBack: 5 },
+      { fromMs: 0, toMs: Number.POSITIVE_INFINITY, countBack: 5 },
+      { fromMs: 0, toMs: 1e12, countBack: Number.POSITIVE_INFINITY },
+      { fromMs: 0, toMs: 1e12, countBack: Number.NaN },
+    ]) {
+      assert.deepEqual(
+        await pageHistory({ symbol: 'BTC', intervalMs: 1_000, pageSize: 10, fetchBars: spyFetch, ...bad }),
+        { bars: [], exhausted: true },
+      );
+    }
+    assert.equal(calls, 0);
+  });
 });

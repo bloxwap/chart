@@ -7,17 +7,17 @@ The package ships ESM and TypeScript declarations. There is no CommonJS export. 
 
 | Import path | Main exports |
 | --- | --- |
-| `@bloxwap/chart` | `createChart`, `Chart`, config helpers, scales, data types, built-in registries, themes and presets, events, snapshots, canvas abstractions |
-| `@bloxwap/chart/config` | `defineConfig`, `resolveConfig`, `DEFAULT_CONFIG`, config types |
+| `@bloxwap/chart` | `createChart`, `createCoreChart`, `Chart`, config helpers, scales, data/depth/trade types, built-in registries, extension points, order-flow views, WebGL2 backend, themes and presets, events, snapshots, canvas abstractions |
+| `@bloxwap/chart/config` | `defineConfig`, `resolveConfig`, `mergeDeep`, `defaultPriceFormatter`, `defaultTimeFormatter`, `DEFAULT_CONFIG`, config types |
 | `@bloxwap/chart/color` | Color parsing, serialization, alpha and contrast helpers |
-| `@bloxwap/chart/dom` | Canvas/document interfaces and recording mocks |
-| `@bloxwap/chart/indicators` | Indicator registry, built-ins, and calculation helpers |
+| `@bloxwap/chart/dom` | Canvas/document/WebGL2 interfaces and recording mocks |
+| `@bloxwap/chart/indicators` | Indicator registry, built-ins, delta/CVD factories, and calculation helpers |
 | `@bloxwap/chart/drawings` | Drawing registry, catalog, built-ins, and geometry types |
 | `@bloxwap/chart/wasm` | WASM initialization and kernel interface |
 | `@bloxwap/chart/ui` | Drawing toolbar, settings, header, control rail, scale buttons, indicator dialog, context menu, touch gestures, countdown ticker, controller, history, UI primitives, and frame scheduler |
 | `@bloxwap/chart/icons` | `ICONS` and `icon(name, size?)` |
-| `@bloxwap/chart/react` | `<Chart>` React component (`'use client'`), `ChartProps`, `ChartInstance` |
-| `@bloxwap/chart/datafeed` | `createDatafeedChart`, `attachDatafeed`, `loadHistory`, `createLiveBarFolder`, paging and bucket helpers |
+| `@bloxwap/chart/react` | `<Chart>` React component (`'use client'`), `DEFAULT_CHART_HEIGHT`, `ChartProps`, `ChartInstance`, `ChartTheme` |
+| `@bloxwap/chart/datafeed` | `createDatafeedChart`, `createCoreDatafeedChart`, `attachDatafeed`, `loadHistory`, `createLiveBarFolder`, `createDepthBookManager`, `createTradeAggregation`, `datafeedFootprintSource`, paging and bucket helpers |
 
 ## Main entry additions
 
@@ -25,14 +25,17 @@ Beyond `createChart`, the root entry exports:
 
 | Area | Exports |
 | --- | --- |
+| Core & extension points | `createCoreChart`, `DEFAULT_DOCK_WIDTH`, `splitPrimitives`; types `CustomPaneOptions`, `CustomPanePlacement`, `CustomPaneAutoscale`, `PaneApi`, `PanePrimitiveHandle`, `PanePrimitive`, `PanePrimitives`, `PrimitiveDrawTarget` |
 | Presets and themes | `CHART_THEMES`, `CHART_PRESETS`, `bloxwapDark`, `withPreset`, `presetChartTheme`, `scaleFont`, `scaleFontSize` |
 | Events | `Emitter`; types `VisibleRangeChangeEvent`, `CrosshairMoveEvent`, `DataLoadEvent`, `DataLoadReason`, `LayoutChangeEvent`, `ConfigChangeEvent` |
 | Price lines and markers | `DEFAULT_PRICE_LINE_COLOR`, `MARKER_MIN_SIZE`, `MARKER_MAX_SIZE`; types `SeriesApi`, `PriceLine`, `PriceLineOptions`, `PriceLineStyle`, `SeriesMarker`, `SeriesMarkerPosition`, `SeriesMarkerShape` |
 | Snapshots | `renderSnapshot`, `createSnapshotCanvas`, `canvasToBlob`, `canvasToDataURL`, `snapshotToBlob`, `snapshotToDataURL`; types `SnapshotOptions`, `SnapshotImageOptions`, `SnapshotBlob` |
 | Countdown | `formatCountdown`, `barIntervalMs`, `barCloseMs`, `barCountdownMs`, `countdownText` |
 | Time scale | `computeTimeSlots`, `inferIntervalMs`; types `TimeScaleConfig`, `SlotRange` |
-| Series | `heikinAshi`, `heikinAshiBar`, `updateHeikinAshi` |
-| Indicators | All 20 built-in definitions (`smaIndicator` … `psarIndicator`), calculation helpers such as `smaValues`, `atrValues`, and `ichimokuValues`, the `vwapMeta`, `adxMeta`, `cciMeta`, `mfiMeta`, `obvMeta`, and `maRibbonMeta` display metadata, `indicatorLineKeys`, `indicatorStyleColors`, `indicatorLineLabels`, `indicatorStyleLabel`, `applyIndicatorPatch`; types `IndicatorFill`, `IndicatorLevel`, `IndicatorInputDef`, `IndicatorStyleDef`, `IndicatorPatch`, `ResolvedIndicatorConfig` |
+| Series & footprint | `SeriesRegistry`, `createSeriesRegistry`, `SERIES_RENDERERS`, `drawHistogramBars`, `heikinAshi`, `heikinAshiBar`, `updateHeikinAshi`, `createFootprintSeries`, `FOOTPRINT_SERIES_TYPE`, `formatFootprintSize`, `footprintBands`, `footprintLod`, `barDelta`, `candleDelta`, `candleDeltas`, `DEFAULT_FOOTPRINT_LOD`; types `SeriesDrawFn`, `FootprintSeriesOptions`, `FootprintSeriesSource`, `FootprintSource`, `FootprintDisplay`, `FootprintLod`, `FootprintLodThresholds`, `FootprintBand`, `FootprintBarLike`, `FootprintLevelLike` |
+| Order flow | `attachInlineBook`, `createInlineBookPrimitive`, `computeInlineBookRows`, `inlineBookRowAt`, `formatBookSize`, `attachHeatmap`, `createHeatmapPrimitive`, `DepthHistory`, `heatmapIntensity`, `heatPosition`, `heatmapRamp`, `heatmapRampRGBA`, `HEATMAP_RAMP_STEPS`, `attachRangeProfile`, `createRangeProfilePrimitive`, `formatProfileVolume`, `TEXT_COLOR`, `SIDE_COLOR`, `attachSessionProfile`, `createSessionProfilePrimitive`, `createSessionLevelsPrimitive`, `computeVolumeProfile`, `computeTpoProfile`, `volumeProfileRows`, `tpoProfileRows`, `valueArea`, `profileRowAt`, `sessionRanges`, `profileStep`, `gridVolumeRows`, `createTradePrintsPrimitive`, defaults (`DEFAULT_INLINE_BOOK_*`, `DEFAULT_HEATMAP_*`, `DEFAULT_SESSION_MS`, `DEFAULT_SESSION_PROFILE_WIDTH`, `DEFAULT_VALUE_AREA_PERCENT`, `MAX_TRADE_PRINTS`, `TRADE_PRINT_*`); types `DepthBook`, `DepthLevel`, `Trade`, `TradeSide`, `InlineBook*`, `Heatmap*`, `RangeProfile*`, `SessionProfile*`, `SessionLevelsOptions`, `PriceProfile`, `VolumeProfile`, `ValueArea`, `SessionRange`, `TradePrints*` |
+| Indicators | All 20 built-in definitions (`smaIndicator` … `psarIndicator`), order-flow factories `createDeltaIndicator`, `createCvdIndicator`, `cvdValues`, calculation helpers such as `smaValues`, `atrValues`, and `ichimokuValues`, the `vwapMeta`, `adxMeta`, `cciMeta`, `mfiMeta`, `obvMeta`, and `maRibbonMeta` display metadata, `indicatorLineKeys`, `indicatorStyleColors`, `indicatorLineLabels`, `indicatorStyleLabel`, `applyIndicatorPatch`, `normalizeIndicatorConfig`, `styleIndicatorOutput`; types `IndicatorFill`, `IndicatorLevel`, `IndicatorInputDef`, `IndicatorStyleDef`, `IndicatorPatch`, `ResolvedIndicatorConfig` |
+| WebGL2 & DOM mocks | `GLBackend`, `packCandleQuads`, `MockDocument`, `MockCanvas`, `MockContext2D`, `MockContextWebGL2`, `MockGLCanvas`, `MockGLDocument`; types `GLFrame`, `GLQuadSink`, `RenderBackend`, `WebGL2Like`, `WebGLContextOptionsLike`, `MockGLDocumentOptions` |
 | Data | `DataStore`, `Candle`, `IndicatorHit` |
 
 ## UI entry additions
@@ -49,7 +52,7 @@ Beyond `createChart`, the root entry exports:
 
 ## Datafeed entry
 
-`@bloxwap/chart/datafeed` exports `createDatafeedChart`, `attachDatafeed`, `loadHistory`, `pageWindow`, `barsInWindow`, `mergeCandles`, `normalizeCandles`, `createLiveBarFolder`, `bucketStartMs`, `candleTimeMs`, `applyTick`, `hasMissedBucket`, `seedBarFromTick`, and the constants `DEFAULT_PAGE_SIZE`, `DEFAULT_MAX_EMPTY_PAGES`, `DEFAULT_INITIAL_BARS`, `DEFAULT_PAGE_BARS`, `MIN_LAZY_LOAD_THRESHOLD`, `RETRY_BACKOFF_MS`, `MAX_RETRY_BACKOFF_MS`, `MAX_GAP_BARS`, `GAP_SILENCE_MS`, `ROLL_SILENCE_MS`, and `MAX_PENDING_TICKS`. See [paging datafeed](/docs/guides/datafeed).
+`@bloxwap/chart/datafeed` exports `createDatafeedChart`, `createCoreDatafeedChart`, `attachDatafeed`, `datafeedFootprintSource`, `loadHistory`, `pageWindow`, `barsInWindow`, `mergeCandles`, `normalizeCandles`, `createLiveBarFolder`, `bucketStartMs`, `candleTimeMs`, `applyTick`, `hasMissedBucket`, `seedBarFromTick`, `createDepthBookManager`, `applyDepthLevels`, `normalizeDepthSide`, `createTradeAggregation`, and the constants `DEFAULT_PAGE_SIZE`, `DEFAULT_MAX_EMPTY_PAGES`, `DEFAULT_INITIAL_BARS`, `DEFAULT_PAGE_BARS`, `MIN_LAZY_LOAD_THRESHOLD`, `RETRY_BACKOFF_MS`, `MAX_RETRY_BACKOFF_MS`, `MAX_GAP_BARS`, `GAP_SILENCE_MS`, `ROLL_SILENCE_MS`, `MAX_PENDING_TICKS`, `MAX_BUFFERED_DELTAS`, `DEPTH_RETRY_BACKOFF_MS`, `DEPTH_MAX_RETRY_BACKOFF_MS`, and `MAX_FOOTPRINT_BARS`. See [paging datafeed](/docs/guides/datafeed).
 
 ## Icons
 

@@ -23,8 +23,8 @@ export interface ParsedColor {
 }
 
 const HEX_RE = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const RGB_RE = /^rgba?\(\s*([^)]*?)\s*\)$/i;
-const P3_RE = /^color\(\s*display-p3\s+([^)]*?)\s*\)$/i;
+const RGB_RE = /^rgba?\(([^)]*)\)$/i;
+const P3_RE = /^color\(\s*display-p3\s+([^\s)][^)]*)\)$/i;
 
 function parseChannel(token: string): number | null {
   if (token.endsWith('%')) {
@@ -80,7 +80,7 @@ function parseHex(hex: string): ParsedColor | null {
 }
 
 function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
+  return !(v > 0) ? 0 : v > 1 ? 1 : v;
 }
 
 const parseCache = new Map<string, ParsedColor | null>();

@@ -70,5 +70,4 @@ if (kernels) {
   console.log('\nminmax kernel only (data resident, 200k f32):');
   bench('scalar JS loop', jsMinmax);
   bench('wasm SIMD kernel', () => raw.minmax_f32(0, N * 2));
-  bench('wasm scalar kernel', () => raw.minmax_f32_scalar(0, N * 2));
 }

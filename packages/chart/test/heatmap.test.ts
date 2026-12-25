@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createChart } from '../dist/index.js';
-import { MockContext2D, MockDocument } from '../dist/dom.js';
+import { createChart, GLBackend } from '../dist/index.js';
+import { MockCanvas, MockContext2D, MockDocument, MockGLCanvas } from '../dist/dom.js';
 import type { Candle } from '../dist/core/data.js';
 import type { DepthBook, DepthLevel } from '../dist/core/depth.js';
 import type { PrimitiveDrawTarget } from '../dist/render/primitive.js';
@@ -458,5 +458,61 @@ describe('heatmap config', () => {
     assert.equal(heatmap.maxLevels, DEFAULT_HEATMAP_MAX_LEVELS);
     assert.ok(heatmap.opacity > 0 && heatmap.opacity <= 1);
     assert.ok(heatmap.gamma > 0);
+  });
+
+  it('prevents OOB Uint8Array grid reads on boundary levels and guards NaN heatmap inputs (FUZZ-009)', () => {
+    const ps = new PriceScale();
+    ps.height = 100;
+    ps.topMargin = 0;
+    ps.bottomMargin = 0;
+    ps.setRange(0, 100);
+    const data = candles(2);
+    // Bid sits infinitesimally above visLow (yTop === rows), ask sits infinitesimally below visHigh (yBottom === 0).
+    const boundaryBook: DepthBook = {
+      time: data[0]!.time * 1000,
+      bids: [[0, 10], [-1e-17, 10]],
+      asks: [[50, 10], [55, 10], [100, 10], [100 + 1e-17, 10]],
+    };
+    const gl = GLBackend.create(new MockGLCanvas(800, 100), () => new MockCanvas(1, 1))!;
+    const frame = gl.beginFrame(1, 800, 100);
+    const quads: number[][] = [];
+    const origQuad = frame.quad.bind(frame);
+    frame.quad = (x, y, w, h, r, g, b, a) => {
+      quads.push([x, y, w, h, r, g, b, a]);
+      origQuad(x, y, w, h, r, g, b, a);
+    };
+    createHeatmapPrimitive(() => boundaryBook).draw(new MockContext2D(), {
+      width: 800, height: 100, priceScale: ps, timeScale: new TimeScale(6, 800),
+      range: { from: 0, to: 2 }, candles: data, pixelRatio: 1, gl: frame,
+    });
+    gl.dispose();
+    assert.ok(quads.length > 0 && quads.every((q) => q.every((v) => Number.isFinite(v))));
+
+    const ctx = new MockContext2D();
+    createHeatmapPrimitive(() => boundaryBook).draw(ctx, {
+      width: 800, height: 100, priceScale: ps, timeScale: new TimeScale(6, 800),
+      range: { from: 0, to: 2 }, candles: data, pixelRatio: 1,
+    });
+    assert.ok(typeof ctx.fillStyle === 'string' && !ctx.fillStyle.includes('NaN'));
+    assert.ok(ctx.callsNamed('fillRect').every((c) => (c[2] as number) >= 0 && (c[2] as number) < 100));
+
+    const dh = new DepthHistory({ bucketMs: Number.NaN, maxBuckets: Number.POSITIVE_INFINITY, maxLevels: Number.NaN });
+    assert.equal(dh.bucketMs, DEFAULT_HEATMAP_BUCKET_MS);
+    assert.equal(dh.maxBuckets, DEFAULT_HEATMAP_MAX_BUCKETS);
+    assert.equal(dh.maxLevels, DEFAULT_HEATMAP_MAX_LEVELS);
+    dh.record(boundaryBook);
+    dh.configure({ bucketMs: Number.NaN, maxBuckets: Number.NaN, maxLevels: Number.POSITIVE_INFINITY });
+    assert.equal(dh.length, 1);
+
+    const prim = createHeatmapPrimitive(() => boundaryBook, {
+      bucketMs: Number.NaN, maxBuckets: Number.NaN, maxLevels: Number.NaN, gamma: Number.NaN,
+    });
+    assert.equal(prim.history.bucketMs, DEFAULT_HEATMAP_BUCKET_MS);
+
+    assert.equal(heatmapRamp('#000000', '#ffffff', Number.NaN)[0], 'rgba(0, 0, 0, 0)');
+    assert.equal(heatmapRamp('#000000', '#ffffff', 2, { minOpacity: Number.NaN }).at(-1), 'rgb(255, 255, 255)');
+    assert.ok(Number.isFinite(heatmapIntensity(5, 10, Number.NaN)));
+    assert.equal(heatPosition(data, null, Number.NaN), null);
+    assert.equal(heatPosition(data, null, Number.POSITIVE_INFINITY), null);
   });
 });

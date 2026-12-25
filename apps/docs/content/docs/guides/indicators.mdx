@@ -11,7 +11,7 @@ description: Add built-in studies or register a calculation of your own.
 | `ema` | Exponential moving average | Main pane | `period: 20` |
 | `boll` | Bollinger Bands | Main pane | `period: 20, mult: 2` |
 | `vwap` | Volume weighted average price, with optional bands | Main pane | `anchor: 0, bands: 0` |
-| `ma-ribbon` | Moving average ribbon, up to eight averages | Main pane | `type: 1, len1: 20, len2: 50, len3: 100, len4: 200` |
+| `ma-ribbon` | Moving average ribbon, up to eight averages | Main pane | `type: 1, len1: 20, len2: 50, len3: 100, len4: 200, len5: 0, len6: 0, len7: 0, len8: 0` |
 | `supertrend` | Supertrend | Main pane | `period: 10, multiplier: 3` |
 | `ichimoku` | Ichimoku Cloud | Main pane | `conversion: 9, base: 26, span: 52, displacement: 26` |
 | `donchian` | Donchian Channels | Main pane | `period: 20` |
@@ -99,6 +99,24 @@ legendGear.onclick = () => indicators.openSettings(studyId); // false if there i
 Custom indicators registered without metadata work as well: each `defaultParams` key becomes a number field (`smoothK` is labelled "Smooth K"), and each default color becomes a "Plot n" row. `indicatorInputs(def)` and `indicatorStyleGroups(def)` return the same input and style-row model for your own UI. `INDICATORS_DIALOG_CSS` is exported for shadow-DOM or server-rendered hosts.
 
 The chart's [context menu](/docs/guides/toolbar-settings#context-menus) adds Settings…, Hide, and Remove for the indicator under the pointer, found with `chart.indicatorAt(x, y)`, and for the study owning a sub-pane when you right-click its empty space, found with `chart.paneAt(y)`.
+
+## Order-flow indicators (Delta and CVD)
+
+Two factory helpers build sub-pane indicators backed by a `FootprintSource` (such as `datafeedFootprintSource(datafeed)` from [`@bloxwap/chart/datafeed`](/docs/guides/datafeed#trade-tape-and-footprint-channel)):
+
+```ts
+import { createDeltaIndicator, createCvdIndicator } from '@bloxwap/chart';
+import { datafeedFootprintSource } from '@bloxwap/chart/datafeed';
+
+const source = datafeedFootprintSource(datafeed);
+chart.indicators.register(createDeltaIndicator(source));
+chart.indicators.register(createCvdIndicator(source));
+
+chart.addIndicator({ name: 'delta' }); // per-bar buySize − sellSize histogram
+chart.addIndicator({ name: 'cvd' });   // cumulative volume delta line
+```
+
+Both definitions implement incremental tail `update()` hooks. `cvdValues(candles, source)` is also exported to compute the cumulative delta series directly.
 
 ## Register a custom indicator
 

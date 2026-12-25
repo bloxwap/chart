@@ -43,6 +43,7 @@ To apply a preset later, merge it like any partial: `chart.updateConfig(bloxwapD
 | `statusLine` | Visible, without volume |
 | `priceAxis` | Last-price line and badge, colored by the bar's direction |
 | `volume` | A 50% opacity volume overlay in the candle colors |
+| `heatmap` | Neutral-grey-to-gold/yellow stops (`#404040` at 0, `#737373` at 0.4, `#ffc83d` at 0.85, `#fffb38` at 1) and `gamma: 1` (stays disabled until `heatmap.enabled` is turned on) |
 
 ## Keep a preset across theme changes
 
@@ -99,7 +100,7 @@ The UI injects one scoped stylesheet. Every class starts with `cts-`, and colors
 | `--cts-panel-raised` | `#262626` | `#f0f3fa` | Raised rows and fields |
 | `--cts-edge` | `#262626` | `#d8dee6` | Dividers and outlines |
 | `--cts-idle` | `#a1a1a1` | `#5a6472` | Idle text and icons |
-| `--cts-muted` | `#737373` | `#8a93a3` | Secondary text |
+| `--cts-muted` | `#949494` | `#637085` | Secondary text |
 | `--cts-hover` | `#fafafa` | `#131722` | Hovered and active text |
 | `--cts-accent` | `#2962ff` | `#2962ff` | Selection, focus, and primary buttons |
 | `--cts-accent-soft` | 18% accent | 12% accent | Hover fills |

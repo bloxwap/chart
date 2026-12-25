@@ -24,8 +24,18 @@ import type { Chart } from '../core/chart.js';
 import type { SeriesType } from '../config.js';
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement, UIEvent } from './host.js';
-import { icon } from './icons.js';
-import { Flyouts, el, requireWindow, setButtonIcon } from './menu.js';
+import {
+  ICON_CHART_AREA,
+  ICON_CHART_BAR,
+  ICON_CHART_CANDLESTICK,
+  ICON_CHART_HEIKIN_ASHI,
+  ICON_CHART_HISTOGRAM,
+  ICON_CHART_HOLLOW_CANDLESTICK,
+  ICON_CHART_LINE,
+  ICON_FUNCTION_SQUARE,
+  svgIcon,
+} from './icon-bodies.js';
+import { Flyouts, el, requireWindow, setButtonSvgIcon } from './menu.js';
 import { menuControls } from './menu-controls.js';
 import { headerTokensFor, injectHeaderStyles, swapTokens, type HeaderTokens, type ThemedHeaderTokens } from './header-styles.js';
 import { createScaleToggleGroup } from './scale-buttons.js';
@@ -56,6 +66,17 @@ export const DEFAULT_HEADER_INTERVAL_MS = 900_000;
 
 /** Chart types offered by default. */
 export const DEFAULT_CHART_TYPES: readonly SeriesType[] = ['candlestick', 'hollow-candlestick', 'heikin-ashi', 'bar', 'line', 'area'];
+
+/** @internal Pre-imported icon bodies per built-in series type, shared with the control rail. */
+export const CHART_TYPE_ICON_BODIES: Readonly<Record<string, string>> = {
+  candlestick: ICON_CHART_CANDLESTICK,
+  'hollow-candlestick': ICON_CHART_HOLLOW_CANDLESTICK,
+  'heikin-ashi': ICON_CHART_HEIKIN_ASHI,
+  bar: ICON_CHART_BAR,
+  line: ICON_CHART_LINE,
+  area: ICON_CHART_AREA,
+  histogram: ICON_CHART_HISTOGRAM,
+};
 
 /** Menu label per series type. */
 export const CHART_TYPE_LABELS: Readonly<Record<SeriesType, string>> = {
@@ -285,8 +306,8 @@ export function createChartHeader(options: ChartHeaderOptions): ChartHeader {
 
   const chartTypes = options.chartTypes ?? DEFAULT_CHART_TYPES;
   const typeMenu = createMenu();
-  const typeBtn = button('cts-header-type', icon('chart-candlestick', 18), 'Chart type');
-  const typeItems = chartTypes.map((type) => radioItem(typeMenu, typeBtn, CHART_TYPE_LABELS[type], `chart-${type}`, () => pickType(type)));
+  const typeBtn = button('cts-header-type', svgIcon(ICON_CHART_CANDLESTICK, 18), 'Chart type');
+  const typeItems = chartTypes.map((type) => radioItem(typeMenu, typeBtn, CHART_TYPE_LABELS[type], CHART_TYPE_ICON_BODIES[type], () => pickType(type)));
   dropdown(typeBtn, typeMenu, typeItems);
   let shownType: string | null = null;
 
@@ -294,7 +315,7 @@ export function createChartHeader(options: ChartHeaderOptions): ChartHeader {
     const type = chart.getConfig().series.type;
     if (type === shownType) return;
     shownType = type;
-    setButtonIcon(typeBtn, `chart-${type}`, 18);
+    setButtonSvgIcon(typeBtn, CHART_TYPE_ICON_BODIES[type] ?? '', 18);
     typeBtn.title = `Chart type: ${CHART_TYPE_LABELS[type as SeriesType] ?? type}`;
     typeBtn.setAttribute('aria-label', typeBtn.title);
     chartTypes.forEach((t, i) => {
@@ -319,7 +340,7 @@ export function createChartHeader(options: ChartHeaderOptions): ChartHeader {
   if (chartTypes.length > 0) nodes.push(typeBtn);
   const onIndicators = options.onIndicators;
   if (onIndicators !== undefined) {
-    const b = button('cts-header-indicators', `${icon('function-square', 18)}<span class="cts-header-text">Indicators</span>`, 'Indicators');
+    const b = button('cts-header-indicators', `${svgIcon(ICON_FUNCTION_SQUARE, 18)}<span class="cts-header-text">Indicators</span>`, 'Indicators');
     b.setAttribute('aria-label', 'Indicators');
     b.setAttribute('aria-haspopup', 'dialog');
     listen(b, 'click', () => onIndicators());

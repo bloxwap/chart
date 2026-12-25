@@ -11,7 +11,7 @@ import { tokens } from '@bloxwap/hig/tokens';
 const require = createRequire(import.meta.url);
 export const manifest = tokens;
 export const tokensCssPath = require.resolve('@bloxwap/hig/tokens/css');
-export const colors = Object.fromEntries(Object.entries(manifest.colors).map(([key, value]) => [key, value.srgb]));
+const colors = Object.fromEntries(Object.entries(manifest.colors).map(([key, value]) => [key, value.srgb]));
 /** CSS value of a role as a modern browser computes it from @bloxwap/hig/tokens/css. */
 export const cssColor = (role) => manifest.colors[role].oklch ?? manifest.colors[role].srgb;
 export const chartTheme = {
@@ -47,7 +47,7 @@ if (process.argv.includes('--check')) {
   }
   const packageName = '@bloxwap/hig';
   const chartVersion = JSON.parse(await readFile(new URL('packages/chart/package.json', root), 'utf8')).version;
-  // Published 0.2.0 peers @bloxwap/chart ^0.3.0, which excludes this workspace's 0.5.1. The override
+  // Published 0.2.0 peers @bloxwap/chart ^0.3.0, which excludes this workspace's 0.5.2. The override
   // keeps that required peer on the workspace package so install does not fetch a second chart.
   assert.equal(rootPackage.overrides?.[packageName]?.['@bloxwap/chart'], chartVersion, 'root override must point the HIG chart peer at the workspace chart version');
   assert.equal(bunLock.overrides?.[packageName]?.['@bloxwap/chart'], chartVersion, 'bun.lock override must match the workspace chart version');

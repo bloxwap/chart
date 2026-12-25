@@ -41,7 +41,7 @@ destroy(); // the datafeed first, then the chart
 
 Candle `time` stays in **UNIX seconds**. Only the request window is in milliseconds.
 
-To bind a datafeed to a chart you already have (one from `<Chart onReady>`, or the one the toolbar wraps), use `attachDatafeed(chart, options)` with the same options minus the chart ones. `datafeed.destroy()` then detaches it and leaves the chart alive.
+To bind a datafeed to a chart you already have (one from `<Chart onReady>`, or the one the toolbar wraps), use `attachDatafeed(chart, options)` with the same options minus the chart ones. `datafeed.destroy()` then detaches it and leaves the chart alive. For smaller tree-shaken bundles without pre-loaded built-in indicators or drawing tools, use `createCoreDatafeedChart` (built on `createCoreChart`).
 
 ## Options
 
@@ -50,6 +50,7 @@ To bind a datafeed to a chart you already have (one from `<Chart onReady>`, or t
 | `fetchBars` | Required | The history source |
 | `symbol`, `intervalMs` | None | Load right away; give both or neither |
 | `fetchGap` | `fetchBars` over the gap | Gap repair for live folding: `(fromMs, toMs, { symbol, intervalMs, signal })` |
+| `fetchDepthSnapshot` | None | L2 order-book snapshot loader `({ symbol, signal }) => Promise<DepthSnapshot>` for the [depth book channel](#depth-book-channel) |
 | `initialBars` | `500` (`DEFAULT_INITIAL_BARS`) | Bars loaded by `setSymbol` |
 | `pageBars` | `1000` (`DEFAULT_PAGE_BARS`) | Bars per lazy history page |
 | `pageSize` | `5000` (`DEFAULT_PAGE_SIZE`) | Most rows one `fetchBars` call may return (Hyperliquid's cap); no more than your source's own per-request cap |
@@ -111,6 +112,52 @@ priceFeed.subscribe('BTC', (mid) => datafeed.pushTick(mid, 'BTC')); // no queue 
 - The chart delivers its events when the frame's `chart.batch` ends, after the datafeed's part of the frame. A chart listener that throws there is thrown from the frame, like any listener error from pointer work in it, and doesn't reach `onError`. A scheduler that doesn't wrap its frames in `chart.batch` sends it to `onError`.
 
 Without a `scheduler`, each tick's bar is applied at once, as before.
+
+## Depth book channel
+
+Pass `fetchDepthSnapshot` to maintain a live L2 order book for the current symbol outside the candle store:
+
+```ts
+const { chart, datafeed } = createDatafeedChart({
+  container: canvas,
+  fetchBars,
+  fetchDepthSnapshot: ({ symbol, signal }) => readDepthSnapshot(symbol, signal),
+  symbol: 'BTC',
+  intervalMs: 15 * 60_000,
+});
+
+depthFeed.subscribe('BTC', (delta) => datafeed.pushDepth(delta, 'BTC'));
+const offDepth = datafeed.subscribeDepth('BTC', (book) => updateSpread(book));
+```
+
+- `pushDepth(delta, symbol?)` folds Binance-style diff-depth events (`{ firstUpdateId, finalUpdateId, bids, asks, time? }`) into the maintained book. Deltas arriving while a snapshot is in flight are buffered (up to `MAX_BUFFERED_DELTAS` = 2,000) and drained against the snapshot once it arrives.
+- Sequence gaps automatically trigger a snapshot resync with exponential retry backoff (`DEPTH_RETRY_BACKOFF_MS` = 1 s up to `DEPTH_MAX_RETRY_BACKOFF_MS` = 30 s).
+- Every book update calls `chart.setDepth(book)` (coalesced with `scheduler` when provided), driving `config.inlineBook` / `attachInlineBook` and `config.heatmap` / `attachHeatmap`, and notifies `subscribeDepth(symbol, onBook)` listeners. Switching symbols or destroying the datafeed clears the depth book (`chart.setDepth(null)`).
+- Without `fetchDepthSnapshot`, `pushDepth` is ignored and `subscribeDepth` never fires.
+
+## Trade tape and footprint channel
+
+Feed live trades into the datafeed's per-session trade aggregation store to power footprint candles and delta/CVD indicators:
+
+```ts
+import { createDatafeedChart, datafeedFootprintSource } from '@bloxwap/chart/datafeed';
+import { createFootprintSeries, createDeltaIndicator, createCvdIndicator } from '@bloxwap/chart';
+
+const source = datafeedFootprintSource(datafeed);
+chart.registerSeries('footprint', createFootprintSeries(source));
+chart.indicators.register(createDeltaIndicator(source));
+chart.indicators.register(createCvdIndicator(source));
+
+tradeFeed.subscribe('BTC', (trade) => {
+  datafeed.pushTrade(trade, 'BTC'); // { time (ms), price, size, side: 'buy' | 'sell' }
+  chart.render();                   // or coalesce with createFrameScheduler
+});
+const offTrades = datafeed.subscribeTrades('BTC', (trade) => onPrint(trade));
+```
+
+- `pushTrade(trade, symbol?)` aggregates trades into epoch-aligned `(bar, price)` footprint buckets (retaining up to `MAX_FOOTPRINT_BARS` = 2,000 bars per session) and notifies `subscribeTrades(symbol, onTrade)` listeners. `pushTrade` does not trigger a redraw by itself so bursts can be coalesced on a frame scheduler.
+- Read aggregated bars directly with `datafeed.footprintBar(timeMs)` and `datafeed.footprintBars(fromMs, toMs)`.
+- `datafeedFootprintSource(datafeed)` returns a session-following `FootprintSource` that always reads the active symbol's tape across `setSymbol` switches without re-registering series or indicators.
 
 ## Listener rules
 
@@ -200,6 +247,11 @@ The pieces behind the datafeed are exported for custom loaders:
 | `createLiveBarFolder({ intervalMs, seedBar, onBar, fetchGap?, now?, gapSilenceMs?, rollSilenceMs?, batch?, onError? })` | Tick folding with gap repair, without a chart |
 | `bucketStartMs`, `candleTimeMs`, `applyTick`, `hasMissedBucket`, `seedBarFromTick` | Bucket arithmetic |
 | `MAX_GAP_BARS`, `GAP_SILENCE_MS`, `ROLL_SILENCE_MS`, `MAX_PENDING_TICKS` | Folder limits: 5000 bars, 8000 ms, 2000 ms, 2000 ticks |
+| `createDepthBookManager({ fetchSnapshot, onBook, now?, maxBufferedDeltas?, retryBackoffMs?, maxRetryBackoffMs?, batch?, onError? })` | Maintained L2 order book with snapshot loading, diff buffering, and sequence-gap resync |
+| `applyDepthLevels`, `normalizeDepthSide` | In-place level diff application and sorted side normalization |
+| `MAX_BUFFERED_DELTAS`, `DEPTH_RETRY_BACKOFF_MS`, `DEPTH_MAX_RETRY_BACKOFF_MS` | Depth manager defaults: 2000 deltas, 1000 ms, 30000 ms |
+| `createTradeAggregation({ intervalMs, maxBars? })` | Pure `(bar, price)` trade aggregation store (`push`, `bar`, `barsInRange`, `clear`) |
+| `datafeedFootprintSource(datafeed)`, `MAX_FOOTPRINT_BARS` | Session-following `FootprintSource` adapter and default 2000-bar retention cap |
 
 `createLiveBarFolder` returns `{ pushTick, onPrice, bar, filling, dispose }`. Its `onError` receives errors thrown by `onBar` (or `batch`) while a gap repair publishes, which would otherwise be lost in the asynchronous repair.
 

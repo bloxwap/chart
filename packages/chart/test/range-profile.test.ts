@@ -300,4 +300,30 @@ describe('range profile transitions', () => {
     h.paint([bar(100, 100.5, true, 0)]);
     assert.deepEqual(widths(h.paint([bar(100, 100.5, true, 20)])), [], 'the row grows in again from empty');
   });
+
+  it('handles subnormal price steps, MAX_VALUE overflow, and malformed grid inputs (FUZZ-008)', () => {
+    assert.equal(profileStep(5e-324), 5e-324);
+    assert.equal(profileStep(1.5e308), 1.5e308);
+    const ps = new PriceScale();
+    ps.height = 100;
+    ps.topMargin = 0;
+    ps.bottomMargin = 0;
+    ps.setRange(0, 5e-322);
+    const ctx = new MockContext2D();
+    assert.doesNotThrow(() => {
+      createRangeProfilePrimitive({ rowHeight: 2 }).draw(ctx, {
+        width: 800, height: 100, priceScale: ps, timeScale: new TimeScale(6, 800),
+        range: { from: 0, to: 1 },
+        candles: [{ time: 1_700_000_000, open: 0, high: 5e-322, low: 0, close: 1e-322, volume: 10 }],
+        pixelRatio: 1,
+      });
+    });
+
+    const data = [bar(95, 105, true, 10), bar(99, 108, true, 20)];
+    assert.equal(gridVolumeRows(data, 0.5, 1.5, 90, 1, 10).up.length, 10);
+    assert.deepEqual(gridVolumeRows(data, 0, 1, 90, 1, Number.NaN), { up: [], down: [] });
+    assert.deepEqual(gridVolumeRows(data, Number.NaN, 1, 90, 1, 4).up, [0, 0, 0, 0]);
+    assert.deepEqual(gridVolumeRows(data, 0, Number.POSITIVE_INFINITY, 90, 1, 4).up, [0, 0, 0, 0]);
+    assert.deepEqual(gridVolumeRows(data, 0, 1, 90, 0, 4).up, [0, 0, 0, 0]);
+  });
 });

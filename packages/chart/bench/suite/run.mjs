@@ -140,7 +140,6 @@ async function kernelCases(data) {
     await bench('wasm-kernels',`${n} ${exp} resident`,fn,{ n, extra: { scalarMedianMs: scalar?.medianMs } });
     await bench('wasm-kernels',`${n} ${method} wrapper incl copies`,() => kernels[method](src,20),{ n });
   }
-  await bench('wasm-kernels',`${n} minmax_f32_scalar resident`,() => raw.minmax_f32_scalar(0,n),{ n });
   await bench('wasm-kernels',`${n} marshal objects to f32`,() => Float32Array.from(data,c=>c.close),{ n });
   await bench('wasm-kernels',`${n} marshal input copy`,() => resident.set(src),{ n });
   await bench('wasm-kernels',`${n} marshal output copy`,() => new Float32Array(raw.memory.buffer,bytes,n).slice(),{ n });

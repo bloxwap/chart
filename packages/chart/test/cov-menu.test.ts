@@ -5,8 +5,8 @@ import { Flyouts, iconButton } from '../dist/ui/menu.js';
 import type { UIDocument, UIElement } from '../dist/ui/host.js';
 
 const windows: Window[] = [];
-after(() => {
-  for (const w of windows) void w.happyDOM.close();
+after(async () => {
+  await Promise.all(windows.splice(0).map((w) => w.happyDOM.close()));
 });
 
 function host(before?: (win: Window) => void) {

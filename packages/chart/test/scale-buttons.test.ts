@@ -21,7 +21,7 @@ import {
 
 const data: Candle[] = Array.from({ length: 40 }, (_, i) => ({ time: 1_700_000_000 + i * 60, open: 100 + i, high: 104 + i, low: 98 + i, close: 102 + i }));
 const windows: Window[] = [];
-after(() => { for (const win of windows) void win.happyDOM.close(); });
+after(async () => { await Promise.all(windows.splice(0).map((win) => win.happyDOM.close())); });
 
 type Observer = { callback: () => void; targets: unknown[]; disconnected: boolean };
 

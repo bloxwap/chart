@@ -1,7 +1,6 @@
 /**
  * Donchian Channels — highest high, lowest low and their midpoint over a
- * lookback, with a filled channel. Also provides the channel midpoint used
- * by Ichimoku.
+ * lookback, with a filled channel.
  *
  * @module
  */
@@ -45,14 +44,6 @@ export function windowExtremes(candles: readonly Candle[], i: number, period: nu
     low = Math.min(low, candles[at].low);
   }
   return { high, low };
-}
-
-/** Channel midpoint `(highest high + lowest low) / 2` at bar `i`, or null (warmup/NaN). */
-export function windowMid(candles: readonly Candle[], i: number, period: number): number | null {
-  if (i < period - 1) return null;
-  const { high, low } = windowExtremes(candles, i, period);
-  const mid = (high + low) / 2;
-  return Number.isNaN(mid) ? null : mid;
 }
 
 /** Donchian Channels definition (name `'donchian'`, param `period`, default 20; main pane). */

@@ -10,7 +10,6 @@
 import type { IndicatorConfig } from '../config.js';
 import type { IndicatorBars, IndicatorLine, IndicatorOutput } from '../indicators/types.js';
 import { distToSegment } from '../drawings/hit.js';
-import { lineColorAt, lineValueAt } from '../render/indicator-draw.js';
 import type { RenderView } from '../render/renderer.js';
 import { MIN_BAR_SPACING, type PriceScale, type TimeScale } from './scale.js';
 
@@ -46,18 +45,23 @@ const isValue = (v: number | null | undefined): v is number => v != null && !Num
 /** Distance from the pointer to a line's stroke edge (Infinity when nothing is drawn nearby). */
 function lineDistance(line: IndicatorLine, q: Probe): number {
   const width = line.lineWidth ?? 1;
+  const offset = line.offset ?? 0;
+  if (!Number.isFinite(offset)) return Infinity;
+  const start = Math.max(0, Math.floor(q.from - offset));
+  const end = Math.min(line.values.length - 1, Math.ceil(q.to - offset));
   let best = Infinity;
   let pen = false;
   let prevX = 0, prevY = 0, prevColor = '';
-  for (let p = q.from; p <= q.to; p++) {
-    const v = lineValueAt(line, p);
+  for (let i = start; i <= end; i++) {
+    const v = line.values[i];
     if (!isValue(v)) {
       pen = false;
       continue;
     }
+    const p = i + offset;
     const x = q.timeScale.indexToX(p, q.length);
     const y = q.priceScale.priceToY(v);
-    const color = lineColorAt(line, p);
+    const color = line.colors?.[i] ?? line.color;
     let d = Infinity;
     if (line.style === 'dots') d = Math.hypot(q.px - x, q.py - y) - (width + 1);
     // The painter breaks the path wherever the per-bar color changes.
@@ -80,8 +84,10 @@ function barsDistance(bars: IndicatorBars, q: Probe): number {
   const half = Math.max(1, Math.floor(q.timeScale.barSpacing * 0.6)) / 2;
   const scale = q.priceScale;
   const zeroY = scale.priceToY(Math.max(scale.minPrice, Math.min(scale.maxPrice, 0)));
+  const start = Math.max(q.from, 0);
+  const end = Math.min(q.to, bars.values.length - 1);
   let best = Infinity;
-  for (let i = q.from; i <= q.to; i++) {
+  for (let i = start; i <= end; i++) {
     const v = bars.values[i];
     if (!isValue(v)) continue;
     const x = q.timeScale.indexToX(i, bars.values.length);
@@ -110,7 +116,7 @@ export function hitIndicators(
   tolerance: number,
 ): IndicatorHit | null {
   const px = x - plotLeft;
-  if (!(px >= 0 && px <= view.plotWidth)) return null;
+  if (!(px >= 0 && px <= view.plotWidth && Number.isFinite(y) && Number.isFinite(tolerance))) return null;
   const { timeScale } = view;
   const length = view.candles.length;
   const center = timeScale.xToFloatIndex(px, length);

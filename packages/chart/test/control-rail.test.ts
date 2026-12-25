@@ -41,7 +41,14 @@ class FakeTimers {
 const data: Candle[] = Array.from({ length: 40 }, (_, i) => ({ time: 1_700_000_000 + i * 900, open: 100 + i, high: 104 + i, low: 98 + i, close: 102 + i, volume: 10 }));
 const sharedWin = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
 const sharedTimers = new FakeTimers();
-Object.assign(sharedWin, { setTimeout: sharedTimers.setTimeout, clearTimeout: sharedTimers.clearTimeout });
+Object.assign(sharedWin, {
+  setTimeout: sharedTimers.setTimeout,
+  clearTimeout: sharedTimers.clearTimeout,
+  setInterval: () => 0,
+  clearInterval: () => {},
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: () => {},
+});
 const activeCleanups: (() => void)[] = [];
 
 function resetSharedWindow(): void {
@@ -51,9 +58,9 @@ function resetSharedWindow(): void {
 }
 
 afterEach(resetSharedWindow);
-after(() => {
+after(async () => {
   resetSharedWindow();
-  void sharedWin.happyDOM.close();
+  await sharedWin.happyDOM.close();
 });
 
 function mount(options: Partial<Omit<ControlRailOptions, 'chart' | 'document' | 'container'>> = {}) {
@@ -332,10 +339,13 @@ describe('control rail: flyouts and theme', () => {
     doc.body.append(host, tools, stage);
     const toolbar = createDrawingToolbar({ chart, document: doc as unknown as UIDocument, canvas: stage.firstElementChild as unknown as UIElement,
       rail: tools as unknown as UIElement, overlay: stage as unknown as UIElement, navigation: false, applyChartTheme: false });
+    activeCleanups.push(() => toolbar.destroy());
     const before = doc.body.children.length;
     const rail = createControlRail({ chart, document: doc as unknown as UIDocument, container: host as unknown as UIElement, flyouts: toolbar.flyouts, theme: 'light' });
+    activeCleanups.push(() => rail.destroy());
     assert.equal(doc.body.children.length, before, 'no extra portal');
     const header = createChartHeader({ chart, document: doc as unknown as UIDocument, container: host as unknown as UIElement, flyouts: toolbar.flyouts });
+    activeCleanups.push(() => header.destroy());
     const menus = [...doc.querySelectorAll('.cts-control-rail-menu')] as unknown as HTMLElement[];
     assert.ok(menus.every((menu) => menu.parentElement === toolbar.flyouts.portal as unknown as HTMLElement));
     const railBtn = doc.querySelector('.cts-control-rail .cts-rail-scroll > .cts-btn') as unknown as HTMLElement;
