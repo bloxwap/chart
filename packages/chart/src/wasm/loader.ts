@@ -91,8 +91,11 @@ export function detectSimd(probeBytes: Uint8Array = SIMD_PROBE_BYTES): boolean {
 }
 
 const B64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-const B64_LUT = new Int8Array(128).fill(-1);
-for (let i = 0; i < B64_ALPHABET.length; i++) B64_LUT[B64_ALPHABET.charCodeAt(i)] = i;
+const B64_LUT = /*#__PURE__*/ (() => {
+  const lut = new Int8Array(128).fill(-1);
+  for (let i = 0; i < B64_ALPHABET.length; i++) lut[B64_ALPHABET.charCodeAt(i)] = i;
+  return lut;
+})();
 
 /**
  * Dependency-free base64 decoder (no `atob`/`Buffer`, so it works in

@@ -3,8 +3,11 @@ import type { ChartCanvas, Canvas2DLike } from '../../dom.js';
 
 const GLYPHS = '0123456789.KM×-';
 const CELL = 24;
-const GLYPH_LUT = new Int8Array(256).fill(-1);
-for (let i = 0; i < GLYPHS.length; i++) GLYPH_LUT[GLYPHS.charCodeAt(i)] = i;
+const GLYPH_LUT = /*#__PURE__*/ (() => {
+  const lut = new Int8Array(256).fill(-1);
+  for (let i = 0; i < GLYPHS.length; i++) lut[GLYPHS.charCodeAt(i)] = i;
+  return lut;
+})();
 
 export class GlyphAtlas {
   readonly canvas: ChartCanvas;
