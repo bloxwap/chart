@@ -11,7 +11,7 @@
  */
 
 /** Library version. */
-export const version = '0.5.2';
+export const version = '0.5.3';
 
 export { createChart } from './core/create-chart.js';
 export { createCoreChart, Chart } from './core/chart-core.js';

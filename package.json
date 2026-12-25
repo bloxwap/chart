@@ -40,7 +40,7 @@
   ],
   "overrides": {
     "@bloxwap/hig": {
-      "@bloxwap/chart": "0.5.2"
+      "@bloxwap/chart": "0.5.3"
     },
     "next": "16.5.3",
     "ws": ">=8.23.4"
