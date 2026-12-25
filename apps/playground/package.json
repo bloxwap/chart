@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "npm --workspace @bloxwap/chart run build",
+    "predev": "bun run --cwd ../../packages/chart build",
     "dev": "bun run serve.ts"
   },
   "dependencies": {

@@ -321,15 +321,19 @@ See [PERFORMANCE.md](https://github.com/bloxwap/chart/blob/main/packages/chart/P
 
 ## Scripts
 
-In a source checkout, run these commands from `packages/chart` (requires Node.js 24 or newer and Bun; `build`, `build:icons`, `test`, `coverage`, and `bench` also run from the repository root):
+In a source checkout, run these commands from `packages/chart` (requires Node.js 24 or newer and Bun; `build`, `build:ts`, `build:ts-test`, `build:wasm`, `build:icons`, `typecheck`, `test`, `test:only`, `coverage`, `coverage:lcov`, and `bench` also run from the repository root):
 
 - `bun run build` — validate/generate icons, compile WASM (wabt → embedded base64) and TypeScript
 - `bun run build:icons` — lint `assets/icons/*.svg` and regenerate the library icon module
 - `bun run lint:icons` — enforce the icon crispness/consistency rules (0.25 coordinate grid, repo-local; `packages/chart` only)
 - `bun run preview:icons` — render `assets/icons/preview.html`, a contact sheet at 16–32px on light/dark (`packages/chart` only)
+- `bun run typecheck` — typecheck library and test sources (`tsrs --noEmit`)
 - `bun run test` — build and run the test suite (`node:test`)
+- `bun run test:only` — run compiled tests without rebuilding
 - `bun run coverage` — tests with 100% line, branch, and function threshold enforcement
+- `bun run coverage:lcov` — generate sanitized LCOV coverage report at `coverage/lcov.info`
 - `bun run bench` — indicator math, rolling-window algorithms, data ingestion, and render CPU benchmarks
+- `bun run bench:suite` — run the structured Node benchmark suite (from the repository root: `bun run --cwd packages/chart bench:suite`)
 - `bun run bench:browser` — real Chrome canvas/frame benchmarks (Chrome must be installed; from the repository root: `bun run --cwd packages/chart bench:browser`)
 - `bun run bench:browser -- --verify=true` — browser pixel, theme-lock, and input-scheduling checks (from the repository root: `bun run --cwd packages/chart bench:browser -- --verify=true`)
 

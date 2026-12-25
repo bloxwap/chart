@@ -8,7 +8,7 @@ The package ships ESM and TypeScript declarations. There is no CommonJS export. 
 | Import path | Main exports |
 | --- | --- |
 | `@bloxwap/chart` | `createChart`, `createCoreChart`, `Chart`, config helpers, scales, data/depth/trade types, built-in registries, extension points, order-flow views, WebGL2 backend, themes and presets, events, snapshots, canvas abstractions |
-| `@bloxwap/chart/config` | `defineConfig`, `resolveConfig`, `DEFAULT_CONFIG`, config types |
+| `@bloxwap/chart/config` | `defineConfig`, `resolveConfig`, `mergeDeep`, `defaultPriceFormatter`, `defaultTimeFormatter`, `DEFAULT_CONFIG`, config types |
 | `@bloxwap/chart/color` | Color parsing, serialization, alpha and contrast helpers |
 | `@bloxwap/chart/dom` | Canvas/document/WebGL2 interfaces and recording mocks |
 | `@bloxwap/chart/indicators` | Indicator registry, built-ins, delta/CVD factories, and calculation helpers |
@@ -16,7 +16,7 @@ The package ships ESM and TypeScript declarations. There is no CommonJS export. 
 | `@bloxwap/chart/wasm` | WASM initialization and kernel interface |
 | `@bloxwap/chart/ui` | Drawing toolbar, settings, header, control rail, scale buttons, indicator dialog, context menu, touch gestures, countdown ticker, controller, history, UI primitives, and frame scheduler |
 | `@bloxwap/chart/icons` | `ICONS` and `icon(name, size?)` |
-| `@bloxwap/chart/react` | `<Chart>` React component (`'use client'`), `ChartProps`, `ChartInstance` |
+| `@bloxwap/chart/react` | `<Chart>` React component (`'use client'`), `DEFAULT_CHART_HEIGHT`, `ChartProps`, `ChartInstance`, `ChartTheme` |
 | `@bloxwap/chart/datafeed` | `createDatafeedChart`, `createCoreDatafeedChart`, `attachDatafeed`, `loadHistory`, `createLiveBarFolder`, `createDepthBookManager`, `createTradeAggregation`, `datafeedFootprintSource`, paging and bucket helpers |
 
 ## Main entry additions
@@ -34,7 +34,7 @@ Beyond `createChart`, the root entry exports:
 | Time scale | `computeTimeSlots`, `inferIntervalMs`; types `TimeScaleConfig`, `SlotRange` |
 | Series & footprint | `SeriesRegistry`, `createSeriesRegistry`, `SERIES_RENDERERS`, `drawHistogramBars`, `heikinAshi`, `heikinAshiBar`, `updateHeikinAshi`, `createFootprintSeries`, `FOOTPRINT_SERIES_TYPE`, `formatFootprintSize`, `footprintBands`, `footprintLod`, `barDelta`, `candleDelta`, `candleDeltas`, `DEFAULT_FOOTPRINT_LOD`; types `SeriesDrawFn`, `FootprintSeriesOptions`, `FootprintSeriesSource`, `FootprintSource`, `FootprintDisplay`, `FootprintLod`, `FootprintLodThresholds`, `FootprintBand`, `FootprintBarLike`, `FootprintLevelLike` |
 | Order flow | `attachInlineBook`, `createInlineBookPrimitive`, `computeInlineBookRows`, `inlineBookRowAt`, `formatBookSize`, `attachHeatmap`, `createHeatmapPrimitive`, `DepthHistory`, `heatmapIntensity`, `heatPosition`, `heatmapRamp`, `heatmapRampRGBA`, `HEATMAP_RAMP_STEPS`, `attachRangeProfile`, `createRangeProfilePrimitive`, `formatProfileVolume`, `TEXT_COLOR`, `SIDE_COLOR`, `attachSessionProfile`, `createSessionProfilePrimitive`, `createSessionLevelsPrimitive`, `computeVolumeProfile`, `computeTpoProfile`, `volumeProfileRows`, `tpoProfileRows`, `valueArea`, `profileRowAt`, `sessionRanges`, `profileStep`, `gridVolumeRows`, `createTradePrintsPrimitive`, defaults (`DEFAULT_INLINE_BOOK_*`, `DEFAULT_HEATMAP_*`, `DEFAULT_SESSION_MS`, `DEFAULT_SESSION_PROFILE_WIDTH`, `DEFAULT_VALUE_AREA_PERCENT`, `MAX_TRADE_PRINTS`, `TRADE_PRINT_*`); types `DepthBook`, `DepthLevel`, `Trade`, `TradeSide`, `InlineBook*`, `Heatmap*`, `RangeProfile*`, `SessionProfile*`, `SessionLevelsOptions`, `PriceProfile`, `VolumeProfile`, `ValueArea`, `SessionRange`, `TradePrints*` |
-| Indicators | All 20 built-in definitions (`smaIndicator` … `psarIndicator`), order-flow factories `createDeltaIndicator`, `createCvdIndicator`, `cvdValues`, calculation helpers such as `smaValues`, `atrValues`, and `ichimokuValues`, the `vwapMeta`, `adxMeta`, `cciMeta`, `mfiMeta`, `obvMeta`, and `maRibbonMeta` display metadata, `indicatorLineKeys`, `indicatorStyleColors`, `indicatorLineLabels`, `indicatorStyleLabel`, `applyIndicatorPatch`; types `IndicatorFill`, `IndicatorLevel`, `IndicatorInputDef`, `IndicatorStyleDef`, `IndicatorPatch`, `ResolvedIndicatorConfig` |
+| Indicators | All 20 built-in definitions (`smaIndicator` … `psarIndicator`), order-flow factories `createDeltaIndicator`, `createCvdIndicator`, `cvdValues`, calculation helpers such as `smaValues`, `atrValues`, and `ichimokuValues`, the `vwapMeta`, `adxMeta`, `cciMeta`, `mfiMeta`, `obvMeta`, and `maRibbonMeta` display metadata, `indicatorLineKeys`, `indicatorStyleColors`, `indicatorLineLabels`, `indicatorStyleLabel`, `applyIndicatorPatch`, `normalizeIndicatorConfig`, `styleIndicatorOutput`; types `IndicatorFill`, `IndicatorLevel`, `IndicatorInputDef`, `IndicatorStyleDef`, `IndicatorPatch`, `ResolvedIndicatorConfig` |
 | WebGL2 & DOM mocks | `GLBackend`, `packCandleQuads`, `MockDocument`, `MockCanvas`, `MockContext2D`, `MockContextWebGL2`, `MockGLCanvas`, `MockGLDocument`; types `GLFrame`, `GLQuadSink`, `RenderBackend`, `WebGL2Like`, `WebGLContextOptionsLike`, `MockGLDocumentOptions` |
 | Data | `DataStore`, `Candle`, `IndicatorHit` |
 

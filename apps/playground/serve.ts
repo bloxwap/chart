@@ -1,7 +1,7 @@
 /**
  * Zero-dependency playground server for @bloxwap/chart.
  *
- *   npm run demo          (or: bun apps/playground/serve.ts)
+ *   bun run demo          (or: bun apps/playground/serve.ts)
  *
  * Keep browser URLs stable while serving the app and library workspaces.
  */

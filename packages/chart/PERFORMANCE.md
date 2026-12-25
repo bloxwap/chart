@@ -33,12 +33,12 @@ CPU-only measurement.
 
 The full-session WebGL2 runs had zero intervals above 25 ms; Canvas2D had 89
 in each run. Raw measurements, browser version and timestamp are saved in
-[the backend results](bench/results/2026-09-29-backends.json).
+[the backend results](https://github.com/bloxwap/chart/blob/main/packages/chart/bench/results/2026-09-29-backends.json).
 
 Reproduce with Chrome installed (or set `CHART_BENCH_BROWSER`):
 
 ```sh
-npm run bench:browser --workspace @bloxwap/chart -- --backends=true --frames=90 --output=/tmp/chart-backends.json
+bun run --cwd packages/chart bench:browser -- --backends=true --frames=90 --output=/tmp/chart-backends.json
 node packages/chart/bench/run-browser.mjs --glyphs=true
 ```
 
@@ -63,7 +63,7 @@ The recorded 1× small-viewport pair is slower after the change (0.3 to 0.5–0.
 earlier runs measured 0.6–0.7 ms before and 0.7–0.8 ms after. No pan/zoom speedup
 is claimed.
 The full before/after matrix, including tails, initialization and first-pointer
-costs, is in [the CSV results](bench/results/2026-09-26-browser.csv).
+costs, is in [the CSV results](https://github.com/bloxwap/chart/blob/main/packages/chart/bench/results/2026-09-26-browser.csv).
 
 ### Browser results
 
@@ -97,7 +97,7 @@ The first pointer frame builds the cache: 0.7–4.2 ms after, compared with
 0.2–2.7 ms before. Subsequent moves reuse it. This cost occurs again after a
 viewport, data, theme, drawing or other full-render invalidation.
 
-The [all-series/all-indicator Node matrix](bench/results/2026-09-26-node.csv)
+The [all-series/all-indicator Node matrix](https://github.com/bloxwap/chart/blob/main/packages/chart/bench/results/2026-09-26-node.csv)
 separates streaming costs: KDJ fell from 4.5462 to 0.0787 ms/update, and VOL from
 1.7787 to 0.0561 ms/update, each with 100,000 candles and a recording canvas.
 SMA/EMA/BOLL/MACD/RSI continue to recompute and showed no consistent improvement.
@@ -155,11 +155,11 @@ These mock timings must not be compared directly with the browser table.
 ### Reproduce this audit
 
 ```sh
-npm run coverage
-npm run bench
+bun run coverage
+bun run bench
 # Chrome must be installed, or set CHART_BENCH_BROWSER to a Chromium executable.
-npm run bench:browser --workspace @bloxwap/chart -- --output=/tmp/chart-current.json
-npm run bench:browser --workspace @bloxwap/chart -- --verify=true
+bun run --cwd packages/chart bench:browser -- --output=/tmp/chart-current.json
+bun run --cwd packages/chart bench:browser -- --verify=true
 # Use the same workload against a saved baseline dist directory:
 node packages/chart/bench/run-browser.mjs --baseline=/path/to/baseline/dist --output=/tmp/chart-baseline.json
 CHART_BENCH_DIST=/path/to/baseline/dist node packages/chart/bench/workloads.bench.mjs
@@ -240,9 +240,9 @@ median CPU costs. Rendering here uses a recording mock, separate from Safari.
 ### Reproduce
 
 ```sh
-npm run bench
-npm run coverage
-npm run demo
+bun run bench
+bun run coverage
+bun run demo
 ```
 
 For the real-canvas benchmark, open `/bench/browser.html` on the demo server

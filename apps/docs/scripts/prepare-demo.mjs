@@ -7,7 +7,7 @@ import { chartTheme, tokensCssPath } from './hig-tokens.mjs';
 const repository = new URL('../../../', import.meta.url);
 const output = new URL('../public/chart-demo/', import.meta.url);
 
-// There is only one playground implementation: the same HTML served by `npm run demo`
+// There is only one playground implementation: the same HTML served by `bun run demo`
 // is published with docs, with its ../dist/*.js imports bundled & minified into a single
 // ESM file and its Geist references swapped for Bloxwap Sans/Mono.
 await rm(output, { recursive: true, force: true });

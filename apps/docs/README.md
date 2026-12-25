@@ -16,6 +16,7 @@ Local development: http://localhost:3902
 ```sh
 bun run docs:check
 NEXT_PUBLIC_BASE_PATH=/chart bun run docs:build
+bun run docs:test
 bun run docs:preview
 ```
 
@@ -32,14 +33,14 @@ The presentation follows the Bloxwap HIG and consumes it as packages, not copies
 - `@bloxwap/hig` is pinned to published npm version `0.2.0`. The former `@bloxwap/hig-tokens`,
   `@bloxwap/hig-contracts`, `@bloxwap/hig-react` and `@bloxwap/hig-og-fonts` packages 404; their
   surfaces are subpath exports of this one package. `bun.lock` and [release record](../../docs/hig-adoption/registry-release.json) retain the registry integrity hash.
-  `app/global.css` imports `@bloxwap/hig/tokens/css` and `@bloxwap/hig/react/css` and maps HIG roles
+  `app/global.css` imports `@bloxwap/hig/tokens/css`, `@bloxwap/hig/react/css/base`, and `@bloxwap/hig/react/css` and maps HIG roles
   onto Fumadocs; it does not declare palette values. Next lists `@bloxwap/hig` in `transpilePackages`.
 - Radius, type, motion and density roles (`--hig-radius-*`, `--hig-type-*`, `--hig-motion-*`,
   `--hig-density-*`) and the font roles come from `@bloxwap/hig/tokens/css`; the docs declare none.
   `bun run lint` (`scripts/hig-tokens.mjs --check`) fails on registry version or integrity changes, local role declarations
   or retired role names, copied palettes, `.btn`-style primitive copies or font binaries in the docs source.
 - Buttons, install tabs/copy, code-window copy, callouts, search error/empty states and the playground
-  loading status use HIG components (`Button`, `IconButton`, `Tabs`, `Surface`, `Callout`, `Alert`,
+  loading status use HIG components (`Button`, `IconButton`, `Tabs`, `Callout`, `Alert`,
   `EmptyState`, `Spinner`) and the `CodeWindow` recipe entry. The embedded demo keeps the SDK's own controls, themed from HIG roles.
 - `public/logos/bloxwap-icon-green.svg`, `public/logos/bloxwap-wordmark-white-greenx.svg`, and `public/icon.svg` are the supplied
   monorepo documentation artwork. Preserve the marks instead of typesetting them.

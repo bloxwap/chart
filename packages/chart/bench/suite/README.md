@@ -1,12 +1,12 @@
 # Node benchmark suite
 
-Run from the repository root with Node 24:
+Run from the repository root with Node 24 and Bun:
 
 ```sh
-npm run build
-npm run bench:suite --workspace @bloxwap/chart
-npm run bench:suite --workspace @bloxwap/chart -- --samples=5 --json=/tmp/chart-suite.json
-npm run bench:suite --workspace @bloxwap/chart -- --filter='indicators/.*sma' --sizes=10000,100000
+bun run build
+bun run --cwd packages/chart bench:suite
+bun run --cwd packages/chart bench:suite -- --samples=5 --json=/tmp/chart-suite.json
+bun run --cwd packages/chart bench:suite -- --filter='indicators/.*sma' --sizes=10000,100000
 ```
 
 No library source changes or additional dependencies are needed. The suite imports
@@ -49,7 +49,7 @@ The `live` group (sizes >=100k) builds one chart per built-in indicator and
 replaces the last bar with `appendData`, the path a streaming feed takes on every
 tick. Cases are labelled `(no update hook)` when the definition has no
 `IndicatorDef.update`, i.e. the tick recomputes the full history.
-Example: `npm run bench:suite --workspace @bloxwap/chart -- --filter='^live/' --sizes=100000,1000000`.
+Example: `bun run --cwd packages/chart bench:suite -- --filter='^live/' --sizes=100000,1000000`.
 `normalizeCandles sorted` measures the common already-ordered feed page case.
 
 Rendering uses candlesticks plus SMA/BOLL/KDJ/VOL at 200/1000/5000 requested visible

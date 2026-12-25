@@ -86,11 +86,13 @@ bun run coverage       # tests with 100% line, branch, and function coverage enf
 bun run lint           # lint icons and check HIG registry/lockfile integrity
 bun run typecheck      # typecheck library and test sources
 bun run check:invariants # verify zero runtime deps, tree-shaking budgets, and tsrs pins
+bun run check          # build once, then run lint, typecheck, tests, and invariants in parallel
 bun run bench          # calculation and rendering benchmarks
 bun run demo           # interactive playground at http://localhost:8641/demo/
 bun run docs:dev       # docs dev server at http://localhost:3902
 bun run docs:check     # check documentation types
 bun run docs:build     # export the docs and validate local links and assets
+bun run docs:test      # run Playwright browser checks against the exported docs
 bun run docs:preview   # serve the exported site locally
 bun run build && bun run pack:chart # build and package the library into packages/chart/*.tgz
 ```
