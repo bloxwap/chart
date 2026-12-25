@@ -3,9 +3,9 @@ name: Documentation
 on:
   push:
     branches: [main]
-    paths: ['apps/**', 'packages/**', 'package.json', 'bun.lock', 'bunfig.toml', '.github/workflows/docs.yml']
+    paths: ['apps/**', 'packages/**', 'docs/hig-adoption/registry-release.json', 'package.json', 'bun.lock', 'bunfig.toml', '.github/workflows/docs.yml']
   pull_request:
-    paths: ['apps/**', 'packages/**', 'package.json', 'bun.lock', 'bunfig.toml', '.github/workflows/docs.yml']
+    paths: ['apps/**', 'packages/**', 'docs/hig-adoption/registry-release.json', 'package.json', 'bun.lock', 'bunfig.toml', '.github/workflows/docs.yml']
   workflow_dispatch:
 
 permissions: {}
@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           bun run docs:build & p1=$!
           node apps/docs/scripts/hig-tokens.mjs --check & p2=$!
-          bunx playwright-core install chrome-for-testing --no-shell & p3=$!
+          bunx playwright-core install --with-deps chrome-for-testing --no-shell & p3=$!
           rc=0
           for pid in "$p1" "$p2" "$p3"; do wait "$pid" || rc=1; done
           exit "$rc"

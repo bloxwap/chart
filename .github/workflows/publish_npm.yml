@@ -87,9 +87,16 @@ jobs:
       - name: Clean install dependencies without lifecycle scripts
         run: bun install --frozen-lockfile --ignore-scripts --no-cache --cache-dir="$RUNNER_TEMP/bun-cache" --filter @bloxwap/chart
 
-      # Build, run the full Node/Happy DOM suite, and verify package invariants before packing.
-      - name: Test and verify invariants
-        run: bun run test && bun run check:invariants
+      # Build icons/WASM/TS fresh, then run the Node/Happy DOM suite and invariants in parallel.
+      - name: Build, test, and verify invariants
+        run: |
+          set -euo pipefail
+          bun run build && bun run build:ts-test
+          bun run test:only & p1=$!
+          bun run check:invariants & p2=$!
+          rc=0
+          for pid in "$p1" "$p2"; do wait "$pid" || rc=1; done
+          exit "$rc"
 
       # Reuse the tested build instead of rebuilding through prepack.
       - name: Pack tested package and compute SHA-256

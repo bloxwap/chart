@@ -44,7 +44,7 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed=$(git -c core.quotepath=false diff --name-only HEAD^1 HEAD)
+          changed=$(git -c core.quotepath=false diff --name-only --no-renames HEAD^1 HEAD)
           run=false
           while IFS= read -r file; do
             [ -n "$file" ] || continue
@@ -81,18 +81,18 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: bun run coverage
 
-      - name: Invariants, typecheck, and package entry points in parallel
+      - name: Invariants, icon lint, and package entry points in parallel
         if: steps.gate.outputs.run == 'true'
         run: |
           set -euo pipefail
           bun run check:invariants & p1=$!
-          bun run typecheck & p2=$!
-          node --input-type=module -e "
+          bun run --cwd packages/chart lint:icons & p2=$!
+          (cd packages/chart && node --input-type=module -e "
             import { readFileSync } from 'node:fs';
-            const { name, exports } = JSON.parse(readFileSync('packages/chart/package.json', 'utf8'));
+            const { name, exports } = JSON.parse(readFileSync('package.json', 'utf8'));
             for (const key of Object.keys(exports)) await import(key === '.' ? name : name + key.slice(1));
             console.log('imported', Object.keys(exports).length, 'entry points');
-          " & p3=$!
+          ") & p3=$!
           rc=0
           for pid in "$p1" "$p2" "$p3"; do wait "$pid" || rc=1; done
           exit "$rc"

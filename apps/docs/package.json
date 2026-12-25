@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "bun run --cwd ../../packages/chart build && node scripts/prepare-demo.mjs",
     "dev": "next dev --port 3902",
-    "prebuild": "bun run --cwd ../../packages/chart build && node scripts/prepare-demo.mjs && bun run check",
+    "prebuild": "bun run --cwd ../../packages/chart build && sh -c 'node scripts/prepare-demo.mjs & p1=$!; bun run check & p2=$!; rc=0; wait \"$p1\" || rc=1; wait \"$p2\" || rc=1; exit \"$rc\"'",
     "build": "next build",
     "postbuild": "node scripts/check-export.mjs",
     "check": "next typegen && tsrs --noEmit",
