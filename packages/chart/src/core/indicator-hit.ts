@@ -10,7 +10,6 @@
 import type { IndicatorConfig } from '../config.js';
 import type { IndicatorBars, IndicatorLine, IndicatorOutput } from '../indicators/types.js';
 import { distToSegment } from '../drawings/hit.js';
-import { lineColorAt, lineValueAt } from '../render/indicator-draw.js';
 import type { RenderView } from '../render/renderer.js';
 import { MIN_BAR_SPACING, type PriceScale, type TimeScale } from './scale.js';
 
@@ -47,20 +46,22 @@ const isValue = (v: number | null | undefined): v is number => v != null && !Num
 function lineDistance(line: IndicatorLine, q: Probe): number {
   const width = line.lineWidth ?? 1;
   const offset = line.offset ?? 0;
-  const start = Math.max(q.from, offset);
-  const end = Math.min(q.to, line.values.length + offset - 1);
+  if (!Number.isFinite(offset)) return Infinity;
+  const start = Math.max(0, Math.floor(q.from - offset));
+  const end = Math.min(line.values.length - 1, Math.ceil(q.to - offset));
   let best = Infinity;
   let pen = false;
   let prevX = 0, prevY = 0, prevColor = '';
-  for (let p = start; p <= end; p++) {
-    const v = lineValueAt(line, p);
+  for (let i = start; i <= end; i++) {
+    const v = line.values[i];
     if (!isValue(v)) {
       pen = false;
       continue;
     }
+    const p = i + offset;
     const x = q.timeScale.indexToX(p, q.length);
     const y = q.priceScale.priceToY(v);
-    const color = lineColorAt(line, p);
+    const color = line.colors?.[i] ?? line.color;
     let d = Infinity;
     if (line.style === 'dots') d = Math.hypot(q.px - x, q.py - y) - (width + 1);
     // The painter breaks the path wherever the per-bar color changes.

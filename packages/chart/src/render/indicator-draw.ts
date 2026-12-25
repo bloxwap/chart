@@ -84,6 +84,7 @@ function strokeLine(
 ): void {
   const { values, colors } = line;
   const offset = line.offset ?? 0;
+  if (!Number.isFinite(offset)) return;
   const step = line.style === 'step';
   ctx.strokeStyle = line.color;
   ctx.lineWidth = line.lineWidth ?? 1;
@@ -93,7 +94,8 @@ function strokeLine(
   let started = false;
   let color = line.color;
   let lastY = 0;
-  const end = Math.min(to, values.length + offset);
+  const start = Math.max(0, Math.floor(from - offset));
+  const end = Math.min(values.length, Math.ceil(to - offset));
   const last = length - 1;
   const linearX = timeScale.slots === null;
   const tsWidth = timeScale.width;
@@ -104,14 +106,14 @@ function strokeLine(
   const baseY = linY !== null ? linY.baseY : 0;
   const scaleMin = linY !== null ? linY.scaleMin : 0;
   const yPerUnit = linY !== null ? linY.yPerUnit : 0;
-  for (let p = Math.max(from, offset); p < end; p++) {
-    const v = values[p - offset];
+  for (let i = start; i < end; i++) {
+    const v = values[i];
     if (v === null || Number.isNaN(v)) {
       pen = false;
       continue;
     }
     if (colors !== undefined) {
-      const next = colors[p - offset] ?? line.color;
+      const next = colors[i] ?? line.color;
       if (next !== color) {
         if (started) {
           ctx.stroke();
@@ -122,6 +124,7 @@ function strokeLine(
         pen = false;
       }
     }
+    const p = i + offset;
     const x = linearX ? tsWidth - (last - p - scroll) * spacing - halfSpacing : timeScale.indexToX(p, length);
     const y = linY !== null ? baseY + (v - scaleMin) * yPerUnit : priceScale.priceToY(v);
     if (pen) {
@@ -145,10 +148,12 @@ function fillDots(
 ): void {
   const { values, colors } = line;
   const offset = line.offset ?? 0;
-  const radius = (line.lineWidth ?? 1) + 1;
+  if (!Number.isFinite(offset)) return;
+  const radius = Math.max(0, (line.lineWidth ?? 1) + 1);
   let color: string | null = null;
   ctx.beginPath();
-  const end = Math.min(to, values.length + offset);
+  const start = Math.max(0, Math.floor(from - offset));
+  const end = Math.min(values.length, Math.ceil(to - offset));
   const last = length - 1;
   const linearX = timeScale.slots === null;
   const tsWidth = timeScale.width;
@@ -159,10 +164,10 @@ function fillDots(
   const baseY = linY !== null ? linY.baseY : 0;
   const scaleMin = linY !== null ? linY.scaleMin : 0;
   const yPerUnit = linY !== null ? linY.yPerUnit : 0;
-  for (let p = Math.max(from, offset); p < end; p++) {
-    const v = values[p - offset];
+  for (let i = start; i < end; i++) {
+    const v = values[i];
     if (!isValue(v)) continue;
-    const next = colors?.[p - offset] ?? line.color;
+    const next = colors?.[i] ?? line.color;
     if (next !== color) {
       if (color !== null) {
         ctx.fill();
@@ -170,6 +175,7 @@ function fillDots(
       }
       ctx.fillStyle = color = next;
     }
+    const p = i + offset;
     const x = linearX ? tsWidth - (last - p - scroll) * spacing - halfSpacing : timeScale.indexToX(p, length);
     const y = linY !== null ? baseY + (v - scaleMin) * yPerUnit : priceScale.priceToY(v);
     ctx.moveTo(x + radius, y);
@@ -180,11 +186,12 @@ function fillDots(
 
 /**
  * Fills between two lines, split at crossings so each side takes its own
- * color. A run starts at bar `start` (or at the crossing `(sx, sy)` before
- * it) and ends at bar `end` (or at the crossing `(ex, ey)` after it).
+ * color. A run starts at step `start` (or at the crossing `(sx, sy)` before
+ * it) and ends at step `end` (or at the crossing `(ex, ey)` after it).
  */
 function fillRun(
-  ctx: Canvas2DLike, upper: IndicatorLine, lower: IndicatorLine, start: number, end: number,
+  ctx: Canvas2DLike, upper: IndicatorLine, lower: IndicatorLine,
+  first: number, uBase: number, lBase: number, start: number, end: number,
   sx: number, sy: number, ex: number, ey: number, color: string,
   length: number, timeScale: TimeScale, priceScale: PriceScale,
 ): void {
@@ -194,16 +201,16 @@ function fillRun(
   ctx.beginPath();
   let pen = !Number.isNaN(sx);
   if (pen) ctx.moveTo(sx, sy);
-  for (let p = start; p <= end; p++) {
-    const x = timeScale.indexToX(p, length);
-    const y = priceScale.priceToY(lineValueAt(upper, p) as number);
+  for (let k = start; k <= end; k++) {
+    const x = timeScale.indexToX(first + k, length);
+    const y = priceScale.priceToY(upper.values[uBase + k] as number);
     if (pen) ctx.lineTo(x, y);
     else ctx.moveTo(x, y);
     pen = true;
   }
   if (!Number.isNaN(ex)) ctx.lineTo(ex, ey);
-  for (let p = end; p >= start; p--) {
-    ctx.lineTo(timeScale.indexToX(p, length), priceScale.priceToY(lineValueAt(lower, p) as number));
+  for (let k = end; k >= start; k--) {
+    ctx.lineTo(timeScale.indexToX(first + k, length), priceScale.priceToY(lower.values[lBase + k] as number));
   }
   ctx.closePath();
   ctx.fill();
@@ -215,36 +222,40 @@ function drawFill(
 ): void {
   const upperOffset = upper.offset ?? 0;
   const lowerOffset = lower.offset ?? 0;
+  if (!Number.isFinite(upperOffset) || !Number.isFinite(lowerOffset)) return;
   const first = Math.max(from, upperOffset, lowerOffset);
   const last = Math.min(to, upper.values.length + upperOffset, lower.values.length + lowerOffset);
+  const span = Math.min(Math.max(0, Math.ceil(last - first)), upper.values.length, lower.values.length);
+  const uBase = Math.round(first - upperOffset);
+  const lBase = Math.round(first - lowerOffset);
   const below = fill.colorBelow ?? fill.color;
   let runStart = -1;
   let sx = NaN, sy = NaN;
   let above = true;
   let prevX = 0, prevA = 0, prevB = 0;
-  for (let p = first; p <= last; p++) {
-    const a = p < last ? lineValueAt(upper, p) : null;
-    const b = p < last ? lineValueAt(lower, p) : null;
+  for (let k = 0; k <= span; k++) {
+    const a = k < span ? upper.values[uBase + k] : null;
+    const b = k < span ? lower.values[lBase + k] : null;
     if (!isValue(a) || !isValue(b)) {
       if (runStart >= 0) {
-        fillRun(ctx, upper, lower, runStart, p - 1, sx, sy, NaN, NaN, above ? fill.color : below, length, timeScale, priceScale);
+        fillRun(ctx, upper, lower, first, uBase, lBase, runStart, k - 1, sx, sy, NaN, NaN, above ? fill.color : below, length, timeScale, priceScale);
       }
       runStart = -1;
       continue;
     }
-    const x = timeScale.indexToX(p, length);
+    const x = timeScale.indexToX(first + k, length);
     const nowAbove = a >= b;
     if (runStart < 0) {
-      runStart = p;
+      runStart = k;
       sx = sy = NaN;
       above = nowAbove;
     } else if (nowAbove !== above) {
-      // Lines cross between p - 1 and p: interpolate the meeting point.
+      // Lines cross between k - 1 and k: interpolate the meeting point.
       const t = (prevA - prevB) / (prevA - prevB - (a - b));
       const cx = prevX + (x - prevX) * t;
       const cy = priceScale.priceToY(prevA + (a - prevA) * t);
-      fillRun(ctx, upper, lower, runStart, p - 1, sx, sy, cx, cy, above ? fill.color : below, length, timeScale, priceScale);
-      runStart = p;
+      fillRun(ctx, upper, lower, first, uBase, lBase, runStart, k - 1, sx, sy, cx, cy, above ? fill.color : below, length, timeScale, priceScale);
+      runStart = k;
       sx = cx;
       sy = cy;
       above = nowAbove;

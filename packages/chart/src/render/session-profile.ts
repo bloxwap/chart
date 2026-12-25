@@ -11,6 +11,7 @@
 import { defaultPriceFormatter } from '../config.js';
 import type { Chart, PaneApi } from '../core/chart.js';
 import {
+  clampProfileRows,
   computeTpoProfile,
   computeVolumeProfile,
   DEFAULT_SESSION_MS,
@@ -126,7 +127,7 @@ function positiveInt(value: number | undefined, fallback: number): number {
 function resolveProfileOptions(o: SessionProfileOptions): ResolvedSessionProfileOptions {
   return {
     mode: o.mode ?? 'volume',
-    rows: positiveInt(o.rows, 24),
+    rows: clampProfileRows(positiveInt(o.rows, 24)),
     sessionMs: o.sessionMs !== undefined && Number.isFinite(o.sessionMs) && o.sessionMs > 0 ? o.sessionMs : DEFAULT_SESSION_MS,
     composite: o.composite ?? false,
     valueAreaPercent: o.valueAreaPercent ?? DEFAULT_VALUE_AREA_PERCENT,

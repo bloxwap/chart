@@ -35,7 +35,7 @@ function fillCci(candles: readonly Candle[], period: number, values: (number | n
   // The negated `>=` keeps every value null for NaN/Infinity periods too.
   let first = from;
   while (first < candles.length && !(first >= period - 1)) values[first++] = null;
-  if (first === candles.length) return;
+  if (first >= candles.length) return;
   const base = first - period + 1;
   if (first === candles.length - 1) {
     // Zero-allocation single-bar live update reproducing windowSums' block summation bit-for-bit.

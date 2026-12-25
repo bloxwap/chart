@@ -13,6 +13,7 @@ import { indicatorLineKeys, type IndicatorDef } from './types.js';
  * all of them ("Up trend / Down trend").
  */
 export function indicatorStyleLabel(labels: readonly string[]): string {
+  if (labels.length === 0) return '';
   if (labels.length === 1) return labels[0];
   const words = labels.map((label) => label.split(' '));
   const common: string[] = [];

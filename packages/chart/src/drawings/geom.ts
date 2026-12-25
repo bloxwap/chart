@@ -206,7 +206,7 @@ export function pctChange(a: number, b: number): string {
 /** Decimal places in a formatted number, e.g. `2` for `"117.41"`. */
 export function decimalsOf(formatted: string): number {
   const m = /\.(\d+)/.exec(formatted);
-  return m === null ? 0 : m[1]!.length;
+  return m === null ? 0 : Math.min(100, m[1]!.length);
 }
 
 /**

@@ -452,8 +452,9 @@ export function visibleMinMax(
   to: number,
   kernels: WasmKernels | null,
 ): { min: number; max: number } {
-  const start = Math.max(0, from);
-  const end = Math.min(candles.length, to);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return { min: 0, max: 1 };
+  const start = Math.max(0, Math.floor(from));
+  const end = Math.min(candles.length, Math.ceil(to));
   if (end <= start) return { min: 0, max: 1 };
   // The SIMD kernel propagates NaN. Use it only when this window is finite;
   // otherwise the scalar loop below skips non-finite highs and lows.
@@ -465,7 +466,11 @@ export function visibleMinMax(
       buf[i - start] = c.low;
       buf[n + i - start] = c.high;
     }
-    return kernels.minmax(buf);
+    try {
+      return kernels.minmax(buf);
+    } catch {
+      // Fall back to scalar JS if WASM linear memory cannot grow for this window.
+    }
   }
   let min = Infinity;
   let max = -Infinity;

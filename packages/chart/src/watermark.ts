@@ -29,18 +29,18 @@ export function drawWatermark(
   ctx.globalAlpha = 1;
   const cx = width / 2;
   const cy = height / 2;
+  const img = config.image;
   const hasText = config.text !== '';
-  const hasImage = config.image !== null;
+  const hasImage = img !== null && img.width > 0 && img.height > 0;
   const family = config.fontFamily !== '' ? config.fontFamily : fallbackFamily;
+  const imageH = hasImage ? img.height * Math.min(1, (width * 0.5) / img.width, (height * 0.5) / img.height) : 0;
 
-  if (hasImage && config.image !== null) {
-    const img = config.image;
+  if (hasImage) {
     const scale = Math.min(1, (width * 0.5) / img.width, (height * 0.5) / img.height);
     const w = img.width * scale;
-    const h = img.height * scale;
-    const iy = cy - h / 2 - (hasText ? config.fontSize * 0.6 : 0);
+    const iy = cy - imageH / 2 - (hasText ? config.fontSize * 0.6 : 0);
     ctx.globalAlpha = config.opacity;
-    ctx.drawImage(img, cx - w / 2, iy, w, h);
+    ctx.drawImage(img, cx - w / 2, iy, w, imageH);
   }
 
   if (hasText) {
@@ -49,11 +49,6 @@ export function drawWatermark(
     ctx.font = `${config.fontSize}px ${family}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const imageH =
-      hasImage && config.image !== null
-        ? config.image.height *
-          Math.min(1, (width * 0.5) / config.image.width, (height * 0.5) / config.image.height)
-        : 0;
     ctx.fillText(config.text, cx, cy + imageH / 2 + (hasImage ? config.fontSize * 0.2 : 0));
   }
   ctx.restore();

@@ -175,14 +175,19 @@ export const timeCyclesDrawing = /*#__PURE__*/ drawing('time-cycles', 2, ([a, b]
     }));
   });
 
+/** Max samples emitted by {@link sineLineDrawing} per frame. */
+const MAX_SINE_POINTS = 4_000;
+
 /** Sine line (2 points): a at a crest/trough, b half a period later. */
 export const sineLineDrawing = /*#__PURE__*/ drawing('sine-line', 2, ([a, b], v) => {
     const half = b!.x - a!.x;
     if (Math.abs(half) < 1) return [seg(a!, b!)];
+    if (!(Number.isFinite(v.width) && v.width > 0)) return [];
     const amp = (b!.y - a!.y) / 2;
     const cy = (a!.y + b!.y) / 2;
+    const step = Math.max(2, v.width / MAX_SINE_POINTS);
     const pts: Pt[] = [];
-    for (let x = 0; x <= v.width; x += 2) {
+    for (let x = 0; x <= v.width; x += step) {
       pts.push({ x, y: cy - amp * Math.cos((Math.PI * (x - a!.x)) / half) });
     }
     return [poly(pts)];

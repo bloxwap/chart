@@ -131,6 +131,7 @@ function gradientStops(stops: readonly HeatmapStop[]): GradientStop[] {
   const out: GradientStop[] = [];
   stops.forEach((stop, i) => {
     const spec = typeof stop === 'string' ? { color: stop } : stop;
+    if (spec == null || typeof spec.color !== 'string') return;
     const color = parseColor(spec.color);
     if (color === null) return;
     const at = spec.at !== undefined && Number.isFinite(spec.at) ? spec.at : stops.length > 1 ? i / (stops.length - 1) : 0;
@@ -313,7 +314,8 @@ function drawHeatmap(
   const slots = rawSlots !== null && rawSlots.length === n ? rawSlots : null;
   const lastUnit = slots !== null ? slots[n - 1]! : n - 1;
   const height = target.height;
-  const rows = Math.max(1, Math.ceil(height));
+  if (!(Number.isFinite(height) && height > 0 && Number.isFinite(target.range.from))) return;
+  const rows = Math.min(16_384, Math.max(1, Math.ceil(height)));
   if (scratch.rows.length < rows) scratch.rows = new Uint8Array(rows);
   const grid = scratch.rows;
 

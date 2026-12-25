@@ -41,6 +41,7 @@ export function applyTick(bar: Candle, price: number, bucketMs: number): Candle 
 
 /** A fresh OHLCV row, or null when the time or OHLC cannot be drawn. */
 function normalizedRow(candle: Candle): Candle | null {
+  if (candle == null || typeof candle !== 'object') return null;
   const { time, open, high, low, close } = candle;
   if (!Number.isFinite(open) || !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close)) return null;
   if (!Number.isFinite(time) || !(time > 0)) return null;

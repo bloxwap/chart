@@ -7,7 +7,7 @@
  */
 
 import type { DrawingPoint } from '../config.js';
-import { valueArea, volumeProfileRows } from '../core/profile.js';
+import { clampProfileRows, valueArea, volumeProfileRows } from '../core/profile.js';
 import { drawing } from './define.js';
 import type { DrawingDef, DrawPrimitive } from './types.js';
 import {
@@ -83,9 +83,12 @@ function position(name: string, long: boolean): DrawingDef {
       }
       return out;
     }, { maxPoints: 2, normalize: (pts) => {
+      if (pts.length === 0) return [];
       const entry = pts[0]!;
-      const target = pts[1] ?? { index: entry.index + 20, price: entry.price * (long ? 1.02 : 0.98) };
-      const stop = pts[2] ?? { index: target.index, price: entry.price - (target.price - entry.price) / 2 };
+      const targetPrice = entry.price * (long ? 1.02 : 0.98);
+      const target = pts[1] ?? { index: entry.index + 20, price: Number.isFinite(targetPrice) ? targetPrice : entry.price };
+      const stopPrice = entry.price - (target.price - entry.price) / 2;
+      const stop = pts[2] ?? { index: target.index, price: Number.isFinite(stopPrice) ? stopPrice : entry.price };
       return [entry, target, stop];
     } });
 }
@@ -251,7 +254,9 @@ export function volumeProfile(
   rows: number,
 ): { lo: number; hi: number; up: number[]; down: number[] } {
   const prof = volumeProfileRows(v.candles, from, to, rows);
-  return prof ?? { lo: 0, hi: 0, up: new Array<number>(rows).fill(0), down: new Array<number>(rows).fill(0) };
+  if (prof) return prof;
+  const count = clampProfileRows(rows);
+  return { lo: 0, hi: 0, up: new Array<number>(count).fill(0), down: new Array<number>(count).fill(0) };
 }
 
 /** Fixed range volume profile (2 points): volume by price over bars a..b, with POC and value area. */

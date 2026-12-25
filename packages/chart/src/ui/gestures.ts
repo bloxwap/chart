@@ -362,7 +362,8 @@ export function claimTouch(controller: DrawingController, x: number, y: number):
   if (controller.cursor === 'eraser') return 'drawing';
   const chart = controller.chart;
   const selected = chart.selectedDrawing;
-  if (controller.locked || selected === null || chart.getDrawing(selected)!.locked) return null;
+  const selectedDrawing = selected === null ? undefined : chart.getDrawing(selected);
+  if (controller.locked || selectedDrawing === undefined || selectedDrawing.locked) return null;
   if (chart.handleAt(x, y, TOUCH_HANDLE_HIT_PX) >= 0) return 'selected';
   return chart.drawingAt(x, y, TOUCH_HIT_PX, selected) === selected ? 'selected' : null;
 }

@@ -71,6 +71,14 @@ export const DEFAULT_VALUE_AREA_PERCENT = 0.7;
 /** Default session length: one day in milliseconds. */
 export const DEFAULT_SESSION_MS = 86_400_000;
 
+/** Upper bound on profile price rows to prevent unbounded allocations on malformed inputs. */
+const MAX_PROFILE_ROWS = 4_096;
+
+/** Sanitized row count in `[0, MAX_PROFILE_ROWS]`. */
+export function clampProfileRows(rows: number): number {
+  return Number.isFinite(rows) && rows >= 1 ? Math.min(MAX_PROFILE_ROWS, Math.floor(rows)) : 0;
+}
+
 /** Row index containing `price`, clamped to `0..rows-1`. */
 export function profileRowAt(lo: number, step: number, rows: number, price: number): number {
   return Math.min(rows - 1, Math.max(0, Math.floor((price - lo) / step)));
@@ -82,7 +90,7 @@ function bounds(
   to: number,
   rows: number,
 ): { start: number; end: number; count: number; lo: number; hi: number; step: number } | null {
-  const count = Number.isFinite(rows) && rows >= 1 ? Math.floor(rows) : 0;
+  const count = clampProfileRows(rows);
   if (count === 0 || candles.length === 0 || !Number.isFinite(from) || !Number.isFinite(to)) return null;
   const start = Math.max(0, Math.floor(Math.min(from, to)));
   const end = Math.min(candles.length - 1, Math.floor(Math.max(from, to)));
@@ -273,7 +281,7 @@ export function gridVolumeRows(
   step: number,
   rows: number,
 ): { up: number[]; down: number[] } {
-  const count = Number.isFinite(rows) && rows >= 1 ? Math.floor(rows) : 0;
+  const count = clampProfileRows(rows);
   const up = new Array<number>(count).fill(0);
   const down = new Array<number>(count).fill(0);
   if (count === 0 || !Number.isFinite(from) || !Number.isFinite(to) || !(step > 0)) return { up, down };

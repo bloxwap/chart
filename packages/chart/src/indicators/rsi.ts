@@ -18,7 +18,7 @@ const averages = new WeakMap<MutableSeries, TailState<number[]>>();
  */
 export function rsiValues(closes: readonly number[], period: number): (number | null)[] {
   const out: (number | null)[] = new Array<number | null>(closes.length).fill(null);
-  if (period <= 0 || closes.length <= period) return out;
+  if (!Number.isInteger(period) || period <= 0 || closes.length <= period) return out;
   const state = new TailState<number[]>(value => value.slice());
   averages.set(out, state);
   let avgGain = 0;
@@ -46,9 +46,8 @@ export function rsiValues(closes: readonly number[], period: number): (number | 
 
 /** Full compute directly from candle closes, retaining recurrence checkpoints. */
 export function rsiCandleValues(candles: readonly Candle[], period: number): (number | null)[] {
-  if (Number.isNaN(period)) return rsiValues(candles.map(c => c.close), period);
   const out: (number | null)[] = new Array<number | null>(candles.length);
-  if (period <= 0 || candles.length <= period) return out.fill(null);
+  if (!Number.isInteger(period) || period <= 0 || candles.length <= period) return out.fill(null);
   out.fill(null, 0, period);
   const state = new TailState<number[]>(value => value.slice());
   averages.set(out, state);

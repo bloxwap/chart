@@ -94,8 +94,10 @@ function cellRows(bar: FootprintBarLike, priceScale: PriceScale): { rows: CellRo
   const rows: CellRow[] = [];
   let cellPx = Infinity;
   for (let i = 0; i < bands.length; i++) {
-    const y0 = priceScale.priceToY(bands[i]!.high);
-    const y1 = priceScale.priceToY(bands[i]!.low);
+    const a = priceScale.priceToY(bands[i]!.high);
+    const b = priceScale.priceToY(bands[i]!.low);
+    const y0 = Math.min(a, b);
+    const y1 = Math.max(a, b);
     rows.push({ band: bands[i]!, level: levels[i]!, y0, y1 });
     if (y1 - y0 < cellPx) cellPx = y1 - y0;
   }
@@ -107,7 +109,9 @@ function drawDeltaColumn(ctx: Canvas2DLike, bar: FootprintBarLike, rows: readonl
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * 0.35;
   ctx.fillStyle = barDelta(bar) >= 0 ? o.upColor : o.downColor;
-  ctx.fillRect(x, rows[rows.length - 1]!.y0, w, Math.max(1, rows[0]!.y1 - rows[rows.length - 1]!.y0));
+  const top = Math.min(rows[0]!.y0, rows[rows.length - 1]!.y0);
+  const bottom = Math.max(rows[0]!.y1, rows[rows.length - 1]!.y1);
+  ctx.fillRect(x, top, w, Math.max(1, bottom - top));
   ctx.globalAlpha = alpha;
 }
 
@@ -184,6 +188,7 @@ export function createFootprintSeries(source: FootprintSeriesSource, options: Fo
       const bar = store.bar(candles[i]!.time * 1000);
       if (bar === null || bar.levels.length === 0) continue;
       const { rows, cellPx } = cellRows(bar, priceScale);
+      if (rows.length === 0) continue;
       const x = Math.round(timeScale.indexToX(i, candles.length) - w / 2);
       const lod = footprintLod(timeScale.barSpacing, cellPx, o.display, o.thresholds);
       if (lod === 'text') drawTextCells(ctx, rows, x, w, o, gl);

@@ -137,13 +137,19 @@ export function rollingExtremes(
   period: number,
   kernels: WasmKernels | null,
 ): { max: ArrayLike<number>; min: ArrayLike<number> } {
-  if (kernels === null) return { max: rollingMaxValues(high, period), min: rollingMinValues(low, period) };
-  const hi32 = high instanceof Float32Array ? high : new Float32Array(high);
-  const lo32 = low === high ? hi32 : low instanceof Float32Array ? low : new Float32Array(low);
-  return {
-    max: kernels.rollingMax(hi32, period),
-    min: kernels.rollingMin(lo32, period),
-  };
+  if (kernels !== null) {
+    try {
+      const hi32 = high instanceof Float32Array ? high : new Float32Array(high);
+      const lo32 = low === high ? hi32 : low instanceof Float32Array ? low : new Float32Array(low);
+      return {
+        max: kernels.rollingMax(hi32, period),
+        min: kernels.rollingMin(lo32, period),
+      };
+    } catch {
+      // Fall back to scalar JS if WASM linear memory cannot grow for this input.
+    }
+  }
+  return { max: rollingMaxValues(high, period), min: rollingMinValues(low, period) };
 }
 
 const sparseStates = new WeakMap<readonly (number | null)[], TailState<number[]>>();

@@ -140,7 +140,7 @@ function resolve(o: RangeProfileOptions): ResolvedRangeProfileOptions {
     fontSize: o.fontSize ?? 11,
     showPoc: o.showPoc ?? true,
     pocColor: o.pocColor ?? TEXT_COLOR,
-    duration: Math.max(0, o.duration ?? 180),
+    duration: o.duration !== undefined && Number.isFinite(o.duration) ? Math.max(0, o.duration) : 180,
     easing: o.easing ?? 'linear',
   };
 }

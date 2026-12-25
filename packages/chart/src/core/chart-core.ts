@@ -418,10 +418,11 @@ export class Chart {
     if (options.container !== undefined) {
       this.canvas = options.container;
     } else if (options.document !== undefined) {
-      this.canvas = options.document.createCanvas(
-        Math.round(this.config.width * this.pixelRatio),
-        Math.round(this.config.height * this.pixelRatio),
-      );
+      const backingWidth = Math.round(this.config.width * this.pixelRatio);
+      const backingHeight = Math.round(this.config.height * this.pixelRatio);
+      assertLayoutLength(backingWidth, 'width');
+      assertLayoutLength(backingHeight, 'height');
+      this.canvas = options.document.createCanvas(backingWidth, backingHeight);
     } else {
       fail('inject a container canvas or a ChartDocument');
     }
@@ -644,6 +645,9 @@ export class Chart {
       this.timeSlots.sync(this.store.raw(), this.config.timeScale, partial.data !== undefined ? 'data' : 'config');
     }
     if (partial.indicators !== undefined) this.normalizeConfiguredIndicators();
+    if (partial.drawings !== undefined && this.selectedId !== null && this.getDrawing(this.selectedId) === undefined) {
+      this.selectedId = null;
+    }
     if (partial.inlineBook !== undefined) this.syncInlineBook();
     if (partial.heatmap !== undefined) this.syncHeatmap();
     this.render();
@@ -745,8 +749,10 @@ export class Chart {
   }
 
   private assertIndicatorList(indicators: readonly { id?: string }[]): void {
+    if (!Array.isArray(indicators)) fail('invalid indicators config');
     const seen = new Set<string>();
     for (const ind of indicators) {
+      if (ind == null || typeof ind !== 'object') fail('invalid indicators config');
       const id = ind.id ?? '';
       if (id === 'main' || this.customPanes.has(id)) fail(`indicator id "${id}" collides with a pane`);
       if (seen.has(id)) fail(`duplicate indicator "${id}"`);
@@ -755,8 +761,11 @@ export class Chart {
   }
 
   private assertDrawingList(drawings: readonly { id?: string; name?: string; points?: readonly { index?: number; price?: number }[] }[]): void {
+    if (!Array.isArray(drawings)) fail('invalid drawings config');
     const seen = new Set<string>();
     for (const drawing of drawings) {
+      if (drawing == null || typeof drawing !== 'object') fail('invalid drawings config');
+      if (drawing.points !== undefined && !Array.isArray(drawing.points)) fail('invalid drawings config');
       const id = drawing.id ?? '';
       if (seen.has(id)) fail(`duplicate drawing "${id}"`);
       seen.add(id);
@@ -1200,6 +1209,8 @@ export class Chart {
     assertLayoutLength(height, 'chart height');
     const backingWidth = Math.round(width * ratio);
     const backingHeight = Math.round(height * ratio);
+    assertLayoutLength(backingWidth, 'chart width');
+    assertLayoutLength(backingHeight, 'chart height');
     if (this.pixelRatio === ratio && this.canvas.width === backingWidth && this.canvas.height === backingHeight) return;
     this.pixelRatio = ratio;
     if (this.canvas.width !== backingWidth) this.canvas.width = backingWidth;
@@ -1292,7 +1303,7 @@ export class Chart {
     const ctx = this.canvas.getContext('2d');
     if (ctx === null) return;
     const current = { ...view, crosshair: { active: this.crosshair.active, x: this.crosshair.x, y: this.crosshair.y } };
-    if (this.useCrosshairCache && this.canvas.ownerDocument?.createElement && parseColor(view.config.theme.background)?.a === 1) {
+    if (this.useCrosshairCache && this.canvas.width > 0 && this.canvas.height > 0 && this.canvas.ownerDocument?.createElement && parseColor(view.config.theme.background)?.a === 1) {
       if (this.crosshairCanvas === null) {
         this.crosshairCanvas = this.canvas.ownerDocument.createElement('canvas');
         this.crosshairCanvas.addEventListener?.('contextrestored', this.invalidateCrosshair);

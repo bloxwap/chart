@@ -15,7 +15,7 @@ const wasmStates = new WeakMap<readonly (number | null)[], TailState<number>>();
 /** Scalar EMA over a dense series, seeded with the SMA of the first `period`. */
 export function emaValues(values: readonly number[], period: number): (number | null)[] {
   const out: (number | null)[] = new Array<number | null>(values.length).fill(null);
-  if (period <= 0 || values.length < period) return out;
+  if (!Number.isInteger(period) || period <= 0 || values.length < period) return out;
   const k = 2 / (period + 1);
   let sum = 0;
   for (let i = 0; i < period; i++) sum += values[i];
@@ -30,9 +30,8 @@ export function emaValues(values: readonly number[], period: number): (number | 
 
 /** Full compute directly from candle closes, retaining recurrence checkpoints. */
 export function emaCandleValues(candles: readonly Candle[], period: number): (number | null)[] {
-  if (Number.isNaN(period)) return emaValues(candles.map(c => c.close), period);
   const out: (number | null)[] = new Array<number | null>(candles.length);
-  if (period <= 0 || candles.length < period) return out.fill(null);
+  if (!Number.isInteger(period) || period <= 0 || candles.length < period) return out.fill(null);
   out.fill(null, 0, period - 1);
   const k = 2 / (period + 1);
   let sum = 0;

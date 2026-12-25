@@ -24,21 +24,22 @@ export class GlyphAtlas {
 
   /** Re-rasterizes only when the backing pixel ratio changes. */
   prepare(ratio: number): boolean {
-    if (ratio === this.ratio) return false;
-    this.ratio = ratio;
-    const cell = Math.ceil(CELL * ratio);
+    const r = Number.isFinite(ratio) ? Math.min(8, Math.max(0.5, ratio)) : 1;
+    if (r === this.ratio) return false;
+    this.ratio = r;
+    const cell = Math.ceil(CELL * r);
     this.canvas.width = cell * GLYPHS.length;
     this.canvas.height = cell;
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.ctx.font = `${10 * ratio}px sans-serif`;
+    this.ctx.font = `${10 * r}px sans-serif`;
     this.ctx.fillStyle = '#ffffff';
     this.ctx.textAlign = 'left';
     this.ctx.textBaseline = 'middle';
     this.widths = [];
     for (let i = 0; i < GLYPHS.length; i++) {
       const glyph = GLYPHS[i]!;
-      this.widths.push(this.ctx.measureText(glyph).width / ratio);
-      this.ctx.fillText(glyph, i * cell + 2 * ratio, cell / 2);
+      this.widths.push(this.ctx.measureText(glyph).width / r);
+      this.ctx.fillText(glyph, i * cell + 2 * r, cell / 2);
     }
     return true;
   }

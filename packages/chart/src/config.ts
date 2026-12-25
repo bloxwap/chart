@@ -543,6 +543,12 @@ export function assertConfigSections(config: ChartConfig): void {
   }
   if (!isPlainObject(config.priceAxis.labels)) throw new Error('chart-ts: invalid priceAxis.labels config');
   if (!isPlainObject(config.priceAxis.lines)) throw new Error('chart-ts: invalid priceAxis.lines config');
+  if (!Array.isArray(config.data)) throw new Error('chart-ts: invalid data config');
+  if (!Array.isArray(config.indicators)) throw new Error('chart-ts: invalid indicators config');
+  if (!Array.isArray(config.drawings)) throw new Error('chart-ts: invalid drawings config');
+  if (config.heatmap.stops !== undefined && !Array.isArray(config.heatmap.stops)) throw new Error('chart-ts: invalid heatmap.stops config');
+  if (typeof config.formatters.price !== 'function') throw new Error('chart-ts: invalid formatters.price config');
+  if (typeof config.formatters.time !== 'function') throw new Error('chart-ts: invalid formatters.time config');
 }
 
 /**

@@ -78,7 +78,7 @@ export const ichimokuIndicator: IndicatorDef = {
     /*#__PURE__*/ intInput('conversion', 'Conversion line length'),
     /*#__PURE__*/ intInput('base', 'Base line length'),
     /*#__PURE__*/ intInput('span', 'Leading span B length'),
-    /*#__PURE__*/ intInput('displacement', 'Lagging span'),
+    /*#__PURE__*/ intInput('displacement', 'Lagging span', 1, 5000),
   ],
   styles: [
     /*#__PURE__*/ styleDef('tenkan', 'Conversion line', 0),

@@ -73,7 +73,7 @@ function paint(ctx: Canvas2DLike, d: ResolvedDrawing, s: PrimitiveStyle, canFill
 }
 
 function roundedRect(ctx: Canvas2DLike, x: number, y: number, w: number, h: number, r: number): void {
-  const rr = Math.min(r, w / 2, h / 2);
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   ctx.moveTo(x + rr, y);
   ctx.arcTo(x + w, y, x + w, y + h, rr);
@@ -183,7 +183,7 @@ function drawPrimitive(ctx: Canvas2DLike, d: ResolvedDrawing, p: DrawPrimitive, 
       drawText(ctx, d, p, paintCfg);
       return;
     default:
-      ctx.drawImage(p.image, p.x, p.y, p.w, p.h);
+      if (p.image.width > 0 && p.image.height > 0) ctx.drawImage(p.image, p.x, p.y, p.w, p.h);
   }
 }
 
