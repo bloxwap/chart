@@ -59,12 +59,8 @@ import { PriceLineState, type SeriesApi } from './price-lines.js';
 import { createSnapshotCanvas, renderSnapshot, snapshotToBlob, snapshotToDataURL, type SnapshotBlob, type SnapshotImageOptions, type SnapshotOptions } from './snapshot.js';
 import { ChartEvents } from './chart-events.js';
 import { olderCandles, shiftPoints } from './prepend.js';
-import type { ConfigChangeEvent, CrosshairMoveEvent, DataLoadEvent, VisibleRangeChangeEvent } from './events.js';
+import type { ConfigChangeEvent, CrosshairMoveEvent, DataLoadEvent, LayoutChangeEvent, VisibleRangeChangeEvent } from './events.js';
 import { hitIndicators, type IndicatorHit, type RenderedIndicator } from './indicator-hit.js';
-
-export type { ConfigChangeEvent, CrosshairMoveEvent, DataLoadEvent, DataLoadReason, VisibleRangeChangeEvent } from './events.js';
-import type { LayoutChangeEvent } from './events.js';
-export type { LayoutChangeEvent } from './events.js';
 
 /** Options for {@link createChart}. The host injects the DOM. */
 export interface CreateChartOptions {

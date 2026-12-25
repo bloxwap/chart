@@ -11,10 +11,10 @@
 import type { UIDocument, UIElement } from './host.js';
 
 /** Marker attribute on the minimal `.cts-theme` token `<style>` element. */
-export const BASE_THEME_STYLE_MARKER = 'data-chart-ts-theme';
+const BASE_THEME_STYLE_MARKER = 'data-chart-ts-theme';
 
 /** Marker attribute on the minimal touch-behavior `<style>` element. */
-export const TOUCH_STYLE_MARKER = 'data-chart-ts-touch';
+const TOUCH_STYLE_MARKER = 'data-chart-ts-touch';
 
 /** Shared `.cts-theme` custom properties and base resets. */
 export const BASE_THEME_CSS: string = `.cts-theme { box-sizing: border-box; --cts-bg: #0a0a0a; --cts-panel: #171717; --cts-panel-raised: #262626; --cts-edge: #262626; --cts-idle: #a1a1a1; --cts-muted: #949494; --cts-hover: #fafafa; --cts-accent: #2962ff; --cts-accent-soft: rgba(41, 98, 255, 0.18); --cts-on-accent: #ffffff; --cts-favorite: #f7b500; --cts-overlay: rgba(23, 23, 23, 0.9); --cts-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); --cts-radius-sm: 4px; --cts-radius-md: 8px; --cts-ease: cubic-bezier(0.2, 0.8, 0.2, 1); --cts-font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif; --cts-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace; font: 13px/1.4 var(--cts-font); color: var(--cts-idle); -webkit-font-smoothing: antialiased; }

@@ -15,7 +15,8 @@
  * @module
  */
 
-import type { Chart, LayoutChangeEvent } from '../core/chart.js';
+import type { Chart } from '../core/chart.js';
+import type { LayoutChangeEvent } from '../core/events.js';
 import type { PriceAxisConfig } from '../config.js';
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
