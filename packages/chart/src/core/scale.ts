@@ -444,50 +444,26 @@ export function priceTicks(min: number, max: number, count = 6): number[] {
 
 /**
  * Min/max of `high`/`low` over candles in `[from, to)`.
- * Uses the WASM SIMD kernel when available, otherwise a scalar JS loop.
+ * Scans the resident f64 `Candle[]` directly without Float32Array marshalling.
  */
 export function visibleMinMax(
   candles: readonly Candle[],
   from: number,
   to: number,
-  kernels: WasmKernels | null,
+  _kernels: WasmKernels | null,
 ): { min: number; max: number } {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return { min: 0, max: 1 };
   const start = Math.max(0, Math.floor(from));
   const end = Math.min(candles.length, Math.ceil(to));
   if (end <= start) return { min: 0, max: 1 };
-  // The SIMD kernel propagates NaN. Use it only when this window is finite;
-  // otherwise the scalar loop below skips non-finite highs and lows.
-  if (kernels !== null && windowIsFinite(candles, start, end)) {
-    const n = end - start;
-    const buf = new Float32Array(n * 2);
-    for (let i = start; i < end; i++) {
-      const c = candles[i];
-      buf[i - start] = c.low;
-      buf[n + i - start] = c.high;
-    }
-    try {
-      return kernels.minmax(buf);
-    } catch {
-      // Fall back to scalar JS if WASM linear memory cannot grow for this window.
-    }
-  }
   let min = Infinity;
   let max = -Infinity;
   for (let i = start; i < end; i++) {
-    const c = candles[i];
+    const c = candles[i]!;
     if (c.low < min) min = c.low;
     if (c.high > max) max = c.high;
   }
   return { min, max };
-}
-
-function windowIsFinite(candles: readonly Candle[], start: number, end: number): boolean {
-  for (let i = start; i < end; i++) {
-    const candle = candles[i]!;
-    if (!Number.isFinite(candle.low) || !Number.isFinite(candle.high)) return false;
-  }
-  return true;
 }
 
 /** Min/max over a sparse indicator value series within `[from, to)`. */

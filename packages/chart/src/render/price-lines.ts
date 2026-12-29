@@ -9,7 +9,7 @@
 import type { Canvas2DLike } from '../dom.js';
 import type { RenderView } from './renderer.js';
 import { contrastingTextColor } from '../color.js';
-import { crisp } from './drawings.js';
+import { crisp } from './crisp.js';
 import { scaleFont } from './scale-font.js';
 import { priceBadgeHeight, priceBadgeTop } from './price-badge.js';
 

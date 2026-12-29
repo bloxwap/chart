@@ -1,8 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createChart, createCoreChart, createSeriesRegistry, DataStore } from '../dist/index.js';
-import { MockDocument, type ChartCanvas } from '../dist/dom.js';
+import { MockDocument, MockGLDocument, type ChartCanvas } from '../dist/dom.js';
 import type { Candle } from '../dist/core/data.js';
+import { DRAWING_RUNTIME } from '../dist/drawings/runtime.js';
+import { INDICATOR_RUNTIME } from '../dist/indicators/runtime.js';
 
 function candles(n: number): Candle[] {
   return Array.from({ length: n }, (_, i) => {
@@ -47,10 +49,22 @@ describe('Chart coverage: render branch gaps', () => {
     assert.ok(Number.isNaN(chart.scale.priceToY(100)));
     chart.destroy();
   });
-  it('createCoreChart starts with empty registries and createChart forwards custom series registries', () => {
+  it('createCoreChart starts with empty registries, supports lazy runtimes/toBlob, and createChart forwards custom series registries', async () => {
     const core = createCoreChart({ document: new MockDocument(), config: { wasm: false, data: candles(10) } });
     assert.deepEqual(core.indicators.names(), []);
     assert.deepEqual(core.drawings.names(), []);
+    assert.equal(core.drawingAt(10, 10), null);
+    assert.equal(core.indicatorAt(10, 10), null);
+    assert.throws(() => core.takeScreenshot(), /snapshotRuntime/);
+    assert.throws(() => core.toDataURL(), /snapshotRuntime/);
+    const blob = await core.toBlob();
+    assert.ok(blob !== null);
+    assert.ok(core.toDataURL().startsWith('data:'));
+    // Switching to another series type lazily loads built-in series and heikin-ashi cache.
+    core.updateConfig({ series: { type: 'heikin-ashi' } });
+    await new Promise((r) => setTimeout(r, 20));
+    core.render();
+    assert.ok(core.seriesRenderers.has('heikin-ashi'));
     core.destroy();
 
     const series = createSeriesRegistry();
@@ -61,6 +75,120 @@ describe('Chart coverage: render branch gaps', () => {
     });
     assert.ok(custom.indicators.names().length > 0);
     custom.destroy();
+  });
+  it('createCoreChart lazily loads inlineBook, heatmap, WebGL2, drawing/indicator runtimes, and supports explicit attach*', async () => {
+    const data = candles(20);
+    const wait = () => new Promise((r) => setTimeout(r, 25));
+
+    // Lazy inlineBook & heatmap: enabled -> loaded; re-triggered while loading; disabled/destroyed before load.
+    const bookCore = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    bookCore.updateConfig({ inlineBook: { enabled: true }, heatmap: { enabled: true } });
+    bookCore.updateConfig({ inlineBook: { enabled: true }, heatmap: { enabled: true } }); // while loading
+    const cancelCore = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    cancelCore.updateConfig({ inlineBook: { enabled: true }, heatmap: { enabled: true } });
+    cancelCore.updateConfig({ inlineBook: { enabled: false }, heatmap: { enabled: false } });
+    const deadCore = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    deadCore.updateConfig({ inlineBook: { enabled: true }, heatmap: { enabled: true } });
+    deadCore.destroy();
+    await wait();
+    bookCore.updateConfig({ inlineBook: { enabled: false }, heatmap: { enabled: false } });
+    bookCore.destroy();
+    cancelCore.destroy();
+
+    // Lazy WebGL2 on createCoreChart: active + destroyed while loading.
+    const glCore = createCoreChart({ document: new MockGLDocument(), renderer: 'webgl2', config: { wasm: false, data } });
+    glCore.render(); // while glBackendLoading is true
+    const glDead = createCoreChart({ document: new MockGLDocument(), renderer: 'webgl2', config: { wasm: false, data } });
+    glDead.destroy();
+    await wait();
+    assert.equal(glCore.renderBackend, 'webgl2');
+    glCore.destroy();
+
+    // Lazy drawing runtime: addDrawing, draft-only, cleared before resolve, and destroyed before resolve.
+    const dummyDrawing = {
+      name: 'dummy',
+      minPoints: 1,
+      maxPoints: 1,
+      geometry: () => [],
+    };
+    const drwCore = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    drwCore.drawings.register(dummyDrawing);
+    drwCore.addDrawing({ name: 'dummy', points: [{ index: 1, price: 100 }] });
+    drwCore.render(); // while drawingRuntimeLoading is true
+    const drwDraft = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    drwDraft.drawings.register(dummyDrawing);
+    drwDraft.setDraft({ name: 'dummy', points: [{ index: 1, price: 100 }] });
+    const drwCleared = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    drwCleared.drawings.register(dummyDrawing);
+    const did = drwCleared.addDrawing({ name: 'dummy', points: [{ index: 1, price: 100 }] });
+    drwCleared.removeDrawing(did);
+    const drwDead = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    drwDead.drawings.register(dummyDrawing);
+    drwDead.addDrawing({ name: 'dummy', points: [{ index: 1, price: 100 }] });
+    drwDead.destroy();
+    await wait();
+    drwCore.destroy();
+    drwDraft.destroy();
+    drwCleared.destroy();
+
+    // Lazy indicator runtime + pre-runtime addIndicator/getIndicator/updateIndicator + cleared/destroyed.
+    const dummyIndicator = {
+      name: 'dummy-ind',
+      defaultParams: { p: 1 },
+      defaultColors: ['#fff'],
+      defaultPane: 'main' as const,
+      compute: (c: readonly Candle[]) => ({
+        pane: 'main' as const,
+        lines: [{ key: 'v', values: c.map((x) => x.close), color: '#fff' }],
+      }),
+    };
+    const indCore = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    indCore.indicators.register(dummyIndicator);
+    const iid = indCore.addIndicator({ name: 'dummy-ind' });
+    assert.deepEqual(indCore.getIndicator(iid)?.lineWidths, []);
+    indCore.updateIndicator(iid, {
+      params: { p: 2 },
+      colors: ['#0f0'],
+      visible: false,
+      pane: 'sub',
+      lineWidths: [2],
+      hiddenLines: ['v'],
+    });
+    indCore.updateIndicator(iid, {});
+    indCore.updateConfig({
+      indicators: [{ id: 'bare', name: 'dummy-ind', params: {}, pane: 'main', colors: ['#fff'], visible: true }],
+    });
+    const bare = indCore.getIndicator('bare');
+    assert.deepEqual(bare?.lineWidths, []);
+    assert.deepEqual(bare?.hiddenLines, []);
+    indCore.render(); // while indicatorRuntimeLoading is true
+    const indCleared = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    indCleared.indicators.register(dummyIndicator);
+    const cid = indCleared.addIndicator({ name: 'dummy-ind' });
+    indCleared.removeIndicator(cid);
+    const indDead = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    indDead.indicators.register(dummyIndicator);
+    indDead.addIndicator({ name: 'dummy-ind' });
+    indDead.destroy();
+    await wait();
+    assert.ok(indCore.getIndicator('bare') !== undefined);
+    indCore.destroy();
+    indCleared.destroy();
+
+    // Lazy heikin-ashi/series switched away or destroyed before resolve, plus explicit attach*.
+    const haSwap = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    haSwap.updateConfig({ series: { type: 'heikin-ashi' } });
+    haSwap.render(); // while loading
+    haSwap.updateConfig({ series: { type: 'candlestick' } });
+    const haDead = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    haDead.updateConfig({ series: { type: 'heikin-ashi' } });
+    haDead.destroy();
+    const attached = createCoreChart({ document: new MockDocument(), config: { wasm: false, data } });
+    attached.attachDrawingRuntime(DRAWING_RUNTIME);
+    attached.attachIndicatorRuntime(INDICATOR_RUNTIME);
+    await wait();
+    haSwap.destroy();
+    attached.destroy();
   });
   it('DataStore.setData uses copy-on-write so append never mutates caller arrays', () => {
     const input = candles(5);

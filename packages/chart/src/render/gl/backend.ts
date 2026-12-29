@@ -14,6 +14,7 @@
  */
 
 import { GlyphAtlas } from './glyph-atlas.js';
+import { packCandleQuads } from './candles.js';
 import { parseColor } from '../../color.js';
 import type { Canvas2DLike, ChartCanvas, WebGL2Like } from '../../dom.js';
 
@@ -36,6 +37,8 @@ export interface GLFrame extends GLQuadSink {
   composite(ctx: Canvas2DLike): void;
   /** Centered 10px footprint label via the glyph atlas; false keeps the Canvas2D fallback. */
   text?(text: string, x: number, y: number, color: string, alpha: number): boolean;
+  /** Packs candlestick bodies & wicks into this frame's quad sink (supplied by GLBackend). */
+  packCandles?: typeof packCandleQuads;
 }
 
 const FLOATS_PER_QUAD = 12;
@@ -108,6 +111,7 @@ export class GLBackend implements GLQuadSink {
   private readonly vao: unknown;
   private readonly resolution: unknown;
   private staging = new Float32Array(FLOATS_PER_QUAD * 1024);
+  private bufferCapacityBytes = 0;
   private count = 0;
   private pixelRatio = 1;
   private atlas: GlyphAtlas | null = null;
@@ -139,6 +143,7 @@ export class GLBackend implements GLQuadSink {
       quad: (x, y, w, h, r, g, b, a) => this.quad(x, y, w, h, r, g, b, a),
       composite: (ctx) => this.composite(ctx),
       text: (text, x, y, color, alpha) => this.text(text, x, y, color, alpha),
+      packCandles: packCandleQuads,
     };
     this.emitGlyph = (left, top, width, height, u, du) => {
       this.pushQuad(left, top, width, height, this.textR, this.textG, this.textB, this.textA, u, 0, du, 1);
@@ -292,7 +297,14 @@ export class GLBackend implements GLQuadSink {
   private flush(): boolean {
     if (this.count === 0) return false;
     const gl = this.gl;
-    gl.bufferData(gl.ARRAY_BUFFER, this.staging.subarray(0, this.count * FLOATS_PER_QUAD), gl.DYNAMIC_DRAW);
+    const floatCount = this.count * FLOATS_PER_QUAD;
+    const byteLength = floatCount * 4;
+    if (byteLength > this.bufferCapacityBytes) {
+      gl.bufferData(gl.ARRAY_BUFFER, this.staging, gl.DYNAMIC_DRAW);
+      this.bufferCapacityBytes = this.staging.byteLength;
+    } else {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.staging, 0, floatCount);
+    }
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
     this.count = 0;
     return true;

@@ -135,3 +135,17 @@ export function snapshotToDataURL(canvas: ChartCanvas, options: SnapshotImageOpt
     canvas.width = canvas.height = 0;
   }
 }
+
+export interface SnapshotRuntime {
+  readonly createSnapshotCanvas: typeof createSnapshotCanvas;
+  readonly renderSnapshot: typeof renderSnapshot;
+  readonly snapshotToBlob: typeof snapshotToBlob;
+  readonly snapshotToDataURL: typeof snapshotToDataURL;
+}
+
+export const SNAPSHOT_RUNTIME: SnapshotRuntime = {
+  createSnapshotCanvas,
+  renderSnapshot,
+  snapshotToBlob,
+  snapshotToDataURL,
+};

@@ -32,7 +32,7 @@ import type { FrameScheduler } from '../core/zoom.js';
 import type { DrawingController } from './controller.js';
 import { createFrameScheduler } from './frames.js';
 import type { UIDocument, UIElement, UIEvent, UITimers, UIWindow } from './host.js';
-import { requireWindow } from './menu.js';
+import { requireWindow } from './menu-core.js';
 import { injectTouchStyles } from './base-styles.js';
 
 /** Hold still this long (ms) to show the crosshair. */

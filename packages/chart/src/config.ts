@@ -18,14 +18,12 @@ import {
   DEFAULT_HEATMAP_MAX_LEVELS,
   DEFAULT_HEATMAP_MIN_OPACITY,
   DEFAULT_HEATMAP_OPACITY,
-  type HeatmapStop,
-} from './core/heatmap.js';
-import {
   DEFAULT_INLINE_BOOK_ASK_COLOR,
   DEFAULT_INLINE_BOOK_BID_COLOR,
   DEFAULT_INLINE_BOOK_MAX_LEVELS,
   DEFAULT_INLINE_BOOK_WIDTH,
-} from './core/inline-book.js';
+  type HeatmapStop,
+} from './core/book-defaults.js';
 import type { CanvasImageSourceLike } from './dom.js';
 
 /** Built-in main-series renderers. */

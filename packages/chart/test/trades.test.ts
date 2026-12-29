@@ -104,6 +104,25 @@ describe('trade aggregation', () => {
     assert.notEqual(tape.bar(T0 + 2 * MIN), null);
   });
 
+  it('evicts the oldest bar accurately via the heap path after out-of-order trades', () => {
+    const tape = createTradeAggregation({ intervalMs: MIN, maxBars: 5 });
+    for (const k of [10, 20, 30, 5, 15]) tape.push(trade(T0 + k * MIN, 100, 1));
+    assert.equal(tape.size, 5);
+    // Evict 5 (early sift-down stop), then 10 (sift-down to leaf, bucket < maxBucket), then 12 (bucket > maxBucket).
+    for (const k of [25, 12, 40]) tape.push(trade(T0 + k * MIN, 100, 1));
+    assert.deepEqual(
+      tape.barsInRange(0, Number.MAX_SAFE_INTEGER).map((b) => (b.time - T0) / MIN),
+      [15, 20, 25, 30, 40],
+    );
+    // Also hit the right-child-smaller-than-left-child sift-down branch.
+    const tape2 = createTradeAggregation({ intervalMs: MIN, maxBars: 4 });
+    for (const k of [30, 20, 10, 25, 40]) tape2.push(trade(T0 + k * MIN, 100, 1));
+    assert.deepEqual(
+      tape2.barsInRange(0, Number.MAX_SAFE_INTEGER).map((b) => (b.time - T0) / MIN),
+      [20, 25, 30, 40],
+    );
+  });
+
   it('drops a late trade for an already-evicted bucket', () => {
     const tape = createTradeAggregation({ intervalMs: MIN, maxBars: 1 });
     tape.push(trade(T0, 100, 1));

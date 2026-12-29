@@ -67,10 +67,44 @@ describe('createChart autoResize', () => {
     chart.destroy(); // idempotent
   });
   it('keeps a positioned parent and defaults the pixel ratio to 1', () => {
-    const { canvas, parent } = attached({ position: 'relative' });
+    const { canvas, parent, observers } = attached({ position: 'relative' });
     const chart = createChart({ container: canvas, autoResize: true, config: { wasm: false } });
     assert.equal(parent.style.position, '');
     assert.deepEqual([canvas.width, canvas.height], [640, 360]);
+    parent.clientWidth = 500;
+    parent.clientHeight = 250;
+    observers[0]!.callback();
+    assert.deepEqual([canvas.width, canvas.height], [500, 250]);
+    chart.destroy();
+  });
+  it('skips getComputedStyle when parent is already positioned or detached and reads ResizeObserver contentRect', () => {
+    let computedStyleCalls = 0;
+    const observers: { callback: (entries?: readonly { contentRect?: { width: number; height: number } }[]) => void }[] = [];
+    class EntryRO {
+      constructor(callback: (entries?: readonly { contentRect?: { width: number; height: number } }[]) => void) {
+        observers.push({ callback });
+      }
+      observe(): void {}
+      disconnect(): void {}
+    }
+    const parent = { clientWidth: 0, clientHeight: 0, isConnected: false, style: { position: 'relative' } };
+    const view = {
+      ResizeObserver: EntryRO,
+      devicePixelRatio: 2,
+      getComputedStyle: () => {
+        computedStyleCalls++;
+        return { position: 'static' };
+      },
+    };
+    const canvas = Object.assign(new MockCanvas(), {
+      ownerDocument: { defaultView: view },
+      parentElement: parent,
+      style: { position: '', inset: '', width: '', height: '', display: '' },
+    });
+    const chart = createChart({ container: canvas, autoResize: true, config: { wasm: false, data } });
+    assert.equal(computedStyleCalls, 0);
+    observers[0]!.callback([{ contentRect: { width: 420.4, height: 240.6 } }]);
+    assert.deepEqual([canvas.width, canvas.height], [840, 482]);
     chart.destroy();
   });
   it('explains what it needs when the canvas is not attached', () => {

@@ -12,6 +12,7 @@ export { indicatorLineLabels, indicatorStyleLabel } from './labels.js';
 export type { ResolvedIndicatorConfig, IndicatorPatch } from './style.js';
 export { rollingMaxValues, rollingMinValues, smaSparseValues } from './rolling.js';
 export { IndicatorRegistry, createIndicatorRegistry, BUILTIN_INDICATORS } from './registry.js';
+export { INDICATOR_RUNTIME, type IndicatorRuntime } from './runtime.js';
 export { smaIndicator, smaValues, smaWasm } from './sma.js';
 export { emaIndicator, emaValues, emaWasm } from './ema.js';
 export { bollIndicator, stddevValues } from './boll.js';

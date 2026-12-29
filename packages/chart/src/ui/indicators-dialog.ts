@@ -24,8 +24,9 @@ import {
 } from '../indicators/types.js';
 import type { UIDocument, UIElement, UIEvent, UITextInput } from './host.js';
 import { ICON_CHEVRON_LEFT, ICON_EYE, ICON_EYE_OFF, ICON_SETTINGS, ICON_TRASH, ICON_X } from './icon-bodies.js';
-import { el, setButtonSvgIcon, svgIconButton } from './menu.js';
-import { injectStyles } from './styles.js';
+import { el, setButtonSvgIcon, svgIconButton } from './menu-core.js';
+import { injectSettingsStyles } from './settings-styles.js';
+import { injectToolbarStyles } from './toolbar-styles.js';
 import { matchesSettingsSearch } from './settings-search.js';
 
 /** Options for {@link createIndicatorsDialog}. */
@@ -207,7 +208,8 @@ let sequence = 0;
  */
 export function createIndicatorsDialog(options: IndicatorsDialogOptions): IndicatorsDialog {
   const { chart, document: doc } = options;
-  injectStyles(doc);
+  injectToolbarStyles(doc);
+  injectSettingsStyles(doc);
   if (doc.head.querySelector(`style[${INDICATORS_DIALOG_STYLE_MARKER}]`) === null) {
     const style = doc.createElement('style');
     style.setAttribute(INDICATORS_DIALOG_STYLE_MARKER, '');

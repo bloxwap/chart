@@ -12,31 +12,15 @@ import type { Canvas2DLike } from '../dom.js';
 import type { IndicatorFill, IndicatorLevel, IndicatorLine, IndicatorOutput } from '../indicators/types.js';
 import { seriesMinMax } from '../core/scale.js';
 import { drawHistogramBars } from '../series/histogram.js';
+import { indicatorRightEdge, lineColorAt, lineValueAt } from './indicator-helpers.js';
+
+export { indicatorRightEdge, lineColorAt, lineValueAt };
 
 /** Default dash pattern of {@link IndicatorLevel} lines. */
 export const LEVEL_DASH: readonly number[] = [4, 4];
 
 const EMPTY_DASH: number[] = [];
 const NO_LINES: readonly IndicatorLine[] = [];
-
-/**
- * Exclusive right edge of the plotted bar indices: `range.to`, extended into
- * the right-side whitespace when the chart is scrolled past the last candle,
- * so offset lines (Ichimoku spans) show there.
- */
-export function indicatorRightEdge(range: VisibleRange, timeScale: TimeScale, length: number): number {
-  return range.to > range.from ? Math.max(range.to, Math.ceil(length - timeScale.scrollOffset)) : range.to;
-}
-
-/** The value a line plots at bar `index` (its `offset` applied). */
-export function lineValueAt(line: IndicatorLine, index: number): number | null | undefined {
-  return line.values[index - (line.offset ?? 0)];
-}
-
-/** The color a line paints at bar `index` (per-index `colors` over `color`). */
-export function lineColorAt(line: IndicatorLine, index: number): string {
-  return line.colors?.[index - (line.offset ?? 0)] ?? line.color;
-}
 
 /** Widens `extent` by `lines` (offsets applied) over bars `[from, to)`. */
 function extendByLines(extent: { min: number; max: number }, lines: readonly IndicatorLine[], from: number, to: number): void {

@@ -127,7 +127,8 @@ export interface WebGL2Like {
   uniform2f(location: unknown, x: number, y: number): void;
   createBuffer(): unknown;
   bindBuffer(target: number, buffer: unknown): void;
-  bufferData(target: number, data: ArrayBufferView, usage: number): void;
+  bufferData(target: number, data: ArrayBufferView | number, usage: number): void;
+  bufferSubData(target: number, dstByteOffset: number, srcData: ArrayBufferView, srcOffset?: number, length?: number): void;
   deleteBuffer(buffer: unknown): void;
   createVertexArray(): unknown;
   bindVertexArray(vao: unknown): void;
@@ -173,6 +174,11 @@ export interface ChartCanvas {
   toDataURL?(type?: string, quality?: number): string;
 }
 
+/** Minimal `ResizeObserverEntry` shape consumed by `autoResize`. */
+export interface ResizeObserverEntryLike {
+  readonly contentRect?: { readonly width: number; readonly height: number };
+}
+
 /** A `ResizeObserver` as the canvas's own window provides it. */
 export interface ResizeObserverLike {
   observe(target: unknown): void;
@@ -181,7 +187,7 @@ export interface ResizeObserverLike {
 
 /** The window members `autoResize` reads, taken from the canvas's `ownerDocument`, never from globals. */
 export interface AutoResizeWindow {
-  readonly ResizeObserver?: new (callback: () => void) => ResizeObserverLike;
+  readonly ResizeObserver?: new (callback: (entries?: readonly ResizeObserverEntryLike[]) => void) => ResizeObserverLike;
   readonly devicePixelRatio?: number;
   getComputedStyle(element: never): { readonly position: string };
 }
@@ -190,6 +196,7 @@ export interface AutoResizeWindow {
 export interface AutoResizeParent {
   readonly clientWidth: number;
   readonly clientHeight: number;
+  readonly isConnected?: boolean;
   readonly style: { position: string };
 }
 
@@ -491,8 +498,12 @@ export class MockContextWebGL2 implements WebGL2Like {
     this.record('bindBuffer', [target, buffer]);
   }
   /** `data` is recorded as its byte length to keep the call log small. */
-  bufferData(target: number, data: ArrayBufferView, usage: number): void {
-    this.record('bufferData', [target, data.byteLength, usage]);
+  bufferData(target: number, data: ArrayBufferView | number, usage: number): void {
+    this.record('bufferData', [target, typeof data === 'number' ? data : data.byteLength, usage]);
+  }
+  bufferSubData(target: number, dstByteOffset: number, srcData: ArrayBufferView, srcOffset?: number, length?: number): void {
+    const bytes = length !== undefined ? length * (srcData instanceof Float32Array ? 4 : 1) : srcData.byteLength;
+    this.record('bufferSubData', [target, dstByteOffset, bytes, srcOffset ?? 0]);
   }
   deleteBuffer(buffer: unknown): void {
     this.record('deleteBuffer', [buffer]);

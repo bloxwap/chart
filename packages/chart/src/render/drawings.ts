@@ -12,6 +12,9 @@ import type { Canvas2DLike } from '../dom.js';
 import { contrastingTextColor } from '../color.js';
 import type { DrawPrimitive, PrimitiveStyle, TextStyle } from '../drawings/types.js';
 import { slideInside } from '../drawings/geom.js';
+import { crisp } from './crisp.js';
+
+export { crisp };
 
 /** A resolved drawing with its pixel-space primitives. */
 export interface ResolvedDrawing {
@@ -34,17 +37,6 @@ export interface DrawingPaint {
   readonly pixelRatio: number;
   /** Plot width (CSS px): labels with `inside` stay within it. Unset, they are drawn where placed. */
   readonly width?: number;
-}
-
-/**
- * Snaps a coordinate so a stroke of `width` CSS px lands on whole device
- * pixels: odd device widths center on pixel middles, even ones on edges.
- */
-export function crisp(v: number, width: number, pixelRatio: number): number {
-  const device = Math.max(1, Math.round(width * pixelRatio));
-  const scaled = v * pixelRatio;
-  const snapped = device % 2 === 1 ? Math.floor(scaled) + 0.5 : Math.round(scaled);
-  return snapped / pixelRatio;
 }
 
 const EMPTY_DASH: number[] = [];

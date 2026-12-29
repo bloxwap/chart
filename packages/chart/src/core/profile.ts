@@ -116,6 +116,7 @@ export function volumeProfileRows(
 ): { lo: number; hi: number; up: number[]; down: number[] } | null {
   const b = bounds(candles, from, to, rows);
   if (!b) return null;
+  // Difference array + prefix sum: O(bars + rows).
   const up = new Array<number>(b.count).fill(0);
   const down = new Array<number>(b.count).fill(0);
   for (let i = b.start; i <= b.end; i++) {
@@ -124,7 +125,16 @@ export function volumeProfileRows(
     const r1 = profileRowAt(b.lo, b.step, b.count, c.high);
     const share = (c.volume ?? 0) / (r1 - r0 + 1);
     const side = c.close >= c.open ? up : down;
-    for (let r = r0; r <= r1; r++) side[r]! += share;
+    side[r0]! += share;
+    if (r1 + 1 < b.count) side[r1 + 1]! -= share;
+  }
+  for (let r = 1; r < b.count; r++) {
+    up[r]! += up[r - 1]!;
+    down[r]! += down[r - 1]!;
+  }
+  for (let r = 0; r < b.count; r++) {
+    up[r] = Math.max(0, up[r]!);
+    down[r] = Math.max(0, down[r]!);
   }
   return { lo: b.lo, hi: b.hi, up, down };
 }
@@ -294,7 +304,17 @@ export function gridVolumeRows(
     if (!(r1 >= 0 && r0 < count)) continue; // off the grid, or a NaN extreme
     const share = (c.volume ?? 0) / (r1 - r0 + 1);
     const side = c.close >= c.open ? up : down;
-    for (let r = Math.max(0, r0); r <= Math.min(count - 1, r1); r++) side[r]! += share;
+    const clampedStart = r0 > 0 ? r0 : 0;
+    side[clampedStart]! += share;
+    if (r1 + 1 < count) side[r1 + 1]! -= share;
+  }
+  for (let r = 1; r < count; r++) {
+    up[r]! += up[r - 1]!;
+    down[r]! += down[r - 1]!;
+  }
+  for (let r = 0; r < count; r++) {
+    up[r] = Math.max(0, up[r]!);
+    down[r] = Math.max(0, down[r]!);
   }
   return { up, down };
 }
