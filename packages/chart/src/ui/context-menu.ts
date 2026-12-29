@@ -33,9 +33,9 @@ import type { Chart } from '../core/chart.js';
 import type { ThemeName } from '../themes.js';
 import { DrawingController } from './controller.js';
 import type { UIDocument, UIElement, UIEvent } from './host.js';
-import { el, menuItem, menuLabel, menuSeparator, requireWindow, type Flyouts, type MenuItemOptions } from './menu.js';
+import { buildMenuItem, el, menuLabel, menuSeparator, requireWindow, svgMenuItem, type Flyouts, type MenuItemOptions } from './menu-core.js';
 import { scaleToggleState, toggleScale } from './scale-buttons.js';
-import { injectStyles } from './styles.js';
+import { injectToolbarStyles } from './toolbar-styles.js';
 
 /**
  * What a context menu was opened on; `x`/`y` are canvas CSS pixels. A
@@ -154,7 +154,7 @@ function attachContextMenu(options: ChartContextMenuOptions, prepare?: () => voi
   // A private controller follows the chart's data loads: destroy() must dispose it.
   const ownsController = options.controller === undefined;
   const controller = options.controller ?? new DrawingController(chart, { navigation: false });
-  injectStyles(doc);
+  injectToolbarStyles(doc);
   const ownsPortal = flyouts === undefined;
   const portal = ownsPortal ? el(doc, 'div', 'cts-theme') : flyouts.portal;
   if (ownsPortal) doc.body.append(portal);
@@ -190,7 +190,7 @@ function attachContextMenu(options: ChartContextMenuOptions, prepare?: () => voi
 
   function build(target: ContextMenuTarget): UIElement[] {
     const item = (label: string, action: ContextMenuAction, run: () => void, live: () => boolean, meta?: string): UIElement =>
-      menuItem(doc, { label, ...(meta === undefined ? {} : { meta }), onClick: () => activate(target, action, run, live) });
+      svgMenuItem(doc, { label, ...(meta === undefined ? {} : { meta }), onClick: () => activate(target, action, run, live) });
     const always = (): boolean => true;
     /**
      * The study's name, then Settings… (with the hook), Hide and Remove, which
@@ -201,7 +201,7 @@ function attachContextMenu(options: ChartContextMenuOptions, prepare?: () => voi
       const name = chart.getIndicator(id)!.name;
       const live = (): boolean => chart.getIndicator(id) !== undefined;
       const row = (label: string, action: ContextMenuAction, run: () => void): UIElement =>
-        menuItem(doc, { label, onClick: () => activate(study, action, run, live) });
+        svgMenuItem(doc, { label, onClick: () => activate(study, action, run, live) });
       const { onIndicatorSettings } = options;
       const rows = [menuLabel(doc, chart.indicators.get(name)?.shortName ?? name)];
       if (onIndicatorSettings !== undefined) rows.push(row('Settings…', 'indicator-settings', () => onIndicatorSettings(id)));
@@ -250,7 +250,7 @@ function attachContextMenu(options: ChartContextMenuOptions, prepare?: () => voi
         // The same toggles as the header and on-chart A / % / L buttons, which follow these at once.
         const pressed = scaleToggleState(priceAxis);
         const toggle = (label: string, action: ContextMenuAction, key: 'auto' | 'log' | 'percent'): UIElement =>
-          checkable(menuItem(doc, { label, tick: true, onClick: () => activate(target, action, () => toggleScale(chart, key), always) }), pressed[key]);
+          checkable(svgMenuItem(doc, { label, tick: true, onClick: () => activate(target, action, () => toggleScale(chart, key), always) }), pressed[key]);
         rows.push(
           menuLabel(doc, 'Price scale'),
           toggle('Auto (fits data to screen)', 'auto-scale', 'auto'),
@@ -271,14 +271,30 @@ function attachContextMenu(options: ChartContextMenuOptions, prepare?: () => voi
         rows.push(menuSeparator(doc));
         continue;
       }
-      const item = menuItem(doc, {
+      const entryOpts = {
         ...entry,
         tick: entry.tick === true || entry.checked !== undefined,
         onClick: () => {
           close();
           entry.onClick();
         },
-      });
+      };
+      const item =
+        entry.icon === undefined
+          ? svgMenuItem(doc, entryOpts)
+          : (() => {
+              const iconName = entry.icon;
+              const node = buildMenuItem(
+                doc,
+                entryOpts,
+                '<span class="cts-icon-slot" style="display:inline-flex;width:20px;height:20px;flex:none" aria-hidden="true"></span>',
+              );
+              const slot = node.querySelector('.cts-icon-slot') as UIElement;
+              void import('./icons.js').then(({ icon }) => {
+                slot.innerHTML = icon(iconName, 20);
+              });
+              return node;
+            })();
       rows.push(entry.checked === undefined ? item : checkable(item, entry.checked));
     }
     return rows;

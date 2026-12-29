@@ -6,7 +6,7 @@
  */
 
 import type { UIDocument, UIElement, UIEvent } from './host.js';
-import { Flyouts, addCaret, svgMenuItem } from './menu.js';
+import { Flyouts, addCaret, svgMenuItem } from './menu-core.js';
 
 /** Builders returned by {@link menuControls}. */
 export interface MenuControls {

@@ -5,7 +5,7 @@ import { scaleFont } from './scale-font.js';
 import { barIsUp } from '../series/direction.js';
 import { pushCountdownSegment, type StatusSegment } from './countdown.js';
 import { lastDisplayedBar, priceBadgeHeight, priceBadgeTop } from './price-badge.js';
-import { indicatorRightEdge, lineColorAt, lineValueAt } from './indicator-draw.js';
+import { indicatorRightEdge, lineColorAt, lineValueAt } from './indicator-helpers.js';
 
 const REF_DASH = [4, 4];
 

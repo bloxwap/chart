@@ -7,18 +7,19 @@
  */
 
 import type { DepthBook, DepthLevel } from './depth.js';
+import {
+  DEFAULT_INLINE_BOOK_ASK_COLOR,
+  DEFAULT_INLINE_BOOK_BID_COLOR,
+  DEFAULT_INLINE_BOOK_MAX_LEVELS,
+  DEFAULT_INLINE_BOOK_WIDTH,
+} from './book-defaults.js';
 
-/** Levels shown per side of the ladder by default. */
-export const DEFAULT_INLINE_BOOK_MAX_LEVELS = 16;
-
-/** Default bid color: the `'up'` token, following the theme's `series.upColor`. */
-export const DEFAULT_INLINE_BOOK_BID_COLOR = 'up';
-
-/** Default ask color: the `'down'` token, following the theme's `series.downColor`. */
-export const DEFAULT_INLINE_BOOK_ASK_COLOR = 'down';
-
-/** Default width in CSS pixels of the docked inline book pane. */
-export const DEFAULT_INLINE_BOOK_WIDTH = 96;
+export {
+  DEFAULT_INLINE_BOOK_ASK_COLOR,
+  DEFAULT_INLINE_BOOK_BID_COLOR,
+  DEFAULT_INLINE_BOOK_MAX_LEVELS,
+  DEFAULT_INLINE_BOOK_WIDTH,
+};
 
 /** One ladder row: a book level with its cumulative depth and price band. */
 export interface InlineBookRow {

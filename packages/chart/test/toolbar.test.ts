@@ -217,7 +217,22 @@ function mount(extra: Extra = {}, before?: (win: Window) => void, nativeFrames =
     pointer('pointerup', x, y);
   };
   const at = (i: number, p: number): [number, number] => [chart.scale.indexToX(i), chart.scale.priceToY(p)];
-  const item = (label: string) => qa('.cts-item').find((el) => el.querySelector('.cts-item-label')?.textContent === label)!;
+  const item = (label: string) => {
+    const find = () => qa('.cts-item').find((el) => el.querySelector('.cts-item-label')?.textContent === label);
+    let found = find();
+    if (found) return found;
+    // Drawing-tool flyouts build lazily on first open; open each group until found.
+    for (const more of qa('.cts-group > .cts-more')) {
+      more.click();
+      found = find();
+      if (found) {
+        tb.flyouts.close();
+        return found;
+      }
+    }
+    tb.flyouts.close();
+    return found!;
+  };
   const key = (k: string, init: Record<string, unknown> = {}) => {
     const e = new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
     doc.dispatchEvent(e);
@@ -234,6 +249,11 @@ describe('toolbar structure', () => {
     assert.equal(m.qa(`style[${STYLE_MARKER}]`).length, 1);
     injectStyles(m.doc as unknown as UIDocument);
     assert.equal(m.qa(`style[${STYLE_MARKER}]`).length, 1);
+    // Drawing-tool flyouts and the glyph picker build lazily on first open.
+    assert.equal(m.qa('.cts-tool-row').length, 0);
+    assert.equal(m.qa('.cts-glyph').length, 0);
+    for (const more of m.qa('.cts-group > .cts-more')) more.click();
+    m.tb.flyouts.close();
     // Every catalog tool is a menu item with a separate favorite toggle.
     assert.equal(m.qa('.cts-tool-row > .cts-fav').length, TOOL_GROUPS.filter((g) => g.id !== 'icons').flatMap((g) => g.sections.flatMap((s) => s.tools)).length);
     assert.equal(m.q('.cts-overlay').parentElement, m.stage);
@@ -380,7 +400,8 @@ describe('rail interactions', () => {
     assert.notDeepEqual(m.chart.scale.visibleRange(), span);
     (m.qa('.cts-group')[8]!.querySelector('.cts-btn') as HTMLElement).click();
     assert.equal(m.c.tool, ZOOM_TOOL);
-    // Picker: tabs and glyphs.
+    // Picker: tabs and glyphs (built lazily when first opened).
+    (m.qa('.cts-group')[7]!.querySelector('.cts-more') as HTMLElement).click();
     const tabs = m.qa('.cts-tab');
     tabs[1]!.click();
     assert.ok(m.qa('.cts-tab')[1]!.classList.contains('cts-active'));

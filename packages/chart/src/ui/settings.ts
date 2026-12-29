@@ -7,8 +7,9 @@ import { CHART_THEMES, type ThemeName } from '../themes.js';
 import { DOWN_COLOR, UP_COLOR } from '../indicators/types.js';
 import type { UIDocument, UIElement, UIEvent, UITextInput } from './host.js';
 import { ICON_UNDO, ICON_X } from './icon-bodies.js';
-import { el, svgIconButton } from './menu.js';
-import { injectStyles } from './styles.js';
+import { el, svgIconButton } from './menu-core.js';
+import { injectSettingsStyles } from './settings-styles.js';
+import { injectToolbarStyles } from './toolbar-styles.js';
 import { matchesSettingsSearch } from './settings-search.js';
 
 interface Control extends UITextInput { checked: boolean; disabled: boolean }
@@ -70,7 +71,8 @@ let sequence = 0;
 /** Builds controls from the chart's resolved config; every change redraws immediately. */
 export function createChartSettings(options: ChartSettingsOptions): ChartSettings {
   const { chart, document: doc, trigger } = options;
-  injectStyles(doc);
+  injectToolbarStyles(doc);
+  injectSettingsStyles(doc);
   const id = `cts-settings-${++sequence}`;
   const root = el(doc, 'section', 'cts-theme cts-settings');
   root.setAttribute('id', id);

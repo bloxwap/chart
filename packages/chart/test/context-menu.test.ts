@@ -993,6 +993,20 @@ describe('drawing toolbar contextMenu option', () => {
     assert.deepEqual(t.tb.contextMenu!.target, { kind: 'drawing', id: d.id, x: d.x, y: d.y });
     assert.equal(t.chart.selectedDrawing, d.id, 'the menu acts on the drawing it shows as selected');
   });
+
+  it('loads icons lazily for extraItems entries that specify an icon name', async () => {
+    let fired = false;
+    const m = mount({
+      extraItems: () => [{ label: 'Sun action', icon: 'sun', onClick: () => { fired = true; } }],
+    });
+    m.rightClick(400, 20);
+    const row = m.item('Sun action');
+    await new Promise((r) => setTimeout(r, 20));
+    const slot = row.querySelector('.cts-icon-slot');
+    assert.ok(slot !== null && slot.innerHTML.includes('<svg'));
+    row.click();
+    assert.equal(fired, true);
+  });
 });
 
 type HTMLTextAreaElementLike = { value: string; style: { display: string } };

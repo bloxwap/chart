@@ -26,10 +26,10 @@ import type { Chart } from '../core/chart.js';
 import type { SeriesType } from '../config.js';
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
-import { ICON_CHART_CANDLESTICK, ICON_FUNCTION_SQUARE } from './icon-bodies.js';
-import { Flyouts, el, labelButton, menuLabel, setButtonLabel, setButtonSvgIcon, svgIconButton } from './menu.js';
+import { ICON_CHART_CANDLESTICK, ICON_FUNCTION_SQUARE } from './core-icon-bodies.js';
+import { Flyouts, el, labelButton, menuLabel, setButtonLabel, setButtonSvgIcon, svgIconButton } from './menu-core.js';
 import { menuControls } from './menu-controls.js';
-import { injectStyles } from './styles.js';
+import { injectToolbarStyles } from './toolbar-styles.js';
 import { attachScrollableRail } from './rail-scroll.js';
 import { createScaleToggleGroup } from './scale-buttons.js';
 import {
@@ -103,7 +103,7 @@ const ICON_PX = 20;
 /** Builds the control rail into `options.container`. */
 export function createControlRail(options: ControlRailOptions): ControlRail {
   const { chart, document: doc } = options;
-  injectStyles(doc);
+  injectToolbarStyles(doc);
   const cleanups: (() => void)[] = [];
 
   const root = el(doc, 'nav', 'cts-theme cts-rail cts-control-rail');

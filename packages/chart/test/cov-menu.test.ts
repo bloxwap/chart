@@ -1,7 +1,7 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
-import { Flyouts, iconButton } from '../dist/ui/menu.js';
+import { Flyouts, iconButton, menuItem, setButtonIcon } from '../dist/ui/menu.js';
 import type { UIDocument, UIElement } from '../dist/ui/host.js';
 
 const windows: Window[] = [];
@@ -41,6 +41,11 @@ describe('menu.ts coverage gaps', () => {
     Object.defineProperty(anchor, 'getBoundingClientRect', { value: () => ({ right: 100, top: 20 }) });
     f.show(menu, anchor);
     assert.equal(menu.style.left, '8px');
+    setButtonIcon(anchor, 'moon');
+    const withIcon = menuItem(h.doc, { label: 'With icon', icon: 'sun', onClick: () => {} });
+    const plain = menuItem(h.doc, { label: 'Plain', onClick: () => {} });
+    assert.ok(withIcon.innerHTML.includes('<svg'));
+    assert.ok(!plain.innerHTML.includes('<svg'));
     f.destroy();
   });
 });

@@ -75,6 +75,45 @@ function mount(chartConfig: Record<string, unknown> = {}) {
   return { win, doc, canvas, chart, tb, frames, key, move, plus };
 }
 
+describe('toolbar lazy icon hydration', () => {
+  it('hydrates non-core icons lazily, ignores stale swaps, and tolerates unknown icon names', async () => {
+    const win = new Window({ url: 'http://localhost/', width: 1200, height: 800 });
+    windows.push(win);
+    stubWindowTimers(win);
+    win.localStorage.setItem('chart-ts:favorites', JSON.stringify(['unknown-tool-xyz', 'ray']));
+    const doc = win.document;
+    const rail = doc.createElement('div');
+    const stage = doc.createElement('div');
+    const canvas = doc.createElement('div');
+    Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 500 } });
+    stage.append(canvas);
+    doc.body.append(rail, stage);
+    const chart = createChart({ document: new MockDocument(), config: { wasm: false, data: candles(50) } });
+    chart.drawings.register({ name: 'unknown-tool-xyz', minPoints: 1, maxPoints: 1, geometry: () => [] });
+    const frames = new TestFrames();
+    const tb = createDrawingToolbar({
+      chart,
+      document: doc as unknown as UIDocument,
+      canvas: canvas as unknown as UIElement,
+      rail: rail as unknown as UIElement,
+      overlay: stage as unknown as UIElement,
+      scheduler: frames,
+      favorites: ['unknown-tool-xyz', 'ray'],
+    });
+    activeCleanups.push(() => {
+      tb.destroy();
+      chart.destroy();
+    });
+    // Arm a non-core tool then immediately switch back to a core tool before icons.js resolves.
+    tb.controller.arm('ray');
+    tb.controller.arm('trendline');
+    await new Promise((r) => setTimeout(r, 20));
+    // Now fullIconSet is loaded: arming 'ray' resolves synchronously at size 22.
+    tb.controller.arm('ray');
+    assert.equal(tb.controller.tool, 'ray');
+  });
+});
+
 describe('toolbar alt key axis shortcuts', () => {
   it('Alt+I toggles the price axis inversion', () => {
     const m = mount();

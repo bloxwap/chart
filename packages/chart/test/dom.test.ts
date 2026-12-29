@@ -114,6 +114,23 @@ describe('MockContextWebGL2', () => {
     assert.deepEqual(names, ['enable', 'disable', 'blendFunc', 'clearColor', 'clear', 'viewport', 'scissor']);
     assert.deepEqual(gl.callsNamed('disable')[0], ['disable', gl.SCISSOR_TEST]);
   });
+  it('records bufferData and bufferSubData byte sizes across numeric, Float32Array, and byte views', () => {
+    const gl = new MockContextWebGL2();
+    gl.bufferData(gl.ARRAY_BUFFER, 64, gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(4), gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(4));
+    gl.bufferSubData(gl.ARRAY_BUFFER, 8, new Float32Array(4), 1, 2);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 4, new Uint8Array(8), 2, 3);
+    assert.deepEqual(gl.callsNamed('bufferData'), [
+      ['bufferData', gl.ARRAY_BUFFER, 64, gl.DYNAMIC_DRAW],
+      ['bufferData', gl.ARRAY_BUFFER, 16, gl.DYNAMIC_DRAW],
+    ]);
+    assert.deepEqual(gl.callsNamed('bufferSubData'), [
+      ['bufferSubData', gl.ARRAY_BUFFER, 0, 16, 0],
+      ['bufferSubData', gl.ARRAY_BUFFER, 8, 8, 1],
+      ['bufferSubData', gl.ARRAY_BUFFER, 4, 3, 2],
+    ]);
+  });
 });
 
 describe('MockGLCanvas / MockGLDocument', () => {

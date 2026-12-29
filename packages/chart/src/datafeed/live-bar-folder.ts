@@ -123,9 +123,33 @@ export function createLiveBarFolder(options: LiveBarFolderOptions): LiveBarFolde
   };
   let current = options.seedBar != null && finiteCandle(options.seedBar) ? repairCandle(options.seedBar) : null;
   let filling = false;
-  let pending: PendingTick[] = [];
+  let pendingBuf: (PendingTick | undefined)[] = [];
+  let pendingHead = 0;
+  let pendingCount = 0;
   let lastTickMs = now();
   let disposed = false;
+
+  function enqueuePending(price: number, bucketMs: number): void {
+    const tick: PendingTick = { price, bucketMs };
+    if (pendingCount < MAX_PENDING_TICKS) {
+      pendingBuf[(pendingHead + pendingCount) % MAX_PENDING_TICKS] = tick;
+      pendingCount++;
+    } else {
+      pendingBuf[pendingHead] = tick;
+      pendingHead = (pendingHead + 1) % MAX_PENDING_TICKS;
+    }
+  }
+
+  function drainPending(): PendingTick[] {
+    const out = new Array<PendingTick>(pendingCount);
+    for (let i = 0; i < pendingCount; i++) {
+      out[i] = pendingBuf[(pendingHead + i) % MAX_PENDING_TICKS]!;
+    }
+    pendingBuf = [];
+    pendingHead = 0;
+    pendingCount = 0;
+    return out;
+  }
 
   function publish(next: Candle): void {
     current = next;
@@ -181,8 +205,7 @@ export function createLiveBarFolder(options: LiveBarFolderOptions): LiveBarFolde
       report(error);
     } finally {
       filling = false;
-      const queued = pending;
-      pending = [];
+      const queued = drainPending();
       // With no history applied, the first tick gets the open-at-tick fallback.
       for (const tick of queued) {
         if (disposed) break; // onBar may dispose re-entrantly
@@ -202,8 +225,7 @@ export function createLiveBarFolder(options: LiveBarFolderOptions): LiveBarFolde
     const bucketMs = bucketStartMs(nowMs, intervalMs);
     if (filling) {
       // Keep recent ticks so forming highs/lows survive the read.
-      pending.push({ price, bucketMs });
-      if (pending.length > MAX_PENDING_TICKS) pending.shift();
+      enqueuePending(price, bucketMs);
       return;
     }
     const held = current;
@@ -214,7 +236,7 @@ export function createLiveBarFolder(options: LiveBarFolderOptions): LiveBarFolde
           fold(price, bucketMs, true);
           return;
         }
-        pending.push({ price, bucketMs });
+        enqueuePending(price, bucketMs);
         void fillGap(fetchGap, held, nowMs);
         return;
       }
@@ -233,7 +255,9 @@ export function createLiveBarFolder(options: LiveBarFolderOptions): LiveBarFolde
     },
     dispose() {
       disposed = true;
-      pending = [];
+      pendingBuf = [];
+      pendingHead = 0;
+      pendingCount = 0;
     },
   };
 }

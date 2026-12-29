@@ -107,6 +107,42 @@ export function createTradeAggregation(options: TradeAggregationOptions): TradeA
     throw new Error(`chart-ts: maxBars must be a positive integer, got ${maxBars}`);
   }
   const bars = new Map<number, MutableBar>();
+  // Fast O(1) chronological eviction via Map insertion order; falls back to a min-heap only if out-of-order buckets arrive.
+  let ordered = true;
+  let minBucket = Infinity;
+  let maxBucket = -Infinity;
+  const heap: number[] = [];
+
+  function heapPush(val: number): void {
+    let i = heap.length;
+    heap.push(val);
+    while (i > 0) {
+      const p = (i - 1) >>> 1;
+      if (heap[p]! <= val) break;
+      heap[i] = heap[p]!;
+      i = p;
+    }
+    heap[i] = val;
+  }
+
+  function heapPop(): number {
+    // Only called during eviction after out-of-order insertion, so heap.length >= 2.
+    const top = heap[0]!;
+    const last = heap.pop()!;
+    const n = heap.length;
+    let i = 0;
+    while (true) {
+      const l = i * 2 + 1;
+      if (l >= n) break;
+      const r = l + 1;
+      const c = r < n && heap[r]! < heap[l]! ? r : l;
+      if (last <= heap[c]!) break;
+      heap[i] = heap[c]!;
+      i = c;
+    }
+    heap[i] = last;
+    return top;
+  }
 
   function push(trade: Trade): void {
     const { time, price, size, side } = trade;
@@ -115,14 +151,25 @@ export function createTradeAggregation(options: TradeAggregationOptions): TradeA
     const bucket = bucketStartMs(time, intervalMs);
     let bar = bars.get(bucket);
     if (bar === undefined) {
+      // A late trade for an already-evicted bucket drops without touching the store.
+      if (bars.size >= maxBars && bucket < minBucket) return;
       bar = { time: bucket, levels: new Map(), buySize: 0, sellSize: 0, buyCount: 0, sellCount: 0, snapshot: null };
-      bars.set(bucket, bar);
-      if (bars.size > maxBars) {
-        let oldest = bucket;
-        for (const key of bars.keys()) if (key < oldest) oldest = key;
+      if (ordered && bucket < maxBucket) {
+        ordered = false;
+        for (const key of bars.keys()) heapPush(key);
+      }
+      if (bars.size >= maxBars) {
+        const oldest = ordered ? bars.keys().next().value! : heapPop();
         bars.delete(oldest);
-        // A late trade for an already-evicted bucket drops with its own bar.
-        if (oldest === bucket) return;
+      }
+      bars.set(bucket, bar);
+      if (ordered) {
+        if (bucket > maxBucket) maxBucket = bucket;
+        minBucket = bars.keys().next().value!;
+      } else {
+        heapPush(bucket);
+        if (bucket > maxBucket) maxBucket = bucket;
+        minBucket = heap[0]!;
       }
     }
     bar.snapshot = null;
@@ -163,6 +210,10 @@ export function createTradeAggregation(options: TradeAggregationOptions): TradeA
     },
     clear() {
       bars.clear();
+      ordered = true;
+      minBucket = Infinity;
+      maxBucket = -Infinity;
+      heap.length = 0;
     },
   };
 }

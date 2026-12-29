@@ -10,38 +10,29 @@
 
 import type { Candle } from './data.js';
 import type { DepthBook, DepthLevel } from './depth.js';
+import {
+  DEFAULT_HEATMAP_BUCKET_MS,
+  DEFAULT_HEATMAP_COLOR_HIGH,
+  DEFAULT_HEATMAP_COLOR_LOW,
+  DEFAULT_HEATMAP_GAMMA,
+  DEFAULT_HEATMAP_MAX_BUCKETS,
+  DEFAULT_HEATMAP_MAX_LEVELS,
+  DEFAULT_HEATMAP_MIN_OPACITY,
+  DEFAULT_HEATMAP_OPACITY,
+  type HeatmapStop,
+} from './book-defaults.js';
 
-/** Default wall-clock bucket width: at most one retained snapshot per second. */
-export const DEFAULT_HEATMAP_BUCKET_MS = 1000;
-
-/** Default retained buckets; at 1s buckets about eight minutes of book history. */
-export const DEFAULT_HEATMAP_MAX_BUCKETS = 500;
-
-/** Default levels kept per side per snapshot (best-first). */
-export const DEFAULT_HEATMAP_MAX_LEVELS = 50;
-
-/** Default ramp color at zero intensity. */
-export const DEFAULT_HEATMAP_COLOR_LOW = '#2962ff';
-
-/** Default ramp color at full intensity. */
-export const DEFAULT_HEATMAP_COLOR_HIGH = '#ffd54f';
-
-/** Default peak cell alpha at full intensity. */
-export const DEFAULT_HEATMAP_OPACITY = 0.85;
-
-/** Default cell alpha at zero intensity (the ramp fades out entirely). */
-export const DEFAULT_HEATMAP_MIN_OPACITY = 0;
-
-/**
- * One color stop of a custom heatmap gradient. A bare color string is placed
- * evenly by its index among the stops; `at` pins a stop to an intensity (0-1).
- * A stop color's own alpha scales the ramp's alpha there, so `rgba(...)`
- * stops can fade parts of the gradient.
- */
-export type HeatmapStop = string | { readonly color: string; readonly at?: number };
-
-/** Default intensity curve exponent; below 1 lifts small sizes (sqrt by default). */
-export const DEFAULT_HEATMAP_GAMMA = 0.5;
+export {
+  DEFAULT_HEATMAP_BUCKET_MS,
+  DEFAULT_HEATMAP_COLOR_HIGH,
+  DEFAULT_HEATMAP_COLOR_LOW,
+  DEFAULT_HEATMAP_GAMMA,
+  DEFAULT_HEATMAP_MAX_BUCKETS,
+  DEFAULT_HEATMAP_MAX_LEVELS,
+  DEFAULT_HEATMAP_MIN_OPACITY,
+  DEFAULT_HEATMAP_OPACITY,
+  type HeatmapStop,
+};
 
 /** One time bucket of the depth history: the newest book of the bucket, trimmed. */
 export interface HeatmapSnapshot {

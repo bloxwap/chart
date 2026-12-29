@@ -1,6 +1,6 @@
 {
   "name": "@bloxwap/chart",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Zero-dependency, WASM-accelerated candlestick/financial charting library in TypeScript with injected DOM",
   "type": "module",
   "sideEffects": false,
@@ -48,6 +48,26 @@
     "./ui": {
       "types": "./dist/ui/index.d.ts",
       "import": "./dist/ui/index.js"
+    },
+    "./ui/toolbar": {
+      "types": "./dist/ui/toolbar.d.ts",
+      "import": "./dist/ui/toolbar.js"
+    },
+    "./ui/control-rail": {
+      "types": "./dist/ui/control-rail.d.ts",
+      "import": "./dist/ui/control-rail.js"
+    },
+    "./ui/indicators-dialog": {
+      "types": "./dist/ui/indicators-dialog.d.ts",
+      "import": "./dist/ui/indicators-dialog.js"
+    },
+    "./ui/settings": {
+      "types": "./dist/ui/settings.d.ts",
+      "import": "./dist/ui/settings.js"
+    },
+    "./ui/frames": {
+      "types": "./dist/ui/frames.d.ts",
+      "import": "./dist/ui/frames.js"
     },
     "./icons": {
       "types": "./dist/ui/icons.d.ts",

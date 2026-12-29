@@ -20,7 +20,7 @@ import type { LayoutChangeEvent } from '../core/events.js';
 import type { PriceAxisConfig } from '../config.js';
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
-import { el, requireWindow } from './menu.js';
+import { el, requireWindow } from './menu-core.js';
 import { headerTokensFor, injectScaleButtonStyles, swapTokens, type HeaderTokens, type ThemedHeaderTokens } from './header-styles.js';
 
 /** A price-scale quick toggle. */

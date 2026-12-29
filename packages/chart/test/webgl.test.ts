@@ -69,13 +69,15 @@ describe('webgl2 backend selection', () => {
     assert.equal(doc.created.length, 2);
     const ctx = doc.created[0]!.context;
     const gl = doc.created[1]!.gl;
+    assert.equal(gl.countCalls('bufferData'), 1); // initial frame allocates persistent VBO
     ctx.calls.length = 0;
     gl.calls.length = 0;
     chart.render();
     const range = chart.scale.visibleRange();
     const visible = Math.ceil(range.to) - Math.floor(range.from);
     assert.equal(glInstances(gl), visible * 2); // wick + body per candle
-    assert.equal(gl.countCalls('bufferData'), 1);
+    assert.equal(gl.countCalls('bufferData'), 0);
+    assert.equal(gl.countCalls('bufferSubData'), 1);
     assert.equal(ctx.countCalls('drawImage'), 1);
     assert.equal(ctx.countCalls('fillRect'), 1); // background only; candles are quads
     chart.destroy();

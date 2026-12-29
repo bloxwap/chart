@@ -34,8 +34,8 @@ import {
   ICON_CHART_LINE,
   ICON_FUNCTION_SQUARE,
   svgIcon,
-} from './icon-bodies.js';
-import { Flyouts, el, requireWindow, setButtonSvgIcon } from './menu.js';
+} from './core-icon-bodies.js';
+import { Flyouts, el, requireWindow, setButtonSvgIcon } from './menu-core.js';
 import { menuControls } from './menu-controls.js';
 import { headerTokensFor, injectHeaderStyles, swapTokens, type HeaderTokens, type ThemedHeaderTokens } from './header-styles.js';
 import { createScaleToggleGroup } from './scale-buttons.js';

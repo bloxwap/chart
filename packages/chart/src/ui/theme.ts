@@ -1,7 +1,7 @@
 import type { ThemeName } from '../themes.js';
 import type { UIDocument, UIElement } from './host.js';
 import { ICON_MONITOR, ICON_MOON, ICON_SUN } from './icon-bodies.js';
-import { Flyouts, menuLabel, setButtonSvgIcon, svgIconButton } from './menu.js';
+import { Flyouts, menuLabel, setButtonSvgIcon, svgIconButton } from './menu-core.js';
 import { menuControls } from './menu-controls.js';
 
 export type ThemeMode = ThemeName | 'system';

@@ -17,12 +17,12 @@ import {
   type DrawingPoint,
   type IndicatorConfig,
 } from '../config.js';
-import type { AutoResizeCanvas, CanvasImageSourceLike, ChartCanvas, ChartDocument, ResizeObserverLike } from '../dom.js';
+import type { AutoResizeCanvas, CanvasImageSourceLike, ChartCanvas, ChartDocument, ResizeObserverEntryLike, ResizeObserverLike } from '../dom.js';
 import { CHART_THEMES, type ThemeName } from '../themes.js';
 import { withPreset, type ChartPresetName } from '../presets.js';
 import { scaleFont } from '../render/scale-font.js';
-import { attachInlineBook, type InlineBookApi } from '../render/inline-book.js';
-import { attachHeatmap, type HeatmapApi } from '../render/heatmap.js';
+import type { InlineBookApi } from '../render/inline-book.js';
+import type { HeatmapApi } from '../render/heatmap.js';
 import { parseColor } from '../color.js';
 import { DataStore, finiteCandle, type Candle } from './data.js';
 import type { DepthBook } from './depth.js';
@@ -30,37 +30,39 @@ import { PriceScale, TimeScale, seriesMinMax, visibleMinMax, type VisibleRange }
 import type { SlotRange } from './scale.js';
 import { layoutPanes, MAIN_PANE_WEIGHT, type PaneSpec } from './pane.js';
 import { Crosshair } from './crosshair.js';
-import { renderChart, renderOverlay, type RenderView, type PaneRenderInfo, type DockedPaneRenderInfo, type ResolvedDrawing } from '../render/renderer.js';
-import { GLBackend, type GLFrame, type RenderBackend } from '../render/gl/backend.js';
+import { renderChartCore, renderOverlay, type RenderHooks, type RenderView, type PaneRenderInfo, type DockedPaneRenderInfo, type ResolvedDrawing } from '../render/renderer-core.js';
+import type { GLBackend, GLFrame, RenderBackend } from '../render/gl/backend.js';
 import { IndicatorRegistry } from '../indicators/registry-store.js';
-import { createSeriesRegistry, SeriesRegistry } from '../series/registry.js';
+import { SeriesRegistry } from '../series/registry-store.js';
+import { drawCandlesticks } from '../series/candlestick.js';
 import type { SeriesDrawFn } from '../series/types.js';
 import { splitPrimitives, type PanePrimitive, type PanePrimitives } from '../render/primitive.js';
-import { resolveIndicatorColors, type IndicatorDef, type IndicatorOutput } from '../indicators/types.js';
-import { normalizeIndicatorParams } from '../indicators/params.js';
-import { indicatorLineLabels } from '../indicators/labels.js';
-import {
-  applyIndicatorPatch, normalizeIndicatorConfig, styleIndicatorOutput, type IndicatorPatch, type ResolvedIndicatorConfig,
-} from '../indicators/style.js';
-import { indicatorMinMax, indicatorRightEdge } from '../render/indicator-draw.js';
+import type { IndicatorDef, IndicatorOutput } from '../indicators/types.js';
+import type { IndicatorPatch, ResolvedIndicatorConfig } from '../indicators/style.js';
+import type { IndicatorRuntime } from '../indicators/runtime.js';
 import { DrawingRegistry } from '../drawings/registry-store.js';
 import type { DrawingDef, DrawingView, DrawPrimitive } from '../drawings/types.js';
-import { resolveView } from '../drawings/geom.js';
-import { hitTest, primitivesBounds, type PrimitiveBounds } from '../drawings/hit.js';
+import type { PrimitiveBounds } from '../drawings/hit.js';
+import type { DrawingRuntime } from '../drawings/runtime.js';
 import type { WasmKernels } from '../wasm/loader.js';
-import { initWasm } from '../wasm/loader.js';
 import type { FrameScheduler } from './zoom.js';
 import { Presence } from './presence.js';
 import { RangeAnimation } from './range-animation.js';
 import { CandleAnimation } from './candle-animation.js';
 import { TimeSlotSync } from './time-slots.js';
-import { HeikinAshiCache, heikinAshiLive } from '../series/heikin-ashi.js';
+import type { HeikinAshiCache, heikinAshiLive } from '../series/heikin-ashi.js';
 import { PriceLineState, type SeriesApi } from './price-lines.js';
-import { createSnapshotCanvas, renderSnapshot, snapshotToBlob, snapshotToDataURL, type SnapshotBlob, type SnapshotImageOptions, type SnapshotOptions } from './snapshot.js';
+import type { SnapshotBlob, SnapshotImageOptions, SnapshotOptions, SnapshotRuntime } from './snapshot.js';
 import { ChartEvents } from './chart-events.js';
 import { olderCandles, shiftPoints } from './prepend.js';
 import type { ConfigChangeEvent, CrosshairMoveEvent, DataLoadEvent, LayoutChangeEvent, VisibleRangeChangeEvent } from './events.js';
-import { hitIndicators, type IndicatorHit, type RenderedIndicator } from './indicator-hit.js';
+import type { IndicatorHit, RenderedIndicator } from './indicator-hit.js';
+
+/** Optional Heikin Ashi transform runtime (injected by `createChart`, lazy-loaded by `createCoreChart`). */
+export interface HeikinAshiRuntime {
+  readonly createCache: () => HeikinAshiCache;
+  readonly live: typeof heikinAshiLive;
+}
 
 /** Options for {@link createChart}. The host injects the DOM. */
 export interface CreateChartOptions {
@@ -108,6 +110,20 @@ export interface CreateChartOptions {
     indicators?: IndicatorRegistry;
     drawings?: DrawingRegistry;
     series?: SeriesRegistry;
+    /** Optional synchronous config-driven inline-book attacher (supplied by `createChart`). */
+    attachInlineBook?: (chart: Chart) => InlineBookApi;
+    /** Optional synchronous config-driven heatmap attacher (supplied by `createChart`). */
+    attachHeatmap?: (chart: Chart) => HeatmapApi;
+    /** Optional synchronous WebGL2 backend factory (supplied by `createChart`). */
+    createGLBackend?: typeof GLBackend.create;
+    /** Optional synchronous drawing geometry/render/hit runtime (supplied by `createChart`). */
+    drawingRuntime?: DrawingRuntime;
+    /** Optional synchronous indicator styling/render/hit runtime (supplied by `createChart`). */
+    indicatorRuntime?: IndicatorRuntime;
+    /** Optional synchronous snapshot export runtime (supplied by `createChart`). */
+    snapshotRuntime?: SnapshotRuntime;
+    /** Optional synchronous Heikin Ashi runtime (supplied by `createChart`). */
+    heikinAshiRuntime?: HeikinAshiRuntime;
   };
 }
 
@@ -322,7 +338,11 @@ export class Chart {
   /** Series registry; register custom series renderers here (or via {@link Chart.registerSeries}). */
   readonly seriesRenderers: SeriesRegistry;
   /** Resolves once WASM kernels are initialized (or JS fallback chosen). */
-  readonly ready: Promise<Chart>;
+  get ready(): Promise<Chart> {
+    return this.ensureWasm();
+  }
+
+  private wasmPromise: Promise<Chart> | null = null;
 
   private config: ChartConfig;
   private readonly store = new DataStore();
@@ -367,7 +387,9 @@ export class Chart {
   private indicatorCache = new Map<string, CachedIndicator>();
   private readonly activeIndicatorIds = new Set<string>();
   /** Heikin Ashi bars of the store, built lazily for the `'heikin-ashi'` series and released otherwise. */
-  private readonly heikinAshi = new HeikinAshiCache();
+  private heikinAshi: HeikinAshiCache | null = null;
+  private heikinAshiRuntime: HeikinAshiRuntime | undefined;
+  private heikinAshiLoading = false;
   private readonly indicatorPresence: Presence<IndicatorConfig> | undefined;
   private readonly rangeAnimation: RangeAnimation | undefined;
   private readonly candleAnimation: CandleAnimation | undefined;
@@ -382,6 +404,18 @@ export class Chart {
   private inlineBookPlacement: ChartConfig['inlineBook']['placement'] | null = null;
   /** The config-driven liquidity heatmap (`heatmap.enabled`); see {@link syncHeatmap}. */
   private heatmap: HeatmapApi | null = null;
+  private readonly inlineBookAttacher: ((chart: Chart) => InlineBookApi) | undefined;
+  private readonly heatmapAttacher: ((chart: Chart) => HeatmapApi) | undefined;
+  private glBackendFactory: typeof GLBackend.create | undefined;
+  private drawingRuntime: DrawingRuntime | undefined;
+  private indicatorRuntime: IndicatorRuntime | undefined;
+  private snapshotRuntime: SnapshotRuntime | undefined;
+  private inlineBookLoading = false;
+  private heatmapLoading = false;
+  private glBackendLoading = false;
+  private drawingRuntimeLoading = false;
+  private indicatorRuntimeLoading = false;
+  private seriesBuiltinsLoading = false;
   private batchDepth = 0;
   private pendingRender = false;
   private pendingCrosshair = false;
@@ -409,7 +443,15 @@ export class Chart {
     }
     this.indicators = options.registries?.indicators ?? new IndicatorRegistry();
     this.drawings = options.registries?.drawings ?? new DrawingRegistry();
-    this.seriesRenderers = options.registries?.series ?? createSeriesRegistry();
+    this.seriesRenderers = options.registries?.series ?? new SeriesRegistry().register('candlestick', drawCandlesticks);
+    this.inlineBookAttacher = options.registries?.attachInlineBook;
+    this.heatmapAttacher = options.registries?.attachHeatmap;
+    this.glBackendFactory = options.registries?.createGLBackend;
+    this.drawingRuntime = options.registries?.drawingRuntime;
+    this.indicatorRuntime = options.registries?.indicatorRuntime;
+    this.snapshotRuntime = options.registries?.snapshotRuntime;
+    this.heikinAshiRuntime = options.registries?.heikinAshiRuntime;
+    if (this.heikinAshiRuntime !== undefined) this.heikinAshi = this.heikinAshiRuntime.createCache();
     const ratio = options.pixelRatio ?? 1;
     if (!(ratio > 0 && Number.isFinite(ratio))) fail(`invalid pixelRatio ${ratio}`);
     this.pixelRatio = ratio;
@@ -430,26 +472,32 @@ export class Chart {
     this.timeSlots.sync(this.store.raw(), this.config.timeScale, 'data');
     this.syncInlineBook();
     this.syncHeatmap();
-    if (this.config.wasm) {
-      this.ready = initWasm().then((kernels) => {
-        this.kernels = kernels;
-        let stale = false;
-        for (const [id, cached] of this.indicatorCache) {
-          if (cached.compute.length >= 4) {
-            this.indicatorCache.delete(id);
-            stale = true;
-          }
-        }
-        if (stale) this.render();
-        return this;
-      });
-    } else {
-      this.ready = Promise.resolve(this);
-    }
     this.assertConfigIds();
     this.normalizeConfiguredIndicators();
     if (options.autoResize === true) this.startAutoResize();
     if (this.lastView === null) this.render();
+  }
+
+  /** Lazily initializes WASM kernels once a WASM-aware indicator or `chart.ready` requests them. */
+  private ensureWasm(): Promise<Chart> {
+    if (!this.config.wasm) return Promise.resolve(this);
+    if (this.wasmPromise === null) {
+      this.wasmPromise = import('../wasm/loader.js')
+        .then(({ initWasm }) => initWasm())
+        .then((kernels) => {
+          this.kernels = kernels;
+          let stale = false;
+          for (const [id, cached] of this.indicatorCache) {
+            if (cached.compute.length >= 4) {
+              this.indicatorCache.delete(id);
+              stale = true;
+            }
+          }
+          if (stale) this.render();
+          return this;
+        });
+    }
+    return this.wasmPromise;
   }
 
   /** Fills the canvas's parent and follows its size; see {@link CreateChartOptions.autoResize}. */
@@ -460,13 +508,33 @@ export class Chart {
     if (view?.ResizeObserver === undefined || parent === null || canvas.style === undefined) {
       fail('autoResize needs a container canvas attached to a parent element in a document with ResizeObserver');
     }
-    const needRelative = view.getComputedStyle(parent as never).position === 'static';
+    const inlinePos = parent.style.position;
+    const detached = parent.isConnected === false;
+    // Skip getComputedStyle / clientWidth reads when parent is already positioned or detached;
+    // ResizeObserver delivers the first laid-out box without forcing a synchronous reflow.
+    const needRelative =
+      !detached &&
+      inlinePos !== 'relative' &&
+      inlinePos !== 'absolute' &&
+      inlinePos !== 'fixed' &&
+      inlinePos !== 'sticky' &&
+      view.getComputedStyle(parent as never).position === 'static';
+    const initialWidth = detached ? 0 : parent.clientWidth;
+    const initialHeight = detached ? 0 : parent.clientHeight;
+    const initialDpr = view.devicePixelRatio || 1;
     Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' });
     if (needRelative) parent.style.position = 'relative';
-    const fit = (): void => this.resize(parent.clientWidth, parent.clientHeight, view.devicePixelRatio || 1);
+    const fit = (entries?: readonly ResizeObserverEntryLike[]): void => {
+      const rect = entries?.[0]?.contentRect;
+      const w = rect !== undefined ? Math.round(rect.width) : parent.clientWidth;
+      const h = rect !== undefined ? Math.round(rect.height) : parent.clientHeight;
+      this.resize(w, h, view.devicePixelRatio || 1);
+    };
     this.resizeObserver = new view.ResizeObserver(fit);
     this.resizeObserver.observe(parent);
-    fit();
+    if (!detached) {
+      this.resize(initialWidth, initialHeight, initialDpr);
+    }
   }
 
   /** The current resolved config. Mutate via {@link updateConfig}. */
@@ -495,6 +563,13 @@ export class Chart {
 
   /** Replaces all candle data and re-renders. */
   setData(candles: readonly Candle[]): void {
+    if (candles.length === 0 && this.store.length === 0 && this.lastView !== null) {
+      this.rangeAnimation?.clear();
+      this.candleAnimation?.clear();
+      this.events.dataLoaded('set', 0);
+      this.emitEvents();
+      return;
+    }
     this.rangeAnimation?.clear();
     this.candleAnimation?.clear();
     this.store.setData(candles.slice(), true);
@@ -528,7 +603,7 @@ export class Chart {
       const from = this.store.length > length ? length : length - 1;
       for (const cached of this.indicatorCache.values()) cached.dirtyFrom = Math.min(cached.dirtyFrom, from);
     } else this.indicatorCache.clear();
-    this.heikinAshi.invalidate(tail ? length - 1 : 0);
+    this.heikinAshi?.invalidate(tail ? length - 1 : 0);
     this.render();
   }
 
@@ -565,7 +640,7 @@ export class Chart {
     if (this.draft !== null && indexed(this.draft.name)) this.draft = { ...this.draft, points: shiftPoints(this.draft.points, added) };
     this.events.dataLoaded('prepend', added);
     this.indicatorCache.clear();
-    this.heikinAshi.invalidate(0);
+    this.heikinAshi?.invalidate(0);
     this.render();
   }
 
@@ -588,15 +663,36 @@ export class Chart {
       this.inlineBook = null;
     }
     if (enabled && this.inlineBook === null) {
-      this.inlineBook = attachInlineBook(this);
-      this.inlineBookPlacement = placement;
+      if (this.inlineBookAttacher !== undefined) {
+        this.inlineBook = this.inlineBookAttacher(this);
+        this.inlineBookPlacement = placement;
+      } else if (!this.inlineBookLoading) {
+        this.inlineBookLoading = true;
+        void import('../render/inline-book.js').then(({ attachInlineBook }) => {
+          this.inlineBookLoading = false;
+          if (this.destroyed || !this.config.inlineBook.enabled) return;
+          this.inlineBook = attachInlineBook(this);
+          this.inlineBookPlacement = this.config.inlineBook.placement;
+          this.render();
+        });
+      }
     }
   }
 
   /** Attaches the liquidity heatmap while `heatmap.enabled` holds in the config, and drops it (and its history) when it clears. */
   private syncHeatmap(): void {
     if (this.config.heatmap.enabled && this.heatmap === null) {
-      this.heatmap = attachHeatmap(this);
+      if (this.heatmapAttacher !== undefined) {
+        this.heatmap = this.heatmapAttacher(this);
+      } else if (!this.heatmapLoading) {
+        this.heatmapLoading = true;
+        void import('../render/heatmap.js').then(({ attachHeatmap }) => {
+          this.heatmapLoading = false;
+          if (this.destroyed || !this.config.heatmap.enabled) return;
+          this.heatmap = attachHeatmap(this);
+          this.render();
+        });
+      }
     } else if (!this.config.heatmap.enabled && this.heatmap !== null) {
       this.heatmap.remove();
       this.heatmap = null;
@@ -729,11 +825,79 @@ export class Chart {
     if (this.batchDepth === 0) this.events.flush();
   }
 
+  /** Attaches the drawing geometry/render/hit runtime (used when loading `@bloxwap/chart/drawings` lazily). */
+  attachDrawingRuntime(runtime: DrawingRuntime): void {
+    this.drawingRuntime = runtime;
+  }
+
+  /** Attaches the indicator styling/render/hit runtime (used when loading `@bloxwap/chart/indicators` lazily). */
+  attachIndicatorRuntime(runtime: IndicatorRuntime): void {
+    this.indicatorRuntime = runtime;
+  }
+
+  private renderHooks(): RenderHooks {
+    return {
+      ...(this.indicatorRuntime !== undefined ? { drawIndicator: this.indicatorRuntime.drawIndicator } : {}),
+      ...(this.drawingRuntime !== undefined ? { drawDrawings: this.drawingRuntime.drawDrawings } : {}),
+    };
+  }
+
+  private ensureDrawingRuntime(): void {
+    if (this.drawingRuntimeLoading) return;
+    this.drawingRuntimeLoading = true;
+    void import('../drawings/runtime.js').then(({ DRAWING_RUNTIME }) => {
+      this.drawingRuntimeLoading = false;
+      this.drawingRuntime = DRAWING_RUNTIME;
+      if (!this.destroyed && (this.config.drawings.length > 0 || this.draft !== null)) this.render();
+    });
+  }
+
+  private ensureIndicatorRuntime(): void {
+    if (this.indicatorRuntimeLoading) return;
+    this.indicatorRuntimeLoading = true;
+    void import('../indicators/runtime.js').then(({ INDICATOR_RUNTIME }) => {
+      this.indicatorRuntimeLoading = false;
+      this.indicatorRuntime = INDICATOR_RUNTIME;
+      if (!this.destroyed && this.config.indicators.length > 0) {
+        this.normalizeConfiguredIndicators();
+        this.render();
+      }
+    });
+  }
+
+  private ensureBuiltinSeries(): void {
+    if (this.seriesBuiltinsLoading) return;
+    this.seriesBuiltinsLoading = true;
+    void import('../series/registry.js').then(({ SERIES_RENDERERS }) => {
+      this.seriesBuiltinsLoading = false;
+      for (const [type, fn] of Object.entries(SERIES_RENDERERS)) {
+        if (!this.seriesRenderers.has(type)) this.seriesRenderers.register(type, fn);
+      }
+      if (!this.destroyed) this.render();
+    });
+  }
+
+  private ensureHeikinAshi(): void {
+    if (this.heikinAshiLoading) return;
+    this.heikinAshiLoading = true;
+    void import('../series/heikin-ashi.js').then(({ HeikinAshiCache: Cache, heikinAshiLive: live }) => {
+      this.heikinAshiLoading = false;
+      this.heikinAshiRuntime = { createCache: () => new Cache(), live };
+      this.heikinAshi = this.heikinAshiRuntime.createCache();
+      if (!this.destroyed && this.config.series.type === 'heikin-ashi') this.render();
+    });
+  }
+
   /** Clamps configured indicator params to each definition's declared inputs. */
   private normalizeConfiguredIndicators(): void {
+    const rt = this.indicatorRuntime;
+    if (rt === undefined) {
+      if (this.config.indicators.length > 0) this.ensureIndicatorRuntime();
+      return;
+    }
     for (const ind of this.config.indicators) {
       const def = this.indicators.get(ind.name);
-      if (def !== undefined) ind.params = normalizeIndicatorParams(def, ind.params);
+      if (def !== undefined) ind.params = rt.normalizeIndicatorParams(def, ind.params);
     }
   }
 
@@ -786,10 +950,12 @@ export class Chart {
     if (def === undefined) fail(`unknown indicator "${input.name}"`);
     const id = input.id ?? `ind-${++this.indicatorSeq}`;
     this.assertNewIndicatorId(id);
+    const rt = this.indicatorRuntime;
+    const rawParams = { ...def.defaultParams, ...input.params };
     const cfg: IndicatorConfig = {
       id,
       name: def.name,
-      params: normalizeIndicatorParams(def, { ...def.defaultParams, ...input.params }),
+      params: rt !== undefined ? rt.normalizeIndicatorParams(def, rawParams) : rawParams,
       pane: input.pane ?? def.defaultPane,
       colors: input.colors ?? [...def.defaultColors],
       visible: input.visible ?? true,
@@ -797,6 +963,7 @@ export class Chart {
       hiddenLines: [...(input.hiddenLines ?? [])],
     };
     this.config.indicators.push(cfg);
+    if (rt === undefined) this.ensureIndicatorRuntime();
     this.events.configChanged('indicators');
     this.render();
     return cfg.id;
@@ -805,7 +972,9 @@ export class Chart {
   /** The indicator with `id`, if any, with defaulted styling fields filled in. */
   getIndicator(id: string): ResolvedIndicatorConfig | undefined {
     const cfg = this.config.indicators.find((c) => c.id === id);
-    return cfg === undefined ? undefined : normalizeIndicatorConfig(cfg);
+    if (cfg === undefined) return undefined;
+    if (this.indicatorRuntime !== undefined) return this.indicatorRuntime.normalizeIndicatorConfig(cfg);
+    return { ...cfg, lineWidths: [...(cfg.lineWidths ?? [])], hiddenLines: [...(cfg.hiddenLines ?? [])] };
   }
 
   /**
@@ -816,9 +985,20 @@ export class Chart {
   updateIndicator(id: string, patch: IndicatorPatch): boolean {
     const cfg = this.getIndicator(id);
     if (cfg === undefined) return false;
-    applyIndicatorPatch(cfg, patch);
-    const def = this.indicators.get(cfg.name);
-    if (def !== undefined) cfg.params = normalizeIndicatorParams(def, cfg.params);
+    const rt = this.indicatorRuntime;
+    if (rt !== undefined) {
+      rt.applyIndicatorPatch(cfg, patch);
+      const def = this.indicators.get(cfg.name);
+      if (def !== undefined) cfg.params = rt.normalizeIndicatorParams(def, cfg.params);
+    } else {
+      if (patch.params !== undefined) cfg.params = { ...cfg.params, ...patch.params };
+      if (patch.colors !== undefined) cfg.colors = [...patch.colors];
+      if (patch.visible !== undefined) cfg.visible = patch.visible;
+      if (patch.pane !== undefined) cfg.pane = patch.pane;
+      if (patch.lineWidths !== undefined) cfg.lineWidths = [...patch.lineWidths];
+      if (patch.hiddenLines !== undefined) cfg.hiddenLines = [...patch.hiddenLines];
+      this.ensureIndicatorRuntime();
+    }
     this.events.configChanged('indicators');
     this.render();
     return true;
@@ -1014,10 +1194,12 @@ export class Chart {
   clearDrawings(): number {
     const n = this.config.drawings.length;
     this.config.drawings.length = 0;
-    if (n > 0) this.events.configChanged('drawings');
     this.lastGeometry = [];
     this.selectedId = null;
-    this.render();
+    if (n > 0) {
+      this.events.configChanged('drawings');
+      this.render();
+    }
     return n;
   }
 
@@ -1058,14 +1240,16 @@ export class Chart {
    * under another.
    */
   drawingAt(x: number, y: number, tolerance = 6, prefer: string | null = null): string | null {
+    const rt = this.drawingRuntime;
+    if (rt === undefined) return null;
     x -= this.plotLeft;
     const width = this.plotWidth;
     // The main pane starts at y = 0, so pointer and pane coordinates coincide.
     const hit = (g: { primitives: readonly DrawPrimitive[]; bounds: PrimitiveBounds | null }): boolean => {
-      const b = g.bounds ?? (g.bounds = primitivesBounds(g.primitives, width));
+      const b = g.bounds ?? (g.bounds = rt.primitivesBounds(g.primitives, width));
       if (x < b.minX - tolerance || x > b.maxX + tolerance || y < b.minY - tolerance || y > b.maxY + tolerance) return false;
       const prims = g.primitives;
-      for (let i = 0; i < prims.length; i++) if (hitTest(prims[i]!, x, y, tolerance, width)) return true;
+      for (let i = 0; i < prims.length; i++) if (rt.hitTest(prims[i]!, x, y, tolerance, width)) return true;
       return false;
     };
     if (prefer !== null) {
@@ -1087,7 +1271,8 @@ export class Chart {
    * plots and the price axis never hit.
    */
   indicatorAt(x: number, y: number, tolerance = 6): IndicatorHit | null {
-    return this.lastView === null ? null : hitIndicators(this.lastView, this.plotLeft, this.lastIndicators, this.config.indicators, x, y, tolerance);
+    const rt = this.indicatorRuntime;
+    return this.lastView === null || rt === undefined ? null : rt.hitIndicators(this.lastView, this.plotLeft, this.lastIndicators, this.config.indicators, x, y, tolerance);
   }
 
   /**
@@ -1264,7 +1449,11 @@ export class Chart {
 
   /** Main-series bars as displayed (Heikin Ashi bars for `'heikin-ashi'`), index-aligned with the store. */
   private displayCandles(): readonly Candle[] {
-    return this.heikinAshi.display(this.store.raw(), this.config.series.type);
+    if (this.config.series.type === 'heikin-ashi') {
+      if (this.heikinAshi !== null) return this.heikinAshi.display(this.store.raw(), this.config.series.type);
+      this.ensureHeikinAshi();
+    }
+    return this.store.raw();
   }
 
   /** Main-series price lines and markers (`createPriceLine`, `setMarkers`); not drawings. */
@@ -1316,7 +1505,7 @@ export class Chart {
         if (this.crosshairView !== view) {
           // A pointer's first frame after an invalidation prepares the static
           // image. Panning and streaming never pay for this extra canvas.
-          renderChart(cachedContext, view, false);
+          renderChartCore(cachedContext, view, false, this.renderHooks());
           this.crosshairView = view;
         }
         ctx.drawImage(cache, 0, 0, this.canvas.width, this.canvas.height);
@@ -1324,7 +1513,7 @@ export class Chart {
         return;
       }
     }
-    renderChart(ctx, current);
+    renderChartCore(ctx, current, true, this.renderHooks());
   }
 
   /** Current time in ms from the injected {@link CreateChartOptions.now} clock. */
@@ -1354,6 +1543,10 @@ export class Chart {
    * @throws When the chart is destroyed, has no 2D context, or has no document.
    */
   takeScreenshot(options: SnapshotOptions = {}): ChartCanvas {
+    const rt = this.snapshotRuntime;
+    if (rt === undefined) {
+      fail('takeScreenshot requires snapshotRuntime (use createChart, pass registries.snapshotRuntime, or await toBlob())');
+    }
     const cached = this.lastView;
     if (cached === null ||
         cached.canvasWidth !== this.canvas.width / this.pixelRatio ||
@@ -1365,9 +1558,9 @@ export class Chart {
     const view = this.lastView;
     const ctx = this.canvas.getContext('2d');
     if (view === null || ctx === null) fail('cannot take a screenshot without a 2D context');
-    return renderSnapshot(
+    return rt.renderSnapshot(
       { ...view, crosshair: { active: this.crosshair.active, x: this.crosshair.x, y: this.crosshair.y } },
-      (width, height) => createSnapshotCanvas(this.canvas, this.snapshotDocument, width, height),
+      (width, height) => rt.createSnapshotCanvas(this.canvas, this.snapshotDocument, width, height),
       options,
       ctx.getContextAttributes?.(),
     );
@@ -1375,7 +1568,11 @@ export class Chart {
 
   /** Encodes a {@link takeScreenshot} via `canvas.toBlob`; rejects when unsupported or empty. */
   async toBlob(options: SnapshotImageOptions = {}): Promise<SnapshotBlob> {
-    return snapshotToBlob(this.takeScreenshot(options), options);
+    if (this.snapshotRuntime === undefined) {
+      const { SNAPSHOT_RUNTIME } = await import('./snapshot.js');
+      this.snapshotRuntime = SNAPSHOT_RUNTIME;
+    }
+    return this.snapshotRuntime.snapshotToBlob(this.takeScreenshot(options), options);
   }
 
   /**
@@ -1384,7 +1581,11 @@ export class Chart {
    * @throws When the canvas cannot encode, or as {@link takeScreenshot}.
    */
   toDataURL(options: SnapshotImageOptions = {}): string {
-    return snapshotToDataURL(this.takeScreenshot(options), options);
+    const rt = this.snapshotRuntime;
+    if (rt === undefined) {
+      fail('toDataURL requires snapshotRuntime (use createChart, pass registries.snapshotRuntime, or await toBlob())');
+    }
+    return rt.snapshotToDataURL(this.takeScreenshot(options), options);
   }
 
   /** Tears down the chart; further renders become no-ops. */
@@ -1403,7 +1604,7 @@ export class Chart {
     this.store.clear();
     this.depthBook = null;
     this.indicatorCache.clear();
-    this.heikinAshi.clear();
+    this.heikinAshi?.clear();
     this.customPanes.clear();
     this.mainPrimitives.length = 0;
     this.mainSplit = null;
@@ -1436,11 +1637,22 @@ export class Chart {
    */
   private acquireGL(): GLBackend | null {
     if (this.glBackend !== null || this.glFailed || !this.preferGL) return this.glBackend;
+    if (this.glBackendFactory === undefined) {
+      if (!this.glBackendLoading) {
+        this.glBackendLoading = true;
+        void import('../render/gl/backend.js').then(({ GLBackend: GL }) => {
+          this.glBackendLoading = false;
+          this.glBackendFactory = GL.create;
+          if (!this.destroyed) this.render();
+        });
+      }
+      return null;
+    }
     const ownerDocument = this.canvas.ownerDocument;
     const glCanvas = ownerDocument?.createElement !== undefined
       ? ownerDocument.createElement('canvas')
       : this.snapshotDocument?.createCanvas(this.canvas.width, this.canvas.height);
-    const backend = glCanvas !== undefined ? GLBackend.create(glCanvas, () => ownerDocument?.createElement !== undefined
+    const backend = glCanvas !== undefined ? this.glBackendFactory(glCanvas, () => ownerDocument?.createElement !== undefined
       ? ownerDocument.createElement('canvas') : this.snapshotDocument!.createCanvas(1, 1)) : null;
     if (backend === null) {
       this.glFailed = true;
@@ -1504,41 +1716,53 @@ export class Chart {
     const liveCandle = this.candleAnimation?.update(this.store.last(),
       cfg.series.type !== 'histogram' && range.to === len && range.to > range.from);
     // Heikin Ashi draws, scales, labels and prices transformed bars; indicators keep the real candles.
-    const displayCandles = this.heikinAshi.display(candles, cfg.series.type);
-    const displayLive = displayCandles === candles ? liveCandle : heikinAshiLive(liveCandle, displayCandles);
+    const isHeikinAshi = cfg.series.type === 'heikin-ashi';
+    if (isHeikinAshi && this.heikinAshi === null) this.ensureHeikinAshi();
+    const displayCandles = this.heikinAshi !== null ? this.heikinAshi.display(candles, cfg.series.type) : candles;
+    const displayLive = displayCandles === candles || this.heikinAshiRuntime === undefined
+      ? liveCandle
+      : this.heikinAshiRuntime.live(liveCandle, displayCandles);
 
     // Compute outputs for visible indicators (skipping unknown names).
     const computed: { cfg: IndicatorConfig; output: IndicatorOutput; opacity: number; labels: ReadonlyMap<string, string> }[] = [];
+    const indRt = this.indicatorRuntime;
     if (cfg.indicators.length > 0 || this.indicatorPresence !== undefined) {
-      const visible = cfg.indicators.filter((ind) => ind.visible);
-      const animated = this.indicatorPresence?.update(visible) ?? visible.map((item) => ({ item, opacity: 1 }));
-      const cache = this.indicatorCache;
-      const keepIds = this.activeIndicatorIds;
-      keepIds.clear();
-      for (let i = 0; i < animated.length; i++) {
-        const { item: indCfg, opacity } = animated[i]!;
-        const def = this.indicators.get(indCfg.name);
-        if (def === undefined) continue;
-        // 'up'/'down' tokens follow the series colors, so a candle recolor recomputes bars.
-        const colors = resolveIndicatorColors(indCfg.colors, cfg.series.upColor, cfg.series.downColor);
-        let cached = cache.get(indCfg.id);
-        if (cached === undefined || !matchesIndicator(cached, indCfg, def, colors)) {
-          cached = {
-            def, compute: def.compute, update: def.update, dirtyFrom: Infinity,
-            params: { ...indCfg.params }, paramCount: paramCount(indCfg.params), colors,
-            output: def.compute(candles, indCfg.params, colors, this.kernels),
-          };
-          cache.set(indCfg.id, cached);
-        } else if (cached.dirtyFrom !== Infinity) {
-          cached.output = def.update?.(cached.output, candles, cached.dirtyFrom, indCfg.params, colors, this.kernels)
-            ?? def.compute(candles, indCfg.params, colors, this.kernels);
-          cached.dirtyFrom = Infinity;
+      if (indRt === undefined) {
+        if (cfg.indicators.length > 0) this.ensureIndicatorRuntime();
+      } else {
+        const visible = cfg.indicators.filter((ind) => ind.visible);
+        const animated = this.indicatorPresence?.update(visible) ?? visible.map((item) => ({ item, opacity: 1 }));
+        const cache = this.indicatorCache;
+        const keepIds = this.activeIndicatorIds;
+        keepIds.clear();
+        for (let i = 0; i < animated.length; i++) {
+          const { item: indCfg, opacity } = animated[i]!;
+          const def = this.indicators.get(indCfg.name);
+          if (def === undefined) continue;
+          if (this.config.wasm && this.wasmPromise === null && def.compute.length >= 4) {
+            void this.ensureWasm();
+          }
+          // 'up'/'down' tokens follow the series colors, so a candle recolor recomputes bars.
+          const colors = indRt.resolveIndicatorColors(indCfg.colors, cfg.series.upColor, cfg.series.downColor);
+          let cached = cache.get(indCfg.id);
+          if (cached === undefined || !matchesIndicator(cached, indCfg, def, colors)) {
+            cached = {
+              def, compute: def.compute, update: def.update, dirtyFrom: Infinity,
+              params: { ...indCfg.params }, paramCount: paramCount(indCfg.params), colors,
+              output: def.compute(candles, indCfg.params, colors, this.kernels),
+            };
+            cache.set(indCfg.id, cached);
+          } else if (cached.dirtyFrom !== Infinity) {
+            cached.output = def.update?.(cached.output, candles, cached.dirtyFrom, indCfg.params, colors, this.kernels)
+              ?? def.compute(candles, indCfg.params, colors, this.kernels);
+            cached.dirtyFrom = Infinity;
+          }
+          keepIds.add(indCfg.id);
+          computed.push({ cfg: indCfg, output: indRt.styleIndicatorOutput(cached.output, indCfg, def), opacity, labels: indRt.indicatorLineLabels(def) });
         }
-        keepIds.add(indCfg.id);
-        computed.push({ cfg: indCfg, output: styleIndicatorOutput(cached.output, indCfg, def), opacity, labels: indicatorLineLabels(def) });
-      }
-      if (keepIds.size < cache.size) {
-        for (const id of cache.keys()) if (!keepIds.has(id)) cache.delete(id);
+        if (keepIds.size < cache.size) {
+          for (const id of cache.keys()) if (!keepIds.has(id)) cache.delete(id);
+        }
       }
     } else if (this.indicatorCache.size > 0) {
       this.indicatorCache.clear();
@@ -1557,7 +1781,7 @@ export class Chart {
       }
     }
     const layouts = layoutPanes(specs, plotHeight);
-    const rightEdge = indicatorRightEdge(range, this.timeScale, len);
+    const rightEdge = indRt !== undefined && computed.length > 0 ? indRt.indicatorRightEdge(range, this.timeScale, len) : range.to;
 
     // Build pane render info with autoscaling.
     const panes: PaneRenderInfo[] = [];
@@ -1575,11 +1799,13 @@ export class Chart {
         if (this.rangeAnimation) ({ min, max } = this.rangeAnimation.update('main', min, max));
         const candleMin = min, candleMax = max;
         const mainIndicators = computed.filter((c) => c.cfg.pane === 'main');
-        for (const { output, opacity } of cfg.priceAxis.scaleSeriesOnly ? [] : mainIndicators) {
-          const mm = indicatorMinMax(output, range.from, rightEdge);
-          if (mm !== null) {
-            min = Math.min(min, candleMin + (mm.min - candleMin) * opacity);
-            max = Math.max(max, candleMax + (mm.max - candleMax) * opacity);
+        if (!cfg.priceAxis.scaleSeriesOnly && indRt !== undefined) {
+          for (const { output, opacity } of mainIndicators) {
+            const mm = indRt.indicatorMinMax(output, range.from, rightEdge);
+            if (mm !== null) {
+              min = Math.min(min, candleMin + (mm.min - candleMin) * opacity);
+              max = Math.max(max, candleMax + (mm.max - candleMax) * opacity);
+            }
           }
         }
         min = this.priceLineState.autoscaleBound(min, -1, range.to <= range.from);
@@ -1621,7 +1847,7 @@ export class Chart {
         let max = -Infinity;
         let hasBars = false;
         for (const output of subOutputs) {
-          const lines = indicatorMinMax(output, range.from, rightEdge);
+          const lines = indRt !== undefined ? indRt.indicatorMinMax(output, range.from, rightEdge) : null;
           if (lines !== null) {
             if (lines.min < min) min = lines.min;
             if (lines.max > max) max = lines.max;
@@ -1660,65 +1886,70 @@ export class Chart {
     const resolvedDrawings: ResolvedDrawing[] = [];
     this.lastGeometry = [];
     if (mainPane !== undefined && ((!this.hidden && cfg.drawings.length > 0) || this.draft !== null)) {
-      const view: DrawingView = resolveView({
-        indexToX: (index) => this.timeScale.indexToX(index, len),
-        priceToY: (price) => mainPane.priceScale.priceToY(price),
-        xToIndex: (x) => this.timeScale.xToFloatIndex(x, len),
-        yToPrice: (y) => mainPane.priceScale.yToPrice(y),
-        width: plotWidth,
-        height: mainPane.layout.height,
-        candles,
-        barSpacing: this.timeScale.barSpacing,
-        formatPrice: cfg.priceAxis.precision === null ? cfg.formatters.price
-          : (price) => price.toFixed(Math.max(0, Math.min(12, Math.round(cfg.priceAxis.precision!)))),
-        formatTime: cfg.formatters.time,
-        upColor: cfg.series.upColor,
-        downColor: cfg.series.downColor,
-      });
-      const resolve = (
-        d: Pick<DrawingConfig, 'name' | 'points' | 'color' | 'lineWidth' | 'lineStyle' | 'text' | 'image'>,
-        withHandles: boolean,
-      ): ResolvedDrawing | null => {
-        const def = this.drawings.get(d.name);
-        if (def === undefined || d.points.length < def.minPoints) return null;
-        const primitives = def.geometry(d.points, view, { text: d.text, image: d.image });
-        const dash = LINE_STYLE_DASH[d.lineStyle];
-        const anchored = def.anchored === true;
-        return {
-          color: d.color,
-          lineWidth: d.lineWidth,
-          primitives,
-          ...(dash !== undefined ? { dash } : {}),
-          ...(withHandles ? { handles: d.points.map((p) => {
-            const pixel = this.pointToPixel(p, anchored);
-            return { x: pixel.x - this.plotLeft, y: pixel.y };
-          }) } : {}),
+      const drwRt = this.drawingRuntime;
+      if (drwRt === undefined) {
+        this.ensureDrawingRuntime();
+      } else {
+        const view: DrawingView = drwRt.resolveView({
+          indexToX: (index) => this.timeScale.indexToX(index, len),
+          priceToY: (price) => mainPane.priceScale.priceToY(price),
+          xToIndex: (x) => this.timeScale.xToFloatIndex(x, len),
+          yToPrice: (y) => mainPane.priceScale.yToPrice(y),
+          width: plotWidth,
+          height: mainPane.layout.height,
+          candles,
+          barSpacing: this.timeScale.barSpacing,
+          formatPrice: cfg.priceAxis.precision === null ? cfg.formatters.price
+            : (price) => price.toFixed(Math.max(0, Math.min(12, Math.round(cfg.priceAxis.precision!)))),
+          formatTime: cfg.formatters.time,
+          upColor: cfg.series.upColor,
+          downColor: cfg.series.downColor,
+        });
+        const resolve = (
+          d: Pick<DrawingConfig, 'name' | 'points' | 'color' | 'lineWidth' | 'lineStyle' | 'text' | 'image'>,
+          withHandles: boolean,
+        ): ResolvedDrawing | null => {
+          const def = this.drawings.get(d.name);
+          if (def === undefined || d.points.length < def.minPoints) return null;
+          const primitives = def.geometry(d.points, view, { text: d.text, image: d.image });
+          const dash = LINE_STYLE_DASH[d.lineStyle];
+          const anchored = def.anchored === true;
+          return {
+            color: d.color,
+            lineWidth: d.lineWidth,
+            primitives,
+            ...(dash !== undefined ? { dash } : {}),
+            ...(withHandles ? { handles: d.points.map((p) => {
+              const pixel = this.pointToPixel(p, anchored);
+              return { x: pixel.x - this.plotLeft, y: pixel.y };
+            }) } : {}),
+          };
         };
-      };
-      if (!this.hidden) {
-        for (const drwCfg of cfg.drawings) {
-          if (!drwCfg.visible) continue;
-          const r = resolve(drwCfg, drwCfg.id === this.selectedId);
-          if (r === null) continue;
-          resolvedDrawings.push(r);
-          this.lastGeometry.push({ id: drwCfg.id, primitives: r.primitives, bounds: null });
+        if (!this.hidden) {
+          for (const drwCfg of cfg.drawings) {
+            if (!drwCfg.visible) continue;
+            const r = resolve(drwCfg, drwCfg.id === this.selectedId);
+            if (r === null) continue;
+            resolvedDrawings.push(r);
+            this.lastGeometry.push({ id: drwCfg.id, primitives: r.primitives, bounds: null });
+          }
         }
-      }
-      if (this.draft !== null) {
-        const d = this.draft;
-        const r = resolve(
-          {
-            name: d.name,
-            points: d.points,
-            color: d.color ?? DEFAULT_DRAWING_COLOR,
-            lineWidth: d.lineWidth ?? 1,
-            lineStyle: d.lineStyle ?? 'solid',
-            text: d.text ?? '',
-            image: null,
-          },
-          true,
-        );
-        if (r !== null) resolvedDrawings.push(r);
+        if (this.draft !== null) {
+          const d = this.draft;
+          const r = resolve(
+            {
+              name: d.name,
+              points: d.points,
+              color: d.color ?? DEFAULT_DRAWING_COLOR,
+              lineWidth: d.lineWidth ?? 1,
+              lineStyle: d.lineStyle ?? 'solid',
+              text: d.text ?? '',
+              image: null,
+            },
+            true,
+          );
+          if (r !== null) resolvedDrawings.push(r);
+        }
       }
     }
 
@@ -1746,8 +1977,9 @@ export class Chart {
     }
 
     const seriesDraw = this.seriesRenderers.get(cfg.series.type);
+    if (seriesDraw === undefined) this.ensureBuiltinSeries();
     // The WebGL2 backend renders the main pane's dense layers into an
-    // offscreen GL canvas that `renderChart` composites at the series layer.
+    // offscreen GL canvas that `renderChartCore` composites at the series layer.
     let gl: GLFrame | undefined;
     if (mainPane !== undefined) {
       const backend = this.acquireGL();
@@ -1780,7 +2012,7 @@ export class Chart {
       now: this.clock,
     };
     this.lastView = view;
-    renderChart(ctx, view);
+    renderChartCore(ctx, view, true, this.renderHooks());
     this.events.flush();
   }
 }

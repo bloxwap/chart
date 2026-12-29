@@ -1,6 +1,6 @@
 import type { UIDocument, UIElement } from './host.js';
-import { el, requireWindow } from './menu.js';
-import { ICON_CHEVRON_DOWN, svgIcon } from './icon-bodies.js';
+import { el, requireWindow } from './menu-core.js';
+import { ICON_CHEVRON_DOWN, svgIcon } from './core-icon-bodies.js';
 
 /** Adds overflow hints and hover/focus paging controls to a vertical tool rail. */
 export function attachScrollableRail(doc: UIDocument, content: UIElement): () => void {
@@ -12,20 +12,28 @@ export function attachScrollableRail(doc: UIDocument, content: UIElement): () =>
     const button = el(doc, 'button', `cts-rail-scroll-button ${direction < 0 ? 'cts-up' : 'cts-down'}`, svgIcon(ICON_CHEVRON_DOWN, 12));
     button.setAttribute('type', 'button');
     button.setAttribute('aria-label', direction < 0 ? 'Scroll tools up' : 'Scroll tools down');
+    button.style.display = 'none';
     host.append(button);
     return button;
   });
   let delay: number | undefined, repeat: number | undefined;
+  let lastCanUp = false, lastCanDown = false;
   const stop = (): void => { win.clearTimeout(delay); win.clearInterval(repeat); };
   const available = (direction: number): boolean => direction < 0 ? content.scrollTop > 1 : content.scrollTop + content.clientHeight < content.scrollHeight - 1;
   const update = (): void => {
-    // Batch all layout reads before mutating classes/styles to avoid forced reflows.
+    // Batch all layout reads before mutating classes/styles and skip no-op writes to avoid forced reflows.
     const canUp = available(-1);
     const canDown = available(1);
-    host.classList.toggle('cts-can-scroll-up', canUp);
-    buttons[0]!.style.display = canUp ? '' : 'none';
-    host.classList.toggle('cts-can-scroll-down', canDown);
-    buttons[1]!.style.display = canDown ? '' : 'none';
+    if (canUp !== lastCanUp) {
+      lastCanUp = canUp;
+      host.classList.toggle('cts-can-scroll-up', canUp);
+      buttons[0]!.style.display = canUp ? '' : 'none';
+    }
+    if (canDown !== lastCanDown) {
+      lastCanDown = canDown;
+      host.classList.toggle('cts-can-scroll-down', canDown);
+      buttons[1]!.style.display = canDown ? '' : 'none';
+    }
   };
   for (const [index, direction] of [-1, 1].entries()) {
     const button = buttons[index];
@@ -50,7 +58,7 @@ export function attachScrollableRail(doc: UIDocument, content: UIElement): () =>
   content.addEventListener('scroll', update, { passive: true });
   const observer = win.ResizeObserver ? new win.ResizeObserver(update) : null;
   observer?.observe(content);
-  update();
+  if ((content as { isConnected?: boolean }).isConnected !== false) update();
   return () => {
     stop(); observer?.disconnect();
     doc.removeEventListener('pointerup', stop);

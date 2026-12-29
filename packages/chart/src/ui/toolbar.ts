@@ -28,10 +28,51 @@ import type { CanvasImageSourceLike } from '../dom.js';
 import { CHART_THEMES, type ThemeName } from '../themes.js';
 import { DrawingController, ZOOM_TOOL, type CursorMode } from './controller.js';
 import { targetWithin, type UIDocument, type UIElement, type UIEvent, type UIFileInput, type UIStorage, type UITextInput } from './host.js';
-import { icon } from './icons.js';
-import { Flyouts, el, iconButton, menuItem, menuLabel, menuSeparator, requireWindow, setButtonIcon } from './menu.js';
+import {
+  ICON_BRUSH,
+  ICON_CHEVRON_LEFT,
+  ICON_CHEVRON_RIGHT,
+  ICON_COPY,
+  ICON_CURSOR_ARROW,
+  ICON_CURSOR_CROSS,
+  ICON_CURSOR_DEMONSTRATION,
+  ICON_CURSOR_DOT,
+  ICON_EMOJI,
+  ICON_ERASER,
+  ICON_EYE,
+  ICON_EYE_OFF,
+  ICON_FIB,
+  ICON_LOCK,
+  ICON_LONG_POSITION,
+  ICON_MAGNET,
+  ICON_MAGNET_STRONG,
+  ICON_PENCIL_LOCK,
+  ICON_RULER,
+  ICON_STAR,
+  ICON_STAR_FILLED,
+  ICON_TEXT,
+  ICON_TRASH,
+  ICON_TRENDLINE,
+  ICON_UNDO,
+  ICON_UNLOCK,
+  ICON_XABCD,
+  ICON_ZOOM_IN,
+  ICON_ZOOM_OUT,
+  svgIcon,
+} from './core-icon-bodies.js';
+import {
+  Flyouts,
+  applyButtonIcon,
+  buildMenuItem,
+  el,
+  makeIconButton,
+  menuLabel,
+  menuSeparator,
+  requireWindow,
+  type MenuItemOptions,
+} from './menu-core.js';
 import { menuControls } from './menu-controls.js';
-import { injectStyles } from './styles.js';
+import { injectToolbarStyles } from './toolbar-styles.js';
 import { SmoothScroll } from '../core/scroll.js';
 import { SmoothZoom, type FrameScheduler } from '../core/zoom.js';
 import { createFrameScheduler } from './frames.js';
@@ -135,6 +176,101 @@ export const GLYPH_SETS: readonly { readonly key: string; readonly label: string
   { key: 'icon', label: 'Icons', tool: 'icon', items: /*#__PURE__*/ splitWords('★ ☆ ✓ ✗ ● ○ ■ □ ▲ ▼ ◆ ◇ ♥ ✦ ✚ ✖ ➜ ⬆ ⬇ ⬅ ☀ ☾ ⚑ ⚐ ⚠ ⚡ ☁ ✉ ⌛ ⚙ ✂ ✎') },
 ];
 
+const CORE_ICON_BODIES: Readonly<Record<string, string>> = {
+  'cursor-cross': ICON_CURSOR_CROSS,
+  'cursor-dot': ICON_CURSOR_DOT,
+  'cursor-arrow': ICON_CURSOR_ARROW,
+  'cursor-demonstration': ICON_CURSOR_DEMONSTRATION,
+  eraser: ICON_ERASER,
+  trendline: ICON_TRENDLINE,
+  fib: ICON_FIB,
+  xabcd: ICON_XABCD,
+  'long-position': ICON_LONG_POSITION,
+  brush: ICON_BRUSH,
+  text: ICON_TEXT,
+  emoji: ICON_EMOJI,
+  ruler: ICON_RULER,
+  'zoom-in': ICON_ZOOM_IN,
+  'zoom-out': ICON_ZOOM_OUT,
+  undo: ICON_UNDO,
+  magnet: ICON_MAGNET,
+  'magnet-strong': ICON_MAGNET_STRONG,
+  'pencil-lock': ICON_PENCIL_LOCK,
+  lock: ICON_LOCK,
+  unlock: ICON_UNLOCK,
+  eye: ICON_EYE,
+  'eye-off': ICON_EYE_OFF,
+  trash: ICON_TRASH,
+  star: ICON_STAR,
+  'star-filled': ICON_STAR_FILLED,
+  'chevron-left': ICON_CHEVRON_LEFT,
+  'chevron-right': ICON_CHEVRON_RIGHT,
+  copy: ICON_COPY,
+};
+
+let fullIconSet: Readonly<Record<string, string>> | null = null;
+let fullIconSetPromise: Promise<Readonly<Record<string, string>>> | null = null;
+const pendingButtonIconKey = /*#__PURE__*/ new WeakMap<UIElement, string>();
+
+function loadFullIconSet(): Promise<Readonly<Record<string, string>>> {
+  if (fullIconSetPromise === null) {
+    fullIconSetPromise = import('./icons.js').then(({ ICONS }) => {
+      fullIconSet = ICONS;
+      return ICONS;
+    });
+  }
+  return fullIconSetPromise;
+}
+
+function formatFullIcon(icons: Readonly<Record<string, string>>, name: string, size: number): string {
+  const raw = icons[name];
+  if (raw === undefined) return '';
+  return size === 22 ? raw : raw.replace(/width="22" height="22"/, `width="${size}" height="${size}"`);
+}
+
+function resolveIconHtml(name: string, size: number): string | null {
+  const coreBody = CORE_ICON_BODIES[name];
+  if (coreBody !== undefined) return svgIcon(coreBody, size);
+  return fullIconSet !== null ? formatFullIcon(fullIconSet, name, size) : null;
+}
+
+function icon(name: string, size: number): string {
+  return svgIcon(CORE_ICON_BODIES[name]!, size);
+}
+
+function setButtonIcon(btn: UIElement, iconName: string, size = 22): void {
+  const key = `n:${iconName}:${size}`;
+  pendingButtonIconKey.set(btn, key);
+  const html = resolveIconHtml(iconName, size);
+  if (html !== null) {
+    applyButtonIcon(btn, key, html);
+    return;
+  }
+  void loadFullIconSet().then((icons) => {
+    if (pendingButtonIconKey.get(btn) !== key) return;
+    applyButtonIcon(btn, key, formatFullIcon(icons, iconName, size));
+  });
+}
+
+function iconButton(doc: UIDocument, iconName: string, title: string, size = 22): UIElement {
+  const html = resolveIconHtml(iconName, size);
+  const btn = makeIconButton(doc, html ?? '', title);
+  if (html === null) setButtonIcon(btn, iconName, size);
+  return btn;
+}
+
+function menuItem(doc: UIDocument, options: Omit<MenuItemOptions, 'icon'> & { icon: string }): UIElement {
+  const html = resolveIconHtml(options.icon, 20);
+  if (html !== null) return buildMenuItem(doc, options, html);
+  const iconName = options.icon;
+  const item = buildMenuItem(doc, options, '<span class="cts-icon-slot" style="display:inline-flex;width:20px;height:20px;flex:none" aria-hidden="true"></span>');
+  const slot = item.querySelector('.cts-icon-slot') as UIElement;
+  void loadFullIconSet().then((icons) => {
+    slot.innerHTML = formatFullIcon(icons, iconName, 20);
+  });
+  return item;
+}
+
 const CURSOR_ICONS: Readonly<Record<CursorMode, string>> = {
   cross: 'cursor-cross',
   dot: 'cursor-dot',
@@ -189,7 +325,7 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     cleanups.push(() => target.removeEventListener(type, fn));
   };
 
-  injectStyles(doc);
+  injectToolbarStyles(doc);
   const railRoot = el(doc, 'nav', 'cts-theme cts-rail');
   railRoot.setAttribute('aria-label', 'Drawing tools');
   const railScroll = el(doc, 'div', 'cts-rail-scroll');
@@ -283,8 +419,16 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
   }
   railGroup('cursors', 'Cursor', 'cursor-cross', cursorMenu, () => controller.setCursor(controller.cursor), [...cursorItems.values()]);
 
-  // Drawing tool groups, straight from the catalog.
+  // Drawing tool groups, straight from the catalog (lazily populated on first open).
   const favorites = new Set<string>(readFavorites());
+  const syncFavoriteRow = (name: string, favorite: UIElement): void => {
+    const on = favorites.has(name);
+    favorite.classList.toggle('cts-on', on);
+    favorite.innerHTML = icon(on ? 'star-filled' : 'star', 16);
+    favorite.title = `${on ? 'Remove' : 'Add'} ${controller.label(name)} ${on ? 'from' : 'to'} favorites`;
+    favorite.setAttribute('aria-label', favorite.title);
+    favorite.setAttribute('aria-checked', String(on));
+  };
   const toolItem = (name: string): { row: UIElement; controls: UIElement[] } => {
     const row = el(doc, 'div', 'cts-tool-row');
     row.setAttribute('role', 'none');
@@ -309,28 +453,38 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
   };
   for (const group of TOOL_GROUPS) {
     if (group.id === 'icons') continue;
-    const menu = flyouts.create();
     const items: UIElement[] = [];
-    group.sections.forEach((section, i) => {
-      if (i > 0) menu.append(menuSeparator(doc));
-      menu.append(menuLabel(doc, section.title));
-      for (const tool of section.tools) {
-        const { row, controls } = toolItem(tool.name);
-        menu.append(row);
-        items.push(...controls);
-      }
+    let built = false;
+    const ensureBuilt = (): void => {
+      if (built) return;
+      built = true;
+      group.sections.forEach((section, i) => {
+        if (i > 0) menu.append(menuSeparator(doc));
+        menu.append(menuLabel(doc, section.title));
+        for (const tool of section.tools) {
+          const { row, controls } = toolItem(tool.name);
+          const [item, favorite] = controls;
+          item!.classList.toggle('cts-active', tool.name === controller.tool);
+          syncFavoriteRow(tool.name, favorite!);
+          menu.append(row);
+          items.push(...controls);
+        }
+      });
+    };
+    const menu = flyouts.create('', 'right', ensureBuilt);
+    railGroup(group.id, group.label, GROUP_ICONS[group.id]!, menu, () => controller.arm(controller.lastTool(group.id)!), () => {
+      ensureBuilt();
+      return items;
     });
-    railGroup(group.id, group.label, GROUP_ICONS[group.id]!, menu, () => controller.arm(controller.lastTool(group.id)!), items);
   }
 
-  // Icons: emoji / sticker / icon picker.
-  const picker = flyouts.create('cts-picker');
+  // Icons: emoji / sticker / icon picker (lazily populated on first open).
   const tabs = el(doc, 'div', 'cts-tabs');
   const grid = el(doc, 'div', 'cts-glyphs');
-  picker.append(tabs, grid);
   let pickerTab = GLYPH_SETS[0]!;
   let lastGlyph = { tool: 'emoji', text: '😀' };
   let pickerItems: UIElement[] = [];
+  let pickerBuilt = false;
   const renderPicker = (): void => {
     const tabItems = GLYPH_SETS.map((set) => {
       const tab = el(doc, 'button', `cts-tab${set === pickerTab ? ' cts-active' : ''}`);
@@ -363,8 +517,17 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     grid.replaceChildren(...glyphItems);
     pickerItems = [...tabItems, ...glyphItems];
   };
-  renderPicker();
-  railGroup('icons', 'Icons', 'emoji', picker, () => controller.arm(lastGlyph.tool, { text: lastGlyph.text }), () => pickerItems);
+  const ensurePicker = (): void => {
+    if (pickerBuilt) return;
+    pickerBuilt = true;
+    picker.append(tabs, grid);
+    renderPicker();
+  };
+  const picker = flyouts.create('cts-picker', 'right', ensurePicker);
+  railGroup('icons', 'Icons', 'emoji', picker, () => controller.arm(lastGlyph.tool, { text: lastGlyph.text }), () => {
+    ensurePicker();
+    return pickerItems;
+  });
 
   divider();
 
@@ -573,12 +736,7 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
     favBar.replaceChildren(grip, ...buttons);
     for (const [name, entries] of toolItems) {
       for (const { favorite } of entries) {
-        const on = favorites.has(name);
-        favorite.classList.toggle('cts-on', on);
-        favorite.innerHTML = icon(on ? 'star-filled' : 'star', 16);
-        favorite.title = `${on ? 'Remove' : 'Add'} ${controller.label(name)} ${on ? 'from' : 'to'} favorites`;
-        favorite.setAttribute('aria-label', favorite.title);
-        favorite.setAttribute('aria-checked', String(on));
+        syncFavoriteRow(name, favorite);
       }
     }
     sync();
@@ -762,19 +920,30 @@ export function createDrawingToolbar(options: DrawingToolbarOptions): DrawingToo
   }
 
   let lastScrollRightLeft = '';
+  let lastShowLeft = false;
+  let lastShowRight = false;
   function refreshViewport(): void {
-    const canvasWidth = navigation ? canvas.clientWidth : 0;
     if (!chart.getConfig().priceAxis.plusButton || !chart.getConfig().priceAxis.visible) pricePlus.style.display = 'none';
     if (!navigation) return;
     const range = chart.scale.visibleSlots();
     const count = range.to - range.from;
     const compressed = scrollArrows && count > 0 && chart.scale.barSpacing() < COMPRESS_SPACING_PX;
-    scrollLeft.classList.toggle('cts-visible', compressed && range.from > 0);
-    scrollRight.classList.toggle('cts-visible', compressed && range.to < range.length);
-    const nextLeft = `${canvasWidth - 72}px`;
-    if (nextLeft !== lastScrollRightLeft) {
-      lastScrollRightLeft = nextLeft;
-      scrollRight.style.left = nextLeft;
+    const showLeft = compressed && range.from > 0;
+    const showRight = compressed && range.to < range.length;
+    if (showLeft !== lastShowLeft) {
+      lastShowLeft = showLeft;
+      scrollLeft.classList.toggle('cts-visible', showLeft);
+    }
+    if (showRight !== lastShowRight) {
+      lastShowRight = showRight;
+      scrollRight.classList.toggle('cts-visible', showRight);
+    }
+    if (showRight) {
+      const nextLeft = `${canvas.clientWidth - 72}px`;
+      if (nextLeft !== lastScrollRightLeft) {
+        lastScrollRightLeft = nextLeft;
+        scrollRight.style.left = nextLeft;
+      }
     }
   }
   function setScrollArrows(visible: boolean): void {
